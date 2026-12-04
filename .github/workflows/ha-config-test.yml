@@ -49,7 +49,7 @@ jobs:
             rm -r -f light/light_custom_components.yaml
             rm -r -f notify/notify_custom_components.yaml
             rm -r -f device_tracker/device_tracker_custom_components.yaml
-            sed -n '/## Custom Components/q;p' < configuration.yaml > configuration.yaml
+            sed -i '/## Custom Components/,$d' configuration.yaml
 
       - name: 🚀 Run Home Assistant Configuration Check
         uses: frenck/action-home-assistant@v1.4
