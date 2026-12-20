@@ -1,60 +1,24 @@
----
-name: Home Assistant CI
+name: HA Config Check
 
-# yamllint disable-line rule:truthy
 on:
   push:
+    branches: [main, master]
   pull_request:
-    branches: [master, main]
+    branches: [main, master]
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: ${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
 
 jobs:
-  #yamllint:
-  #  name: 🧹 yamllint
-  #  runs-on: ubuntu-latest
-  #  steps:
-  #    - name: ⤵️ Check out configuration from GitHub
-  #      uses: actions/checkout@v7.0.1
-  #    - name: 🚀 Run yamllint
-  #      uses: frenck/action-yamllint@v1.2.0
-  #      continue-on-error: true
-
-  #remarklint:
-  #  runs-on: ubuntu-18.04
-  #  steps:
-  #    - name: ⤵️ Check out configuration from GitHub
-  #      uses: actions/checkout@v7.0.1
-  #    - name: Running Remark lint
-  #      uses: "docker://pipelinecomponents/remark-lint:latest"
-  #      continue-on-error: true
-  #      with:
-  #        args: "remark --no-stdout --color --frail --use preset-lint-recommended ."
-
-  home-assistant:
-    name: "Home Assistant Core ${{ matrix.version }} Configuration Check"
-    #needs: [yamllint]
-    runs-on: ubuntu-latest
-    steps:
-      - name: ⤵️ Check out configuration from GitHub
-        uses: actions/checkout@v7.0.1
-      - name: Rename Dummy files and remove custom component stuff for config check
-        run: |
-            mv -f dummy_files/custom_components_dummy.yaml custom_components.yaml
-            mv -f dummy_files/Homeassistant-SmartLife-Dummy.json Homeassistant_google_assistant.json
-            echo '{}' > SERVICE_ACCOUNT.json
-            rm -r -f switch/switch_custom_components.yaml
-            rm -r -f sensor/sensor_custom_components.yaml
-            rm -r -f light/light_custom_components.yaml
-            rm -r -f notify/notify_custom_components.yaml
-            rm -r -f device_tracker/device_tracker_custom_components.yaml
-            sed -i '/## Custom Components/,$d' configuration.yaml
-
-      - name: 🚀 Run Home Assistant Configuration Check
-        uses: frenck/action-home-assistant@v1.4
-        with:
-          path: "."
-          secrets: ./secrets.fake.yaml
-          version: "beta"
+  ha-config:
+    uses: FaserF/repo-template/.github/workflows/reusable-ha-config-test.yml@main
+    secrets: inherit

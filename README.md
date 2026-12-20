@@ -1,20 +1,37 @@
 <!-- readme:header-start -->
+<!-- ha-marketplace:exclude-start -->
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=03a9f4&height=200&section=header&text=homeassistant&fontSize=44&fontColor=ffffff&fontAlignY=40&desc=my%20personal%20homeassistant%20config%20files.&descAlignY=68&descSize=18" alt="homeassistant Banner" width="100%">
+</p>
+<!-- ha-marketplace:exclude-end -->
+
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/homeassistant/actions/workflows/ci.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/ci.yml)
+[![CI](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/releases)
 [![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)](LICENSE)
 [![Hermes Agent](https://img.shields.io/badge/managed_by-Hermes_Fleet_AI-blue.svg)](https://github.com/apps/faserf-hermes-agent)
+[![Documentation](https://img.shields.io/badge/docs-Astro_Starlight-blue.svg?style=flat-square)](https://faserf.github.io/homeassistant/)
 <!-- ha-marketplace:exclude-end -->
+
+my personal homeassistant config files.
 
 ## 🧭 Quick Links
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [📖 Repository](https://github.com/FaserF/homeassistant) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/homeassistant/issues) |
+| [📖 Docs](https://faserf.github.io/homeassistant/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/homeassistant/issues) |
 | [🛡️ Security](SECURITY.md) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
 <!-- readme:header-end -->
+
+<!-- readme:docs-start -->
+## 📖 Documentation & Guides
+
+> Browse the interactive documentation UI at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
+
+[🛡️ Security](https://faserf.github.io/homeassistant/security/)
+<!-- readme:docs-end -->
 
 <!-- readme:custom-start -->
 <!-- Add your project-specific Features, Architecture, Screenshots & FAQ here. Everything outside these markers is auto-managed by repo-template. -->
@@ -28,7 +45,7 @@
 
 ```bash
 git clone https://github.com/FaserF/homeassistant.git
-cd repo
+cd homeassistant
 ```
 <!-- readme:install-end -->
 
@@ -43,6 +60,8 @@ cd repo
 [![PayPal](https://img.shields.io/badge/Donate%20via-PayPal-%2300457C?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/FaserF)
 
 </div>
+
+More sponsorship options: [https://github.com/sponsors/FaserF](https://github.com/sponsors/FaserF)
 <!-- readme:support-end -->
 
 <!-- readme:footer-start -->
