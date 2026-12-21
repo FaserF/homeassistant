@@ -6,11 +6,8 @@ homeassistant:
       trusted_networks:
         - 127.0.0.1
         - ::1
-        - 192.168.0.0/24
-        - 2001:DB8:ABCD::/48
-        - fd00::/8
         - 172.30.33.0/24
-      allow_bypass_login: true
+      allow_bypass_login: false
   # allowlist_external_dirs:
   # - "/share/scripts"
   # - "/media/netboot"
@@ -28,6 +25,10 @@ default_config:
 #    - 172.30.33.0/24
 
 input_boolean:
+  smart_digest_enabled:
+    name: "Smart: Morgen/Abend Digest aktiv"
+    icon: mdi:newspaper-variant-outline
+    initial: true
   rolladen_ssot_active:
     name: "Rolladen Single Source of Truth"
     icon: mdi:shield-home
@@ -38,6 +39,8 @@ api:
 mobile_app:
 
 recorder:
+  db_url: !secret recorder_db_url
+  commit_interval: 5
   purge_keep_days: 7
   exclude:
     domains:
@@ -48,6 +51,14 @@ recorder:
       - calendar
       - input_select
       - counter
+    entity_globs:
+      - sensor.jellyha_*
+      - media_player.jellyha_*
+      - sensor.*_icloud_next_update
+      - sensor.memory_use_percent
+      - switch.mcp_*
+      - sensor.mcphub_*
+      - sensor.agy_headless_*
     entities:
       - sun.sun # Don't record sun data
       - sensor.last_boot # Comes from 'systemmonitor' sensor platform
@@ -130,8 +141,8 @@ logger:
     homeassistant.helpers.service:
       - "Unable to find referenced entities$"
   default: warning
-  logs:
-    custom_components.tasmota_fwupdate: debug
+  # logs:
+  #   custom_components.tasmota_fwupdate: debug
   #   custom_components.chefkoch_ha: debug
   #   custom_components.xiaomi_airfryer: debug
   #   custom_components.deutschebahn: debug
@@ -155,149 +166,6 @@ media_source:
 
 template:
   - sensor:
-      - name: "Unavailable Entities"
-        unique_id: unavailable_entities
-        icon: "{{ 'mdi:alert-circle' if states('sensor.unavailable_entities')|int(0) > 0 else 'mdi:check-circle' }}"
-        unit_of_measurement: entities
-        state: >
-          {% if state_attr('sensor.unavailable_entities','entities') |int(0) > 0 %}
-            {{ state_attr('sensor.unavailable_entities','entities')|count }}
-          {% else %}
-            0
-          {% endif %}
-        attributes:
-          entities: >
-            {% if state_attr('group.ignored_entities','entity_id') != none %}
-              {% set ignore_seconds = 800 %}
-              {% set ignore_ts = (now().timestamp() - ignore_seconds)|as_datetime %}
-              {{ states
-                |rejectattr('domain','eq','group')
-                |rejectattr('domain','eq','button')
-                |rejectattr('domain','eq','automation')
-                |rejectattr('domain','eq','device_tracker')
-                |rejectattr('entity_id','in',state_attr('group.ignored_entities','entity_id'))
-                |rejectattr('entity_id', 'search', '_internet_access')
-                |rejectattr('entity_id', 'search', '_do_not_disturb')
-                |rejectattr('entity_id', 'search', '_alarm_volume')
-                |rejectattr('entity_id', 'search', 'sensor.fabian_iphone_')
-                |rejectattr('entity_id', 'search', 'sensor.m2101k6g_')
-                |rejectattr('last_changed','ge',ignore_ts)
-                |selectattr('state','in',['unavailable','unknown','none'])|map(attribute='entity_id')|list }}
-            {% endif %}
-  - trigger:
-      - platform: time_pattern
-        hours: /1
-      - platform: homeassistant
-        event: start
-    action:
-      - action: weather.get_forecasts
-        data:
-          type: hourly
-        target:
-          entity_id: weather.ebersberg_ebersberg
-        response_variable: hourly
-    sensor:
-      - name: Weather Ebersberg Hourly
-        unique_id: weather_ebersberg_hourly
-        state: "{{ hourly['weather.ebersberg_ebersberg'].forecast[0].temperature }}"
-        availability: "{{ is_number(hourly['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
-        unit_of_measurement: °C
-        device_class: temperature
-        attributes:
-          forecast: "{{ hourly['weather.ebersberg_ebersberg'].forecast }}"
-  - trigger:
-      - platform: time_pattern
-        hours: /23
-      - platform: homeassistant
-        event: start
-    action:
-      - action: weather.get_forecasts
-        data:
-          type: daily
-        target:
-          entity_id: weather.ebersberg_ebersberg
-        response_variable: daily
-    sensor:
-      - name: Weather Ebersberg Daily
-        unique_id: weather_ebersberg_daily
-        state: "{{ daily['weather.ebersberg_ebersberg'].forecast[0].temperature }}"
-        availability: "{{ is_number(daily['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
-        unit_of_measurement: °C
-        device_class: temperature
-        attributes:
-          forecast: "{{ daily['weather.ebersberg_ebersberg'].forecast }}"
-  - trigger:
-      - platform: event
-        event_type: "imap_content"
-        id: "reviewernetwork_mail"
-    sensor:
-      - name: reviewernetwork_mail
-        state: "{{ trigger.event.data['subject'] }}"
-        attributes:
-          Message: "{{ trigger.event.data['text'] }}"
-          Sender: "{{ trigger.event.data['sender'] }}"
-          Date: "{{ trigger.event.data['date'] }}"
-          To: "{{ trigger.event.data['headers'].get('Delivered-To', ['n/a'])[0] }}"
-
-  - sensor:
-      - name: "Durchschn. Luftfeuchtigkeit"
-        unique_id: "average_house_humidity_sensor"
-        unit_of_measurement: "%"
-        state: "0"
-        icon: "mdi:water-percent"
-
-      - name: "Durchschn. Temp."
-        unique_id: "average_house_temp"
-        unit_of_measurement: "°C"
-        state: "0"
-        icon: "mdi:thermometer-auto"
-
-      # MIGRATED FROM sensor/sensor.yaml 2025-12-23
-      - name: "Waschmaschine Status"
-        unique_id: washing_machine_state
-        state: "{{ states('input_select.washing_machine_status') }}"
-        icon: "mdi:washing-machine"
-
-      - name: "Waschmaschinen Modus"
-        unique_id: washing_machine_mode
-        state: "{{ states('input_select.washing_machine_status') | default('Läuft nicht') }}"
-        icon: "mdi:washing-machine"
-
-      - name: "Waschmaschine Uhrzeit ca. fertig"
-        unique_id: washing_machine_finish_time
-        state: >-
-          {% if states('input_select.washing_machine_status') not in ['Idle', 'off', 'unavailable', 'unknown'] %}
-            {{ now().strftime('%H:%M') }}
-          {% else %}
-            Läuft nicht
-          {% endif %}
-        icon: "mdi:home-clock"
-
-      - name: "Waschmaschine Dauer ca. fertig"
-        unique_id: washing_machine_finish_duration
-        unit_of_measurement: "min"
-        state: "0"
-        icon: "mdi:home-clock"
-
-      - name: >-
-          {% if states.input_button.kohleanzunder_timer.last_changed and (as_timestamp(now()) - as_timestamp(states.input_button.kohleanzunder_timer.last_changed)) < 600 %}
-            Kohleanzünder
-          {% else %}
-            Inaktiv
-          {% endif %}
-        unique_id: coal_lighter_finish_duration
-        state: >-
-          {% if states.input_button.kohleanzunder_timer.last_changed and (as_timestamp(now()) - as_timestamp(states.input_button.kohleanzunder_timer.last_changed)) < 600 %}
-            {{ ((as_timestamp(states.input_button.kohleanzunder_timer.last_changed) + 600) - as_timestamp(now())) | timestamp_custom("%M:%S", false) }}
-          {% else %}
-            00:00
-          {% endif %}
-        icon: >-
-          {% if states.input_button.kohleanzunder_timer.last_changed and (as_timestamp(now()) - as_timestamp(states.input_button.kohleanzunder_timer.last_changed)) < 600 %}
-            mdi:fire
-          {% else %}
-            mdi:fire-off
-          {% endif %}
 
       - name: "Fabi Anrufer"
         unique_id: fs_caller
@@ -434,6 +302,216 @@ template:
         attributes:
           entries: "{{ [] }}"
 
+  - binary_sensor:
+      # ── Smart Home New-Apartment Derived Binary Sensors (UI-tunable via input_number.smart_*) ──
+      - name: "Fabian Home"
+        unique_id: fabian_home_smart
+        device_class: presence
+        state: >
+          {{ is_state('person.fabian', 'home')
+             or is_state('device_tracker.fabian_pixel10p', 'home')
+             or is_state('device_tracker.pixel_10_pro', 'home')
+             or is_state('binary_sensor.schlafzimmer_pc_active', 'on')
+             or (is_state('binary_sensor.wohnzimmer_tv_active', 'on')
+                 and is_state('input_boolean.gast_modus', 'off')) }}
+
+      - name: "Someone Home"
+        unique_id: someone_home_smart
+        device_class: occupancy
+        state: "{{ is_state('binary_sensor.fabian_home', 'on') or is_state('input_boolean.gast_modus', 'on') }}"
+
+      - name: "Home Office Active"
+        unique_id: home_office_active
+        device_class: running
+        state: >
+          {{ is_state('binary_sensor.workday_sensor', 'on')
+             and is_state('binary_sensor.fabian_home', 'on')
+             and (is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
+                  or is_state('binary_sensor.schlafzimmer_pc_active', 'on')) }}
+
+      - name: "Wohnzimmer TV Active"
+        unique_id: wohnzimmer_tv_active
+        device_class: running
+        state: >
+          {{ is_state('switch.fernseher', 'on')
+             or (has_value('media_player.smart_tv_pro')
+                 and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on']) }}
+
+      - name: "Schlafzimmer PC Active"
+        unique_id: schlafzimmer_pc_active
+        device_class: running
+        state: >
+          {{ is_state('device_tracker.fabian_pc_lan_fabian_pc_lan', 'home')
+             or is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
+             or is_state('device_tracker.lenovo', 'home')
+             or (is_state('switch.schlafzimmer_schreibtisch_strom_schreibtisch', 'on')
+                 and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) >= 20))
+             or is_state('switch.fabian_gaming_pc_display_power', 'on') }}
+
+      - name: "Schlafzimmer TV Active"
+        unique_id: schlafzimmer_tv_active
+        device_class: running
+        state: >
+          {{ is_state('switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer', 'on')
+             or (has_value('media_player.schlafzimmer_schlafzimmer_tv')
+                 and states('media_player.schlafzimmer_schlafzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
+
+      - name: "Wohnzimmer Covers Open"
+        unique_id: wohnzimmer_covers_open
+        device_class: window
+        state: >
+          {{ has_value('cover.wohnzimmer_links')
+             and has_value('cover.wohnzimmer_rechts')
+             and (state_attr('cover.wohnzimmer_links', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50)))
+             and (state_attr('cover.wohnzimmer_rechts', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50))) }}
+
+      - name: "Schlafzimmer Covers Open"
+        unique_id: schlafzimmer_covers_open
+        device_class: window
+        state: >
+          {{ (has_value('cover.schlafzimmer_gross')
+              and (state_attr('cover.schlafzimmer_gross', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50))))
+             or (has_value('cover.schlafzimmer_klein')
+                 and (state_attr('cover.schlafzimmer_klein', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50)))) }}
+
+      - name: "Daylight Bright Outside"
+        unique_id: daylight_bright_outside
+        device_class: light
+        state: >
+          {{ is_state('sun.sun', 'above_horizon')
+             and (state_attr('sun.sun', 'elevation') | float(0) > 3)
+             and ((has_value('sensor.dwd_illuminance')
+                   and (states('sensor.dwd_illuminance') | float(0) >= (states('input_number.smart_bright_lux_threshold') | float(4000))))
+                  or (not has_value('sensor.dwd_illuminance')
+                      and (state_attr('sun.sun', 'elevation') | float(0) > 10))) }}
+
+      - name: "Dark Outside"
+        unique_id: dark_outside
+        device_class: light
+        state: >
+          {{ is_state('sun.sun', 'below_horizon')
+             or (state_attr('sun.sun', 'elevation') | float(0) <= 3)
+             or (has_value('sensor.dwd_illuminance')
+                 and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1800)))) }}
+
+      - name: "Solar Heat Load High"
+        unique_id: solar_heat_load_high
+        device_class: heat
+        state: >
+          {{ is_state('sun.sun', 'above_horizon')
+             and ((has_value('sensor.dwd_sonneneinstrahlung')
+                   and (states('sensor.dwd_sonneneinstrahlung') | float(0) >= (states('input_number.smart_solar_heat_radiation_threshold') | float(400))))
+                  or (has_value('sensor.dwd_illuminance')
+                      and (states('sensor.dwd_illuminance') | float(0) >= 35000))) }}
+
+      - name: "Sun Hitting East"
+        unique_id: sun_hitting_east
+        device_class: light
+        state: >
+          {{ is_state('sun.sun', 'above_horizon')
+             and (state_attr('sun.sun', 'elevation') | float(0) > 8)
+             and (60 <= (state_attr('sun.sun', 'azimuth') | float(0)) <= 140) }}
+
+      - name: "Sun Hitting South"
+        unique_id: sun_hitting_south
+        device_class: light
+        state: >
+          {{ is_state('sun.sun', 'above_horizon')
+             and (state_attr('sun.sun', 'elevation') | float(0) > 10)
+             and (125 <= (state_attr('sun.sun', 'azimuth') | float(0)) <= 235) }}
+
+      - name: "Quiet Hours Active"
+        unique_id: quiet_hours_active
+        state: "{{ is_state('input_boolean.leiser_modus', 'on') or now().hour >= (states('input_number.smart_quiet_start_hour') | int(23)) or now().hour < (states('input_number.smart_quiet_end_hour') | int(7)) }}"
+
+
+  - triggers:
+      - trigger: time_pattern
+        hours: /1
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: weather.get_forecasts
+        data:
+          type: hourly
+        target:
+          entity_id: weather.ebersberg_ebersberg
+        response_variable: hourly
+    sensor:
+      - name: Weather Ebersberg Hourly
+        unique_id: weather_ebersberg_hourly
+        state: "{{ hourly['weather.ebersberg_ebersberg'].forecast[0].temperature | default(0) }}"
+        availability: "{{ is_number(hourly['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+        attributes:
+          forecast: "{{ hourly['weather.ebersberg_ebersberg'].forecast }}"
+
+  - triggers:
+      - trigger: time_pattern
+        hours: /6
+      - trigger: homeassistant
+        event: start
+    actions:
+      - action: weather.get_forecasts
+        data:
+          type: daily
+        target:
+          entity_id: weather.ebersberg_ebersberg
+        response_variable: daily
+    sensor:
+      - name: Weather Ebersberg Daily
+        unique_id: weather_ebersberg_daily
+        state: "{{ daily['weather.ebersberg_ebersberg'].forecast[0].temperature | default(0) }}"
+        availability: "{{ is_number(daily['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
+        unit_of_measurement: "°C"
+        device_class: temperature
+        attributes:
+          forecast: "{{ daily['weather.ebersberg_ebersberg'].forecast }}"
+
+  - triggers:
+      - trigger: event
+        event_type: smart_digest_add
+        id: add
+      - trigger: event
+        event_type: smart_digest_clear
+        id: clear
+    sensor:
+      - name: "Smart Digest Queue"
+        unique_id: smart_digest_queue
+        icon: mdi:inbox-multiple-outline
+        state: >
+          {% if trigger.id == 'clear' %}
+            0
+          {% else %}
+            {% set cur = state_attr('sensor.smart_digest_queue', 'items') | default([], true) %}
+            {% set title = trigger.event.data.title | default('', true) | string %}
+            {% set msg = trigger.event.data.message | default('', true) | string %}
+            {% set dup = cur | selectattr('title', 'eq', title) | selectattr('message', 'eq', msg) | list | length > 0 %}
+            {{ cur | length if dup else ([cur | length + 1, 30] | min) }}
+          {% endif %}
+        attributes:
+          items: >
+            {% if trigger.id == 'clear' %}
+              {{ [] }}
+            {% else %}
+              {% set cur = state_attr('sensor.smart_digest_queue', 'items') | default([], true) %}
+              {% set title = trigger.event.data.title | default('', true) | string %}
+              {% set msg = trigger.event.data.message | default('', true) | string %}
+              {% set dup = cur | selectattr('title', 'eq', title) | selectattr('message', 'eq', msg) | list | length > 0 %}
+              {% if dup or (not title and not msg) %}
+                {{ cur }}
+              {% else %}
+                {% set item = {
+                  'time': now().strftime('%H:%M'),
+                  'topic': trigger.event.data.topic | default('smarthome', true) | string,
+                  'title': title,
+                  'message': msg
+                } %}
+                {{ (cur + [item])[-30:] }}
+              {% endif %}
+            {% endif %}
+
 #command_line:
 #  - sensor:
 #    name: "processor_temperature"
@@ -559,7 +637,7 @@ google_assistant:
     #  room: Schlafzimmer
     #  aliases:
     #    - Schreibtisch Fabian
-    switch.fabian_schreibtisch:
+    switch.schlafzimmer_schreibtisch_strom_schreibtisch:
       expose: true
       room: Schlafzimmer
       aliases:
@@ -567,14 +645,14 @@ google_assistant:
     switch.staubsauger:
       expose: true
       room: Schlafzimmer
-    switch.drucker:
+    switch.schlafzimmer_schreibtisch_drucker:
       expose: true
       room: Schlafzimmer
     switch.bett_usb_ports:
       name: Bett Steckdose
       expose: true
       room: Schlafzimmer
-    switch.fernseher_schlafzimmer:
+    switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer:
       expose: true
       room: Schlafzimmer
     light.stehlampe_schlafzimmer:
@@ -903,7 +981,7 @@ intent_script:
               - action: mqtt.publish
                 data:
                   topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["1"]}'
+                  payload: '{"segment_ids": ["4"]}'
           - conditions:
               - condition: template
                 value_template: "{{ ((Room)) == 'Flur' }}"
@@ -911,7 +989,7 @@ intent_script:
               - service: mqtt.publish
                 data:
                   topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["3"]}'
+                  payload: '{"segment_ids": ["4"]}'
 
 input_select:
   washing_machine_status:
@@ -936,21 +1014,165 @@ input_select:
     name: Raumauswahl
     options:
       - Wohnzimmer
+      - Schlafzimmer
       - Küche
-      - Fabians-Zimmer
-      - Samuels-Zimmer
       - Bad
+      - WC
       - Flur
       - Gesamt
     initial: Gesamt
 
+input_number:
+  smart_notify_cooldown_minutes:
+    name: "Smart: Notify Cooldown (Minuten)"
+    icon: mdi:timer-sand
+    min: 5
+    max: 240
+    step: 5
+    initial: 30
+    unit_of_measurement: min
+  smart_manual_override_minutes:
+    name: "Smart: Manuelle Pause (Minuten)"
+    icon: mdi:timer-pause-outline
+    min: 5
+    max: 180
+    step: 5
+    initial: 45
+    unit_of_measurement: min
+  smart_dark_lux_threshold:
+    name: "Smart: Schwelle Dunkel (Lux)"
+    icon: mdi:weather-night
+    min: 100
+    max: 10000
+    step: 100
+    initial: 1800
+    unit_of_measurement: lx
+  smart_bright_lux_threshold:
+    name: "Smart: Schwelle Hell (Lux)"
+    icon: mdi:white-balance-sunny
+    min: 1000
+    max: 30000
+    step: 500
+    initial: 4000
+    unit_of_measurement: lx
+  smart_solar_heat_radiation_threshold:
+    name: "Smart: Schwelle Sonnenstrahlung"
+    icon: mdi:solar-power
+    min: 100
+    max: 900
+    step: 25
+    initial: 400
+    unit_of_measurement: "W/m²"
+  smart_cover_open_threshold:
+    name: "Smart: Rollladen gilt als offen (%)"
+    icon: mdi:window-shutter-open
+    min: 10
+    max: 90
+    step: 5
+    initial: 50
+    unit_of_measurement: "%"
+  smart_cover_shade_position:
+    name: "Smart: Beschattungsposition (%)"
+    icon: mdi:window-shutter-settings
+    min: 10
+    max: 85
+    step: 5
+    initial: 55
+    unit_of_measurement: "%"
+  smart_cover_pc_glare_position:
+    name: "Smart: PC-Blendschutzposition (%)"
+    icon: mdi:monitor-shimmer
+    min: 20
+    max: 90
+    step: 2
+    initial: 62
+    unit_of_measurement: "%"
+  smart_east_shade_min_temp:
+    name: "Smart: Ost-Beschattung ab Temp."
+    icon: mdi:thermometer-chevron-up
+    min: 15
+    max: 30
+    step: 1
+    initial: 21
+    unit_of_measurement: "°C"
+  smart_south_shade_min_temp:
+    name: "Smart: Süd-Beschattung ab Temp."
+    icon: mdi:thermometer-high
+    min: 15
+    max: 32
+    step: 1
+    initial: 23
+    unit_of_measurement: "°C"
+  smart_desk_idle_watts:
+    name: "Smart: Schreibtisch Idle-Schwelle"
+    icon: mdi:flash-outline
+    min: 2
+    max: 50
+    step: 1
+    initial: 10
+    unit_of_measurement: W
+  smart_plant_interval_days:
+    name: "Smart: Pflanzen-Gießintervall Basis"
+    icon: mdi:watering-can
+    min: 2
+    max: 21
+    step: 1
+    initial: 7
+    unit_of_measurement: d
+  smart_quiet_start_hour:
+    name: "Smart: Ruhezeit Start (Stunde)"
+    icon: mdi:sleep
+    min: 18
+    max: 23
+    step: 1
+    initial: 23
+    unit_of_measurement: h
+  smart_quiet_end_hour:
+    name: "Smart: Ruhezeit Ende (Stunde)"
+    icon: mdi:weather-sunset-up
+    min: 4
+    max: 11
+    step: 1
+    initial: 7
+    unit_of_measurement: h
+  smart_shelly_away_watts:
+    name: "Smart: Shelly Grundlast-Alarm (Abwesend)"
+    icon: mdi:lightning-bolt
+    min: 150
+    max: 2000
+    step: 50
+    initial: 600
+    unit_of_measurement: W
+
 input_datetime:
+  smart_evening_digest_time:
+    name: "Smart: Abend-Digest Uhrzeit"
+    icon: mdi:weather-night
+    has_date: false
+    has_time: true
+    initial: "19:30:00"
   cooker_start_time:
     name: Reiskocher Startzeit
     has_date: true
     has_time: true
   last_ha_cover_command:
     name: "Letzter HA Rolladen Befehl"
+    has_date: true
+    has_time: true
+  manual_override_wohnzimmer:
+    name: "Manuelle Lichtsteuerung Wohnzimmer"
+    has_date: true
+    has_time: true
+  manual_override_schlafzimmer:
+    name: "Manuelle Lichtsteuerung Schlafzimmer"
+    has_date: true
+    has_time: true
+  plants_last_watered:
+    name: "Pflanzen zuletzt gegossen"
+    has_date: true
+    has_time: true
+  plants_snooze_until:
+    name: "Pflanzen Erinnerung pausiert bis"
     has_date: true
     has_time: true
 
@@ -1005,17 +1227,9 @@ script: !include scripts.yaml
 #whatsapp:
 
 
-# Microsoft Graph Mail Gateway via Tailscale Oracle VM Relay
-notify:
-  - name: graph_mail
-    platform: smtp
-    server: "mail.tailnet.fabiseitz.de"
-    port: 1025
-    encryption: none
-    sender: "homeassistant@fabiseitz.de"
-    recipient: "fabian@fabiseitz.de"
-    sender_name: "Home Assistant"
+# Legacy SMTP notify migrated to UI config entry (graph_mail)"
 
 # Jellyfin AI Recommender powered by OmniRoute
 shell_command:
   update_jellyfin_ai_recommendations: "python3 /config/jellyfin_ai_recommender.py"
+  check_tahoma_external_exec: "python3 /config/scripts/check_tahoma_exec.py {{ entity_id }}"
