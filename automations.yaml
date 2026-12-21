@@ -160,7 +160,8 @@
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: 35
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}18{% elif now().hour >= 21 %}26{% else %}35{% endif %}'
           transition: 2
       - if:
         - condition: template
@@ -201,9 +202,18 @@
           - switch.adaptive_lighting_wohnzimmer
           - switch.adaptive_lighting_adapt_brightness_wohnzimmer
           - switch.adaptive_lighting_adapt_color_wohnzimmer
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
+            }}'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+        else:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -214,7 +224,8 @@
           transition: 2
       - if:
         - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') }}'
+          value_template: '{{ has_value(''light.stehlampe'') and not (is_state(''input_boolean.sleep_mode_active'', ''on'')
+            or now().hour >= 22 or now().hour < 6) }}'
         then:
         - action: light.turn_on
           continue_on_error: true
@@ -388,10 +399,27 @@
           - switch.adaptive_lighting_schlafzimmer
           - switch.adaptive_lighting_adapt_brightness_schlafzimmer
           - switch.adaptive_lighting_adapt_color_schlafzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.stehlampe_schlafzimmer
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
+            }}'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+        else:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+      - if:
+        - condition: template
+          value_template: '{{ not (is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour
+            < 6) }}'
+        then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: light.stehlampe_schlafzimmer
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -497,7 +525,7 @@
       command: /matchday
     id: cmd_matchday
   - trigger: time
-    at: '23:00:00'
+    at: '22:30:00'
     id: sleep_on
   - trigger: time
     at: 06:30:00
@@ -552,7 +580,8 @@
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: 18
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}10{% elif now().hour >= 21 %}14{% else %}18{% endif %}'
           transition: 3
       - if:
         - condition: template
@@ -607,9 +636,18 @@
           - switch.adaptive_lighting_wohnzimmer
           - switch.adaptive_lighting_adapt_brightness_wohnzimmer
           - switch.adaptive_lighting_adapt_color_wohnzimmer
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
+            }}'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+        else:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
       - if:
         - condition: template
           value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
@@ -625,7 +663,6 @@
           - light.led_stehlampe
           - light.fernseher_leds
         data:
-          brightness_pct: 45
           transition: 3
       - action: adaptive_lighting.apply
         continue_on_error: true
@@ -652,8 +689,10 @@
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: 45
-          kelvin: 2700
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}20{% elif now().hour >= 21 %}32{% else %}45{% endif %}'
+          kelvin: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour < 6 %}2200{%
+            elif now().hour >= 21 %}2500{% else %}2700{% endif %}'
           transition: 2
     - conditions:
       - condition: state
@@ -699,14 +738,16 @@
           entity_id: light.fernseher_leds
         data:
           effect: Breathe
-          brightness_pct: 55
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}25{% elif now().hour >= 21 %}40{% else %}55{% endif %}'
           transition: 3
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: 40
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}18{% elif now().hour >= 21 %}30{% else %}40{% endif %}'
           transition: 3
     - conditions:
       - condition: trigger
@@ -725,9 +766,18 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.cinema_mode_active
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
+            }}'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+        else:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
       - if:
         - condition: template
           value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
@@ -816,7 +866,8 @@
         target:
           entity_id: light.yeelink_bslamp2_22e2_light
         data:
-          brightness_pct: 20
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}10{% elif now().hour >= 21 %}15{% else %}20{% endif %}'
           transition: 3
     - conditions:
       - condition: trigger
@@ -833,8 +884,10 @@
         target:
           entity_id: light.yeelink_bslamp2_22e2_light
         data:
-          brightness_pct: 45
-          kelvin: 2700
+          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
+            6 %}20{% elif now().hour >= 21 %}32{% else %}45{% endif %}'
+          kelvin: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour < 6 %}2200{%
+            elif now().hour >= 21 %}2500{% else %}2700{% endif %}'
           transition: 2
     - conditions:
       - condition: trigger
@@ -910,7 +963,8 @@
           target:
             entity_id: light.led_stehlampe
           data:
-            brightness_pct: 18
+            brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour
+              < 6 %}10{% elif now().hour >= 21 %}14{% else %}18{% endif %}'
             transition: 3
         - if:
           - condition: template
