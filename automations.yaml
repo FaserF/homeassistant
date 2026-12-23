@@ -8764,8 +8764,14 @@
     entity_id: sensor.ha_sentinel_config_sync_status
     to: error
     for:
-      minutes: 5
+      minutes: 15
     id: sentinel_sync_err
+  - trigger: state
+    entity_id: sensor.ha_sentinel_config_sync_status
+    to: rate_limited
+    for:
+      minutes: 120
+    id: sentinel_sync_rl
   - trigger: numeric_state
     entity_id: sensor.oracle_vm_freier_speicherplatz
     below: 30
@@ -8818,8 +8824,25 @@
           cooldown_minutes: 180
           title: 🛡️ HA Sentinel Config-Sync Fehler
           ai_instructions: Melde Fabian knapp den HA Sentinel GitHub-Sync-Fehler inkl. Fehlerdetails.
-          message: 'HA Sentinel Config-Sync meldet <b>error</b>: <code>{{ state_attr(''sensor.ha_sentinel_config_sync_status'',
-            ''last_error'') | default(''Unbekannt'', true) | e }}</code>'
+          message: 'HA Sentinel Config-Sync meldet <b>error</b>: <code>{{ (state_attr(''sensor.ha_sentinel_config_sync_status'',
+            ''last_error'') | default(''Unbekannt'', true)).split('' If you reach out'')[0] | truncate(220) | e }}</code>'
+    - conditions:
+      - condition: trigger
+        id: sentinel_sync_rl
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: ha_sentinel_sync_rl
+          parse_mode: HTML
+          pixel_push: false
+          urgent: false
+          dedup_key: ha_sentinel_sync_rl
+          cooldown_minutes: 360
+          title: ⏳ HA Sentinel Config-Sync pausiert (Rate Limit)
+          ai_instructions: Kurzer Hinweis, dass der HA Sentinel Sync wegen GitHub Rate Limit pausiert ist.
+          message: 'HA Sentinel Config-Sync pausiert wegen GitHub Rate Limit (Reset: <code>{{ state_attr(''sensor.ha_sentinel_config_sync_status'',
+            ''rate_limit_reset_at'') | default(''unbekannt'', true) | e }}</code>).'
     - conditions:
       - condition: trigger
         id: oracle_disk_low
