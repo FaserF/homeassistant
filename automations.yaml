@@ -1132,7 +1132,7 @@
           topic: smarthome
           tag: cinema_mode
           chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
-          message: 'ðŸŽ¬ Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus''
+          message: '🎬 Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus''
             }}'
     - conditions:
       - condition: trigger
@@ -1177,7 +1177,7 @@
           topic: smarthome
           tag: cinema_mode
           chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
-          message: âš½ Matchday-Modus aktiviert (TV & Stadion-Beleuchtung an).
+          message: ⚽ Matchday-Modus aktiviert (TV & Stadion-Beleuchtung an).
     - conditions:
       - condition: trigger
         id: sleep_on
@@ -1803,21 +1803,28 @@
       guard_ts: '{{ as_timestamp(now()) | int(0) }}'
   - if:
     - condition: template
-      value_template: '{{ not is_sleep_or_night and not is_multi_burst }}'
+      value_template: '{{ is_sleep_or_night or is_multi_burst }}'
     then:
+    - action: cover.stop_cover
+      continue_on_error: true
+      target:
+        entity_id: '{{ trigger.entity_id }}'
+    else:
     - action: shell_command.check_tahoma_external_exec
       continue_on_error: true
       response_variable: tahoma_check
       data:
         entity_id: '{{ trigger.entity_id }}'
   - variables:
-      tahoma_res: '{% if is_sleep_or_night or is_multi_burst %}{''external'': true}{% elif tahoma_check is defined and (tahoma_check.returncode
-        | default(1)) == 0 and (tahoma_check.stdout | default('''')) | trim %}{{ tahoma_check.stdout | from_json({}) }}{%
-        else %}{''external'': true, ''error'': ''tahoma_check_failed''}{% endif %}'
-      tahoma_err: '{{ tahoma_res.get(''error'', '''') | string }}'
-      is_external_tahoma: '{{ tahoma_res.get(''external'', true) | bool }}'
-      ext_label: '{{ (tahoma_res.get(''label'', '''') | string) | trim }}'
-      ext_type: '{{ (tahoma_res.get(''type'', '''') | string) | trim }}'
+      tahoma_res: '{% if is_sleep_or_night or is_multi_burst %}{{ {''external'': true} }}{% elif tahoma_check is defined and
+        (tahoma_check.returncode | default(1)) == 0 and (tahoma_check.stdout | default('''')) | trim %}{{ tahoma_check.stdout
+        | from_json({''external'': true, ''error'': ''invalid_json''}) }}{% else %}{{ {''external'': true, ''error'': ''tahoma_check_failed''}
+        }}{% endif %}'
+      tahoma_map: '{{ tahoma_res if tahoma_res is mapping else {''external'': true, ''error'': ''non_mapping_res''} }}'
+      tahoma_err: '{{ tahoma_map.get(''error'', '''') | string }}'
+      is_external_tahoma: '{{ tahoma_map.get(''external'', true) | bool }}'
+      ext_label: '{{ (tahoma_map.get(''label'', '''') | string) | trim }}'
+      ext_type: '{{ (tahoma_map.get(''type'', '''') | string) | trim }}'
       ext_source: '{% if is_sleep_or_night %}Nacht-/Schlafmodus-Schutz (externe Auslösung){% elif is_multi_burst %}Simultane
         Gruppen-Auslösung ({{ simultaneous_count }} Rollläden){% elif tahoma_err | length > 0 %}Overkiz Fail-Safe ({{ tahoma_err
         }}){% elif ext_type == ''Planning'' and ext_label %}TaHoma-Zeitplan „{{ ext_label }}“{% elif ext_label and ext_label
@@ -1881,11 +1888,11 @@
           parse_mode: HTML
           category: rolladen_ssot
           feedback: true
-          message: "ðŸ›¡ï¸\x8F <b>Rolladen-Schutz (HA SSOT)</b>\nâ€¢ <b>Rollladen:</b> {{ trigger.to_state.name }}\nâ€¢ <b>Erkannt:</b>\
-            \ {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)\nâ€¢ <b>Aktion:</b> {{ action_text }}"
+          message: "🛡️ <b>Rolladen-Schutz (HA SSOT)</b>\n• <b>Rollladen:</b> {{ trigger.to_state.name }}\n• <b>Erkannt:</b>\
+            \ {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)\n• <b>Aktion:</b> {{ action_text }}"
           inline_keyboard:
-          - ðŸ”“ 10 Min pausieren:/rolladen_ssot_pause_10m, ðŸ›‘ SSOT Aus:/rolladen_ssot_off
-          - "â¬‡ï¸\x8F Alle schließen:/rolladen_close_all, â¬†ï¸\x8F Alle öffnen:/rolladen_open_all"
+          - 🔓 10 Min pausieren:/rolladen_ssot_pause_10m, 🛑 SSOT Aus:/rolladen_ssot_off
+          - "⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all"
     - delay: 00:00:45
     - if:
       - condition: template
