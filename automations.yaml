@@ -2759,7 +2759,7 @@
       duration:
         hours: 24
     response_variable: today_cals
-  - action: hermes_agent.get_briefing_context
+  - action: smarthome_launcher.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
@@ -3040,7 +3040,7 @@
   - condition: template
     value_template: '{{ (q_count | int(0)) > 0 or (waste_tomorrow | length) > 0 or commute_tomorrow or is_state(''input_boolean.washing_machine_needs_emptying'',
       ''on'') }}'
-  - action: hermes_agent.get_briefing_context
+  - action: smarthome_launcher.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
@@ -7668,18 +7668,15 @@
   mode: single
   max_exceeded: silent
   triggers:
-  - trigger: webhook
-    webhook_id: tv_screensaver_wallpaper
-    allowed_methods:
-    - POST
-    local_only: true
-    id: wallpaper_webhook
+  - trigger: event
+    event_type: smarthome_launcher_wallpaper_sync
+    id: wallpaper_sync_event
   conditions: []
   actions:
   - variables:
-      data: '{{ trigger.json | default({}, true) }}'
+      data: '{{ trigger.event.data | default({}, true) }}'
       is_active: '{{ data.get(''active'', true) | bool }}'
-      raw_rgb: '{{ data.get(''rgb'', [255, 175, 110]) }}'
+      raw_rgb: '{{ data.get(''avg_rgb'', data.get(''rgb'', [255, 175, 110])) }}'
       raw_segs: '{{ data.get(''segments'', []) }}'
       img_url: '{{ data.get(''image_url'', '''') | string }}'
       wp_id: '{{ data.get(''wallpaper_id'', '''') | string }}'
@@ -7764,22 +7761,14 @@
       - action: switch.turn_off
         target:
           entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-    - action: shell_command.sync_govee_wallpaper_segments
-      continue_on_error: true
-      response_variable: govee_sync
-      data:
-        payload: '{{ {''rgb'': raw_rgb, ''segments'': raw_segs, ''image_url'': img_url, ''sat_cap'': sat_cap | float(0.8)}
-          | to_json }}'
     - variables:
-        sync_res: '{{ (govee_sync.stdout | default(''{}'', true) | from_json({})) if (govee_sync is defined and (govee_sync.returncode
-          | default(1)) == 0) else {''ok'': false, ''fallback'': true} }}'
-        avg_rgb: '{{ sync_res.get(''avg_rgb'', raw_rgb) }}'
-        need_fallback: '{{ sync_res.get(''fallback'', true) | bool }}'
+        avg_rgb: '{{ raw_rgb }}'
+        need_fallback: false
     - action: input_text.set_value
       target:
         entity_id: input_text.tv_screensaver_palette
       data:
-        value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': sync_res.get(''mode'', ''fallback'')} | to_json)[:255] }}'
+        value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': ''native''} | to_json)[:255] }}'
     - if:
       - condition: template
         value_template: '{{ has_value(''light.stehlampe'') }}'
