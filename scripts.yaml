@@ -538,7 +538,7 @@ notify_hermes_smart:
           {% endif %}
         eff_dedup: "{{ dedup_key | default('', true) }}"
         eff_cooldown: "{{ cooldown_minutes if (cooldown_minutes is defined and cooldown_minutes is not none) else (states('input_number.smart_notify_cooldown_minutes') | int(30)) }}"
-        want_pixel: "{{ is_fabian_dm and ((pixel_push | default(false)) or eff_urgent) and (eff_priority != 'digest') }}"
+        want_pixel: "{{ is_fabian_dm and (pixel_push | default(false) | bool) and (eff_priority != 'digest') }}"
         extra_payload: >-
           {% set d = {
             'urgent': eff_urgent,

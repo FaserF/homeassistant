@@ -6857,90 +6857,68 @@
         priority: digest
         dedup_key: unavailable_devices_daily
 - id: dwd_weather_warnings
-  alias: 'Wetter: DWD Unwetterwarnungen (Fabian & 5 Freunde)'
-  description: Sendet DWD-Wetterwarnungen ab Stufe 2 an Fabian und ab Stufe 3 mit KI-Zusammenfassung an 5 Freunde.
+  alias: 'Wetter: DWD Unwetterwarnungen (5 Freunde · OmniRoute HTML)'
+  description: Sendet DWD-Wetterwarnungen ab Stufe 2 übersichtlich, dynamisch per OmniRoute HTML (inkl. aller aktiven Warnungen,
+    echter Uhrzeiten & Handlungstipp) ausschließlich an die Gruppe 5 Freunde — ohne HA-/Pixel-Push-Spam oder Doppel-DM.
   mode: single
   triggers:
   - trigger: numeric_state
     entity_id: sensor.gemeinde_zorneding_current_warning_level
     above: 1
+  - trigger: state
+    entity_id: sensor.gemeinde_zorneding_current_warning_level
+    attribute: warning_count
   conditions:
   - condition: template
-    value_template: '{{ has_value(''sensor.gemeinde_zorneding_current_warning_level'') }}'
+    value_template: '{{ (states(''sensor.gemeinde_zorneding_current_warning_level'') | int(0)) >= 2 }}'
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 43200 }}'
+    value_template: '{{ (state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_count'') | int(0)) >= 1 }}'
   actions:
   - variables:
-      warn_level: '{{ states(''sensor.gemeinde_zorneding_current_warning_level'') | int(0) }}'
-      region: '{{ state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''region_name'') | default(''Zorneding'',
-        true) }}'
-      headline: '{{ state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_1_headline'') | default(''Wetterwarnung'',
-        true) }}'
-      desc: '{{ state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_1_description'') | default('''',
-        true) }}'
-      warn_end: '{{ state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_1_end'') | default(''unbekannt'',
-        true) }}'
-      has_gust: '{{ ''böe'' in (desc | lower) or ''sturm'' in (headline | lower) }}'
-  - if:
-    - condition: or
-      conditions:
-      - condition: state
-        entity_id: binary_sensor.fabian_home
-        state: 'on'
-      - condition: template
-        value_template: '{{ has_value(''sensor.smart_life_fabian_distance'') and (states(''sensor.smart_life_fabian_distance'')
-          | float(999999)) < (warn_level * 10000) }}'
-    then:
-    - action: script.notify_hermes_smart
-      data:
-        topic: commute
-        title: ⚠️ DWD Wetterwarnung (Stufe {{ warn_level }})
-        message: '*{{ headline }}* ({{ region }})
-
-          {{ desc }}
-
-          Bis ca. {{ warn_end }} Uhr.{% if has_gust %}
-
-          *Bitte alles vom Balkon reinholen!*{% endif %}'
-        urgent: true
-        tag: dwd_warning
-        dedup_key: dwd_warn_level
-        cooldown_minutes: 120
-        category: weather_warning
-        pixel_push: true
-        pixel_url: /lovelace
-        ai_instructions: Fasse die DWD-Unwetterwarnung klar, ernst und mit kurzem Handlungstipp (z. B. Rollläden/Fenster/Regen)
-          zusammen.
-  - if:
-    - condition: template
-      value_template: '{{ (warn_level | int(0)) >= 3 }}'
-    then:
-    - action: ai_task.generate_data
-      continue_on_error: true
-      response_variable: ai_storm_msg
-      data:
-        entity_id: ai_task.hermes_agent_gateway_task_engine
-        task_name: 5 Freunde DWD Unwetterwarnung
-        instructions: 'Formuliere eine kurze deutsche Unwetterwarnung für ''5 Freunde''. Stufe {{ warn_level }}/4, {{ region
-          }}, {{ headline }}: {{ desc }}. Ende: {{ warn_end }}. Max 450 Zeichen.'
-    - action: script.notify_hermes_smart
-      data:
-        topic: commute
-        chat_id: group:5friends
-        title: ⛈️ Unwetterwarnung (Stufe {{ warn_level }})
-        message: '{% set ai_m = (ai_storm_msg.data | default('''', true) | string | trim) if ai_storm_msg is defined and ai_storm_msg
-          else '''' %}{{ ai_m if 20 < (ai_m | length) <= 800 else (''*'' ~ headline ~ ''* ('' ~ region ~ '')
-
-          '' ~ desc) }}'
-        urgent: true
-        tag: dwd_warning
-        dedup_key: dwd_warn_level
-        cooldown_minutes: 120
-        category: weather_warning
-        pixel_push: true
-        pixel_url: /lovelace
-        ai_instructions: Fasse die DWD-Unwetterwarnung klar, ernst und mit kurzem Handlungstipp (z. B. Rollläden/Fenster/Regen)
-          zusammen.
+      ent: sensor.gemeinde_zorneding_current_warning_level
+      warn_level: '{{ states(ent) | int(0) }}'
+      warn_count: '{{ state_attr(ent, ''warning_count'') | int(1) }}'
+      region: '{{ state_attr(ent, ''region_name'') | default(''Zorneding'', true) }}'
+      sev_badge: '{{ ''🔴 Extrem'' if warn_level >= 4 else (''🟠 Unwetter'' if warn_level == 3 else ''🟡 Wetterwarnung'') }}'
+      w1_head: '{{ state_attr(ent, ''warning_1_headline'') | default(''Wetterwarnung'', true) }}'
+      w1_desc: '{{ state_attr(ent, ''warning_1_description'') | default('''', true) }}'
+      w1_instr: '{{ state_attr(ent, ''warning_1_instruction'') | default('''', true) | replace(''\n'', '' '') | trim }}'
+      w1_start_raw: '{{ state_attr(ent, ''warning_1_start'') }}'
+      w1_end_raw: '{{ state_attr(ent, ''warning_1_end'') }}'
+      w1_start: '{{ (as_datetime(w1_start_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_start_raw) is not
+        none else ''ab sofort'' }}'
+      w1_end: '{{ (as_datetime(w1_end_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_end_raw) is not none
+        else ''offen'' }}'
+      w2_head: '{{ state_attr(ent, ''warning_2_headline'') | default('''', true) }}'
+      w3_head: '{{ state_attr(ent, ''warning_3_headline'') | default('''', true) }}'
+      cur_temp: '{{ states(''sensor.ebersberg_temperature_2'') | float(0) | round(1) }}'
+      cur_wx: '{{ states(''weather.ebersberg_ebersberg'') | default('''', true) }}'
+      fallback_html: '{% set lines = [sev_badge ~ '' <b>(Stufe '' ~ warn_level ~ ''/4 · '' ~ region ~ '')</b>'', '''', ''• <b>''
+        ~ w1_head ~ ''</b>'', ''• <b>Zeitraum:</b> '' ~ w1_start ~ '' – '' ~ w1_end] %}{% if w2_head %}{% set lines = lines
+        + [''• <b>Zusätzlich:</b> '' ~ w2_head] %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b> ''
+        ~ w3_head] %}{% endif %}{% if w1_desc %}{% set lines = lines + ['''', w1_desc] %}{% endif %}{% if w1_instr %}{% set
+        lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines = lines + ['''', ''<i>Aktuell: '' ~
+        cur_temp ~ '' °C ('' ~ cur_wx ~ '')</i>''] %}{{ lines | join(''\n'') }}'
+  - action: script.notify_hermes_smart
+    data:
+      topic: commute
+      chat_id: group:5friends
+      parse_mode: HTML
+      pixel_push: false
+      urgent: false
+      tag: dwd_warning
+      dedup_key: 'dwd_warn_{{ warn_level }}_{{ warn_count }}_{{ w1_head | slugify }}'
+      cooldown_minutes: 360
+      category: weather_warning
+      ai_tone: friendly_group
+      ai_instructions: 'Erstelle eine kurze, übersichtliche, freundliche deutsche Telegram-Nachricht (HTML: nur <b>, <i>, Zeilenumbrüche,
+        KEIN Markdown ** oder *) für die Freundesgruppe "5 Freunde" über die aktuelle DWD-Wetterwarnung. Max. 6 Zeilen,
+        sehr gut scannbar: Titel mit passendem Emoji + Stufe, Zeitraum in deutscher Lokalzeit, alle Warnungen kurz genannt,
+        1 knapper Praxis-Tipp (z. B. Balkon/Sachen sichern/Straße glatt). Keine erfundenen Fakten, keine ISO-Zeitstempel.'
+      ai_context: 'Region: {{ region }} | Stufe: {{ warn_level }}/4 | Anzahl Warnungen: {{ warn_count }} | Warnung 1: {{ w1_head
+        }} | Zeitraum: {{ w1_start }} bis {{ w1_end }} | Details: {{ w1_desc }} | DWD-Hinweis: {{ w1_instr }} | Warnung 2:
+        {{ w2_head }} | Warnung 3: {{ w3_head }} | Aktuelles Wetter: {{ cur_temp }} °C, {{ cur_wx }}'
+      message: '{{ fallback_html }}'
 - id: server_ram_load_warning
   alias: 'System: Home Assistant RAM-Auslastung Warnung (>86% / >92%)'
   description: Tier 1 Urgent erst ab >92 % (10 Min.), 86-91,9 % (15 Min.) lautlos in den Digest.
