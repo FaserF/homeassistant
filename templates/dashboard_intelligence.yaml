@@ -1,0 +1,228 @@
+# Public-repo-safe dynamic attribute intelligence template sensors
+# Uses integration_entities(...) lookups with zero private domains, IPs, or IDs.
+
+- sensor:
+    - name: "Smart Unavailable Entities Count"
+      unique_id: smart_unavailable_entities_count
+      icon: mdi:alert-rhombus-outline
+      state_class: measurement
+      state: >
+        {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
+        {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+        {% set ns = namespace(items=[]) %}
+        {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+          {% set ns.items = ns.items + [s.entity_id] %}
+        {% endfor %}
+        {{ ns.items | count }}
+      attributes:
+        sample_entities: >
+          {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
+          {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+          {% set ns = namespace(items=[]) %}
+          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+            {% set ns.items = ns.items + [s.entity_id] %}
+          {% endfor %}
+          {{ ns.items[:20] }}
+        by_domain: >
+          {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
+          {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+          {% set ns = namespace(counts={}) %}
+          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+            {% set prev = ns.counts.get(s.domain, 0) %}
+            {% set ns.counts = dict(ns.counts, **{s.domain: prev + 1}) %}
+          {% endfor %}
+          {{ ns.counts }}
+
+    - name: "Smart Portfolio Unrealized PnL"
+      unique_id: smart_portfolio_unrealized_pnl
+      unit_of_measurement: "EUR"
+      device_class: monetary
+      state_class: total
+      icon: mdi:trending-up
+      state: >
+        {% set matches = integration_entities('finance_hub') | select('search', 'aggregated_depot_value') | list %}
+        {% if matches and state_attr(matches[0], 'unrealized_pnl') is not none %}
+          {{ state_attr(matches[0], 'unrealized_pnl') | float(0) | round(2) }}
+        {% else %}
+          0
+        {% endif %}
+      attributes:
+        pnl_percent: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'aggregated_depot_value') | list %}
+          {{ (state_attr(matches[0], 'unrealized_pnl_percent') | float(0) | round(2)) if matches else 0 }}
+        total_invested: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'aggregated_depot_value') | list %}
+          {{ (state_attr(matches[0], 'total_invested') | float(0) | round(2)) if matches else 0 }}
+        positions_count: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'aggregated_depot_value') | list %}
+          {{ (state_attr(matches[0], 'positions_count') | int(0)) if matches else 0 }}
+
+    - name: "Smart Portfolio Monthly Interest"
+      unique_id: smart_portfolio_monthly_interest
+      unit_of_measurement: "EUR"
+      device_class: monetary
+      state_class: total
+      icon: mdi:cash-plus
+      state: >
+        {% set matches = integration_entities('finance_hub') | select('search', 'total_cash_savings') | list %}
+        {% if matches and state_attr(matches[0], 'expected_monthly_interest') is not none %}
+          {{ state_attr(matches[0], 'expected_monthly_interest') | float(0) | round(2) }}
+        {% else %}
+          0
+        {% endif %}
+      attributes:
+        expected_annual_interest: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'total_cash_savings') | list %}
+          {{ (state_attr(matches[0], 'expected_annual_interest') | float(0) | round(2)) if matches else 0 }}
+        ecb_deposit_rate: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'total_cash_savings') | list %}
+          {{ (state_attr(matches[0], 'ecb_deposit_rate') | float(0) | round(2)) if matches else 0 }}
+        tagesgeld_total: >
+          {% set matches = integration_entities('finance_hub') | select('search', 'total_cash_savings') | list %}
+          {{ (state_attr(matches[0], 'tagesgeld_total') | float(0) | round(2)) if matches else 0 }}
+
+    - name: "Smart DWD Active Warning"
+      unique_id: smart_dwd_active_warning
+      icon: mdi:weather-lightning
+      state: >
+        {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+        {% if cur and has_value(cur[0]) and (states(cur[0]) | int(0)) > 0 %}
+          {{ state_attr(cur[0], 'warning_1_name') | default('Wetterwarnung aktiv', true) }}
+        {% else %}
+          Keine Wetterwarnung
+        {% endif %}
+      attributes:
+        level: >
+          {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+          {{ (states(cur[0]) | int(0)) if cur and has_value(cur[0]) else 0 }}
+        warning_count: >
+          {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+          {{ (state_attr(cur[0], 'warning_count') | int(0)) if cur else 0 }}
+        headline: >
+          {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+          {{ state_attr(cur[0], 'warning_1_headline') | default('', true) if cur else '' }}
+        description: >
+          {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+          {{ state_attr(cur[0], 'warning_1_description') | default('', true) if cur else '' }}
+
+    - name: "Smart Supermarket Deals Total"
+      unique_id: smart_supermarket_deals_total
+      unit_of_measurement: "Deals"
+      state_class: measurement
+      icon: mdi:cart-percent
+      state: >
+        {% set ns = namespace(total=0) %}
+        {% for integ, pattern in [('rewe', 'offers$|^sensor\.rewe_[0-9]+$'), ('lidl', 'offers$'), ('edeka', 'offers$'), ('norma', 'wochenangebote$')] %}
+          {% for e in integration_entities(integ) | select('match', '^sensor\.') | list %}
+            {% if e is search(pattern) and 'preview' not in e and has_value(e) %}
+              {% set ns.total = ns.total + (states(e) | int(0)) %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        {{ ns.total }}
+      attributes:
+        lidl_coupons_active: >
+          {% set matches = integration_entities('lidl') | select('search', 'activated_coupons') | list %}
+          {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
+        norma_coupons_active: >
+          {% set matches = integration_entities('norma') | select('search', 'aktivierte_coupons') | list %}
+          {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
+        rewe_bonus_count: >
+          {% set matches = integration_entities('rewe') | select('search', 'rewe_bonus$') | list %}
+          {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
+
+    - name: "Smart Incoming Parcels Total"
+      unique_id: smart_incoming_parcels_total
+      unit_of_measurement: "Pakete"
+      state_class: measurement
+      icon: mdi:package-variant-closed
+      state: >
+        {% set ns = namespace(total=0) %}
+        {% for integ in ['hermes', 'amazon_orders', 'dhl'] %}
+          {% for e in integration_entities(integ) | select('search', '^sensor\.') | list %}
+            {% if ('eingehende_pakete' in e or 'abholbereit' in e) and has_value(e) %}
+              {% set ns.total = ns.total + (states(e) | int(0)) %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        {{ ns.total }}
+
+    - name: "Smart Jellyfin Library Overview"
+      unique_id: smart_jellyfin_library_overview
+      unit_of_measurement: "Titel"
+      state_class: measurement
+      icon: mdi:movie-open-outline
+      state: >
+        {% set lib = integration_entities('jellyha') | select('search', 'bibliothek$') | list %}
+        {{ (states(lib[0]) | int(0)) if lib and has_value(lib[0]) else 0 }}
+      attributes:
+        movies: >
+          {% set lib = integration_entities('jellyha') | select('search', 'bibliothek$') | list %}
+          {{ (state_attr(lib[0], 'movies') | int(0)) if lib else 0 }}
+        series: >
+          {% set lib = integration_entities('jellyha') | select('search', 'bibliothek$') | list %}
+          {{ (state_attr(lib[0], 'series') | int(0)) if lib else 0 }}
+        unwatched_total: >
+          {% set u = integration_entities('jellyha') | select('search', 'ungesehen$') | list %}
+          {{ (states(u[0]) | int(0)) if u and has_value(u[0]) else 0 }}
+        unwatched_movies: >
+          {% set um = integration_entities('jellyha') | select('search', 'ungesehene_filme$') | list %}
+          {{ (states(um[0]) | int(0)) if um and has_value(um[0]) else 0 }}
+
+    - name: "Smart AI Fleet Health"
+      unique_id: smart_ai_fleet_health
+      icon: mdi:robot-industrial-outline
+      state: >
+        {% set issues = [] %}
+        {% set ha_ram = states('sensor.memory_use_percent') | float(0) %}
+        {% if ha_ram >= 90 %}
+          {% set issues = issues + ['RAM ' ~ (ha_ram | round(0)) ~ '%'] %}
+        {% endif %}
+        {% set tado = integration_entities('tado_aa') | select('search', 'anwesenheit$') | list %}
+        {% if tado and states(tado[0]) == 'PENDING_MFA' %}
+          {% set issues = issues + ['Tado MFA'] %}
+        {% endif %}
+        {% set sent_drafts = integration_entities('ha_sentinel') | select('search', 'pending_issue_drafts$') | list %}
+        {% if sent_drafts and (states(sent_drafts[0]) | int(0)) > 0 %}
+          {% set issues = issues + [states(sent_drafts[0]) ~ ' Sentinel Draft(s)'] %}
+        {% endif %}
+        {{ issues | join(' · ') if issues else 'OK' }}
+      attributes:
+        ha_ram_pct: "{{ states('sensor.memory_use_percent') | float(0) | round(1) }}"
+        mcphub_tools: >
+          {% set m = integration_entities('mcphub') | select('search', 'total_tools$') | list %}
+          {{ (states(m[0]) | int(0)) if m and has_value(m[0]) else 0 }}
+        mcphub_connected: >
+          {% set m = integration_entities('mcphub') | select('search', 'connected_servers$') | list %}
+          {{ (states(m[0]) | int(0)) if m and has_value(m[0]) else 0 }}
+        omniroute_cascades: >
+          {% set o = integration_entities('omniroute') | select('search', 'aktive_kaskaden$') | list %}
+          {{ (states(o[0]) | int(0)) if o and has_value(o[0]) else 0 }}
+        omniroute_models: >
+          {% set o = integration_entities('omniroute') | select('search', 'verfugbare_modelle$') | list %}
+          {{ (states(o[0]) | int(0)) if o and has_value(o[0]) else 0 }}
+        sentinel_monitored: >
+          {% set s = integration_entities('ha_sentinel') | select('search', 'monitored_targets$') | list %}
+          {{ (states(s[0]) | int(0)) if s and has_value(s[0]) else 0 }}
+        sentinel_security_findings: >
+          {% set s = integration_entities('ha_sentinel') | select('search', 'security_findings$') | list %}
+          {{ (states(s[0]) | int(0)) if s and has_value(s[0]) else 0 }}
+
+- binary_sensor:
+    - name: "Smart DWD Warning Active"
+      unique_id: smart_dwd_warning_active
+      device_class: safety
+      icon: mdi:weather-lightning
+      state: >
+        {% set cur = integration_entities('dwd_weather_warnings') | select('search', 'current_warning_level') | list %}
+        {{ cur and has_value(cur[0]) and (states(cur[0]) | int(0)) > 0 }}
+
+    - name: "Smart Attention Required"
+      unique_id: smart_attention_required
+      device_class: problem
+      icon: mdi:bell-alert-outline
+      state: >
+        {{ is_state('binary_sensor.smart_dwd_warning_active', 'on')
+           or is_state('input_boolean.washing_machine_needs_emptying', 'on')
+           or (states('sensor.memory_use_percent') | float(0)) >= 90
+           or (states('sensor.smart_ai_fleet_health') not in ['OK', 'unknown', 'unavailable']) }}
