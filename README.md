@@ -17,26 +17,26 @@
 
 my personal homeassistant config files.
 
-## ðŸ§­ Quick Links
+## Ã°Å¸Â§Â­ Quick Links
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [ðŸ“– Docs](https://faserf.github.io/homeassistant/) | [âœ¨ Features](#-features) | [ðŸ“¦ Installation](#-installation) | [ðŸ› Issues](https://github.com/FaserF/homeassistant/issues) |
-| [ðŸ›¡ï¸ Security](SECURITY.md) | [ðŸ¤ Contributing](#-contributing) | [â¤ï¸ Support](#-support-this-project) | [ðŸ“„ License](#-license) |
+| [Ã°Å¸â€œâ€“ Docs](https://faserf.github.io/homeassistant/) | [Ã¢Å“Â¨ Features](#-features) | [Ã°Å¸â€œÂ¦ Installation](#-installation) | [Ã°Å¸Ââ€º Issues](https://github.com/FaserF/homeassistant/issues) |
+| [Ã°Å¸â€ºÂ¡Ã¯Â¸Â Security](SECURITY.md) | [Ã°Å¸Â¤Â Contributing](#-contributing) | [Ã¢ÂÂ¤Ã¯Â¸Â Support](#-support-this-project) | [Ã°Å¸â€œâ€ž License](#-license) |
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## ðŸ“– Documentation & Guides
+## Ã°Å¸â€œâ€“ Documentation & Guides
 
-> Browse the interactive documentation UI at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** â€” featuring full-text search, dark/light mode, configuration guides, and FAQ.
+> Browse the interactive documentation UI at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** Ã¢â‚¬â€ featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
-[ðŸ›¡ï¸ Security](https://faserf.github.io/homeassistant/security/)
+[Ã°Å¸â€ºÂ¡Ã¯Â¸Â Security](https://faserf.github.io/homeassistant/security/)
 <!-- readme:docs-end -->
 
 <!-- readme:custom-start -->
 This repository contains my personal **Home Assistant** configuration files.
 
-## Custom Integrations ðŸ§©
+## Custom Integrations Ã°Å¸Â§Â©
 
 ### Backend (HACS)
 - **[HACS](https://github.com/hacs/integration)**: Home Assistant Community Store.
@@ -57,14 +57,14 @@ This repository contains my personal **Home Assistant** configuration files.
 - **[Animated Background](https://github.com/Villhellm/lovelace-animated-background)**
 - **[Animated Weather Card](https://github.com/bramkragten/weather-card)**
 
-## Licensed ðŸ“„
+## Licensed Ã°Å¸â€œâ€ž
 
 MIT License (c) 2025 FaserF.
 Tested on **x64 Server**.
 <!-- readme:custom-end -->
 
 <!-- readme:install-start -->
-## ðŸ“¦ Installation
+## Ã°Å¸â€œÂ¦ Installation
 
 ```bash
 git clone https://github.com/FaserF/homeassistant.git
@@ -73,9 +73,9 @@ cd homeassistant
 <!-- readme:install-end -->
 
 <!-- readme:support-start -->
-## â¤ï¸ Support This Project
+## Ã¢ÂÂ¤Ã¯Â¸Â Support This Project
 
-> I maintain this project in my **free time** â€” bug hunting, new features, and testing on real hardware. Every donation helps keep open-source projects independent and 100% free.
+> I maintain this project in my **free time** Ã¢â‚¬â€ bug hunting, new features, and testing on real hardware. Every donation helps keep open-source projects independent and 100% free.
 
 <div align="center">
 
@@ -88,19 +88,19 @@ More sponsorship options: [https://github.com/sponsors/FaserF](https://github.co
 <!-- readme:support-end -->
 
 <!-- readme:footer-start -->
-## ðŸ¤– Autonomous Agent Commands
+## Ã°Å¸Â¤â€“ Autonomous Agent Commands
 
 Interact with `faserf-hermes-agent[bot]` in issues and pull requests:
 
-- `@faserf-hermes-agent review` â€” Request an on-demand automated code review.
-- `@faserf-hermes-agent resolve` â€” Request autonomous investigation and bugfix PR generation.
-- `@faserf-hermes-agent help` â€” Display supported commands and capabilities.
+- `@faserf-hermes-agent review` Ã¢â‚¬â€ Request an on-demand automated code review.
+- `@faserf-hermes-agent resolve` Ã¢â‚¬â€ Request autonomous investigation and bugfix PR generation.
+- `@faserf-hermes-agent help` Ã¢â‚¬â€ Display supported commands and capabilities.
 
-## ðŸ¤ Contributing
+## Ã°Å¸Â¤Â Contributing
 
 Contributions, issues, and feature requests are welcome via the [issues page](https://github.com/FaserF/homeassistant/issues).
 
-## ðŸ“„ License
+## Ã°Å¸â€œâ€ž License
 
-Distributed under the [MIT License](LICENSE).
+Distributed under the MIT License.
 <!-- readme:footer-end -->
