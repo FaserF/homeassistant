@@ -7298,7 +7298,7 @@
   alias: 'Wetter: DWD Unwetterwarnungen (5 Freunde · OmniRoute HTML)'
   description: Sendet DWD-Wetterwarnungen ab Stufe 2 übersichtlich, dynamisch per OmniRoute HTML (inkl. aller aktiven Warnungen,
     echter Uhrzeiten & Handlungstipp) ausschließlich an die Gruppe 5 Freunde — ohne HA-/Pixel-Push-Spam oder Doppel-DM.
-  mode: single
+  mode: queued
   triggers:
   - trigger: numeric_state
     entity_id: sensor.gemeinde_zorneding_current_warning_level
@@ -7358,6 +7358,7 @@
         }} | Zeitraum: {{ w1_start }} bis {{ w1_end }} | Details: {{ w1_desc }} | DWD-Hinweis: {{ w1_instr }} | Warnung 2:
         {{ w2_head }} | Warnung 3: {{ w3_head }} | Aktuelles Wetter: {{ cur_temp }} °C, {{ cur_wx }}'
       message: '{{ fallback_html }}'
+  max: 3
 - id: server_ram_load_warning
   alias: 'System: Home Assistant RAM-Auslastung Warnung (>86% / >92%)'
   description: Tier 1 Urgent erst ab >92 % (10 Min.), 86-91,9 % (15 Min.) lautlos in den Digest.

@@ -20,8 +20,8 @@
 !templates/*.yaml
 !.github/
 !.github/workflows/
-!.github/workflows/automerge-dependabot.yml
-!.github/workflows/deploy_docs.yml
+!.github/workflows/*.yml
+!.github/workflows/*.yaml
 !.github/repo-config.yml
 !.pages.yml
 
@@ -53,3 +53,12 @@ SERVICE_ACCOUNT.json
 *.py
 !scripts/*.py
 scripts/paperless_ai_enrich.py
+
+# Local runtime, update rollback & backup folders (prevents Sentinel leak-guard blocks)
+.faserf_update/
+.backups_*/
+.ha_mcp/
+.quotanap/
+backups/
+openwrt_backups/
+storage_pre_restore_backup/
