@@ -336,46 +336,21 @@
         value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.schlafzimmer_covers_open'',
           ''off'') }}'
       sequence:
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_schlafzimmer
-          - switch.adaptive_lighting_adapt_brightness_schlafzimmer
-          - switch.adaptive_lighting_adapt_color_schlafzimmer
       - if:
         - condition: template
-          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
-            }}'
+          value_template: '{{ is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') and not is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') }}'
         then:
-        - action: switch.turn_on
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+        - action: script.apply_smart_lighting_context
+          data:
+            room: schlafzimmer
+            mode: pc_focus
+            transition: 2
         else:
-        - action: switch.turn_off
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
-      - if:
-        - condition: template
-          value_template: '{{ not (is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour
-            < 6) }}'
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe_schlafzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.yeelink_bslamp2_22e2_light
-        data:
-          transition: 2
-      - action: adaptive_lighting.apply
-        continue_on_error: true
-        data:
-          entity_id: switch.adaptive_lighting_schlafzimmer
-          adapt_brightness: true
-          adapt_color: true
-          transition: 2
+        - action: script.apply_smart_lighting_context
+          data:
+            room: schlafzimmer
+            mode: '{{ ''cinema'' if is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') else ''home'' }}'
+            transition: 2
 - id: smart_cinema_and_adaptive_sleep_lighting
   alias: 'Smart Lighting: TV/Media State Machine (Wohnzimmer & Schlafzimmer, Apps, Pause, Credits & AL)'
   description: Content- & App-bewusste TV-Lichtsteuerung (Plezy/Jellyfin/Netflix/Prime/Disney+/CloudStream vs. SmartTube/YouTube/Twitch/Mediatheken
@@ -398,11 +373,19 @@
     - media_player.jellyha_jellyfin_user_fabian
     - media_player.smart_tv_pro
     - media_player.smart_tv_pro_beyondtv4
+    from: paused
+    to: playing
+    id: wz_media_playing
+  - trigger: state
+    entity_id:
+    - media_player.jellyha_jellyfin_user_fabian
+    - media_player.smart_tv_pro
+    - media_player.smart_tv_pro_beyondtv4
     not_from:
     - unavailable
     - unknown
     to: paused
-    for: 00:00:25
+    for: 00:01:00
     id: wz_media_paused
   - trigger: state
     entity_id:
@@ -413,6 +396,14 @@
     - unknown
     to: playing
     id: wz_music_playing
+  - trigger: state
+    entity_id: media_player.smart_tv_pro_beyondtv4
+    attribute: app_name
+    not_from:
+    - unavailable
+    - unknown
+    id: wz_app_changed
+    for: 00:00:08
   - trigger: state
     entity_id: media_player.smart_tv_pro_beyondtv4
     attribute: app_name
@@ -450,11 +441,16 @@
     id: sz_media_playing
   - trigger: state
     entity_id: media_player.schlafzimmer_schlafzimmer_tv
+    from: paused
+    to: playing
+    id: sz_media_playing
+  - trigger: state
+    entity_id: media_player.schlafzimmer_schlafzimmer_tv
     not_from:
     - unavailable
     - unknown
     to: paused
-    for: 00:00:10
+    for: 00:01:00
     id: sz_media_paused
   - trigger: state
     entity_id: media_player.schlafzimmer_schlafzimmer_tv
@@ -510,7 +506,9 @@
   - choose:
     - conditions:
       - condition: trigger
-        id: wz_media_playing
+        id:
+        - wz_media_playing
+        - wz_app_changed
       - condition: state
         entity_id: binary_sensor.fabian_home
         state: 'on'
@@ -521,6 +519,8 @@
         value_template: '{{ trigger.entity_id != ''media_player.jellyha_jellyfin_user_fabian'' or (state_attr(''media_player.jellyha_jellyfin_user_fabian'',
           ''device_name'') | default('''', true)) == ''Wohnzimmer TV'' or is_state(''media_player.smart_tv_pro_beyondtv4'',
           ''playing'') or is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') }}'
+      - condition: template
+        value_template: '{{ trigger.id != ''wz_app_changed'' or is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') }}'
       - condition: template
         value_template: '{% set app = ((state_attr(trigger.entity_id, ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(trigger.entity_id,
           ''app_id'') | default('''', true))) | lower %}{% set mtype = (state_attr(trigger.entity_id, ''media_content_type'')
@@ -737,6 +737,9 @@
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
           | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       sequence:
+      - variables:
+          sz_app: '{{ ((state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''media_content_type'') | default('''', true))) | lower }}'
+          sz_is_music: '{{ ''spotify'' in sz_app or ''soundcloud'' in sz_app or ''youtube music'' in sz_app or ''deezer'' in sz_app or ''tidal'' in sz_app or ''mediahub'' in sz_app or ''music'' in sz_app }}'
       - action: light.turn_off
         continue_on_error: true
         target:
@@ -744,7 +747,7 @@
       - action: script.apply_smart_lighting_context
         data:
           room: schlafzimmer
-          mode: cinema
+          mode: '{{ ''music'' if sz_is_music else ''cinema'' }}'
           transition: 3
       - stop: handled_by_context_script
     - conditions:
@@ -756,6 +759,8 @@
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
           | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+      - condition: template
+        value_template: '{% set app = ((state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''media_content_type'') | default('''', true))) | lower %}{{ not (''spotify'' in app or ''soundcloud'' in app or ''youtube music'' in app or ''deezer'' in app or ''tidal'' in app or ''mediahub'' in app or ''music'' in app) }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -821,59 +826,12 @@
               - cover.wohnzimmer_rechts
             data:
               position: 20
-        - action: switch.turn_on
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-        - if:
-          - condition: template
-            value_template: '{{ has_value(''light.stehlampe'') }}'
-          then:
-          - action: light.turn_on
-            continue_on_error: true
-            target:
-              entity_id: light.stehlampe
-            data:
-              brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-                wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2
-                %}{% set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
-                | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
-                %}{% set amb = 9 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg > 25) else (4 if (elev > 0 and
-                avg > 40) else (2 if avg > 40 else 0))) %}{% set base = 8 if (sleep or h >= 23 or h < 6) else (12 if h >=
-                21 else 16) %}{{ ([8, ([25, base + amb] | min)] | max) | int }}'
-              hs_color:
-              - 24
-              - 88
-              transition: 3
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.led_stehlampe
+        - action: script.apply_smart_lighting_context
           data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
-              | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
-              %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg > 25) else (5 if (elev > 0 and
-              avg > 40) else (3 if avg > 40 else 0))) %}{% set base = 10 if (sleep or h >= 23 or h < 6) else (14 if h >= 21
-              else 18) %}{{ ([10, ([30, base + amb] | min)] | max) | int }}'
-            hs_color:
-            - 26
-            - 80
+            room: wohnzimmer
+            mode: cinema
             transition: 3
-        - if: []
-          then:
-          - action: light.turn_on
-            continue_on_error: true
-            target:
-              entity_id: light.fernseher_leds
-            data:
-              brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-                wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2
-                %}{% set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-                ''on'') %}{% set h = now().hour %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and
-                avg > 25) else (4 if avg > 40 else 0)) %}{% set base = 25 if (sleep or h >= 23 or h < 6) else (32 if h >=
-                21 else 38) %}{{ ([25, ([50, base + amb] | min)] | max) | int }}'
-              transition: 2
+            force_override: true
         else:
         - action: switch.turn_off
           target:
@@ -939,11 +897,25 @@
       - condition: trigger
         id: sleep_on
       sequence:
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_sleep_mode_wohnzimmer
-          - switch.adaptive_lighting_sleep_mode_schlafzimmer
+      - if:
+        - condition: state
+          entity_id: binary_sensor.wohnzimmer_tv_active
+          state: 'off'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - if:
+        - condition: state
+          entity_id: binary_sensor.schlafzimmer_tv_active
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.schlafzimmer_pc_active
+          state: 'off'
+        then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
     - conditions:
       - condition: trigger
         id: sleep_off
@@ -986,6 +958,22 @@
           entity_id: switch.lautsprecher
       - if:
         - condition: template
+          value_template: '{{ has_value(''switch.tv_usb_ports'') }}'
+        then:
+        - action: switch.turn_{{ trigger.to_state.state }}
+          continue_on_error: true
+          target:
+            entity_id: switch.tv_usb_ports
+      - if:
+        - condition: template
+          value_template: '{{ trigger.to_state.state == ''off'' and is_state(''light.fernseher_leds'', ''on'') }}'
+        then:
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: light.fernseher_leds
+      - if:
+        - condition: template
           value_template: '{{ trigger.to_state.state == ''off'' }}'
         - condition: template
           value_template: '{{ now().hour >= 21 or now().hour < 4 }}'
@@ -1019,6 +1007,28 @@
             brightness_pct: 12
             color_temp_kelvin: 2200
             transition: 3
+        - variables:
+            wz_title: '{{ state_attr(''media_player.jellyha_jellyfin_user_fabian'', ''media_title'') or state_attr(''media_player.smart_tv_pro'', ''media_title'') or '''' }}'
+        - if:
+          - condition: template
+            value_template: '{{ wz_title | length > 0 }}'
+          then:
+          - action: mqtt.publish
+            continue_on_error: true
+            data:
+              topic: faserf/synergy/handoff
+              qos: 1
+              retain: true
+              payload: >-
+                {{ {
+                  'source_device_id': 'wohnzimmer_tv',
+                  'source_name': 'Wohnzimmer TV',
+                  'title': wz_title,
+                  'package': 'org.jellyfin.androidtv',
+                  'position_ms': 0,
+                  'auto_launch': false,
+                  'expires_at_ms': ((now().timestamp() + 900) * 1000) | int
+                } | tojson }}
     - conditions:
       - condition: trigger
         id: bedlight_timeout
@@ -4913,9 +4923,8 @@
 
         {% endfor %}{% else %}• (leer){% endif %}'
 - id: incoming_call_fabian
-  alias: 'Telefon: Eingehender Anruf (Medien pausieren, HUD & Ansage)'
-  description: Erkennt eingehende Anrufe über das Event hermes_incoming_call (und hermes_call_ended), pausiert Medien, meldet
-    Anrufer auf HUD/Lautsprechern und setzt danach fort.
+  alias: 'Telefon: Eingehender Anruf (Native/VoIP, Medien pausieren, TV HUD & Raum-Ansage)'
+  description: Erkennt native und VoIP-Anrufe (WhatsApp/Telegram/Signal/Telefon) via Event, MQTT oder Pixel Phone State, pausiert nur laufende Medien in Wohnzimmer & Schlafzimmer, hebt Cinema-Licht sanft an, meldet auf TV HUD/GamaKay/Switch + aktiven Lautsprechern und setzt danach NUR Musik fort.
   mode: restart
   triggers:
   - trigger: event
@@ -4924,24 +4933,57 @@
   - trigger: event
     event_type: hermes_call_ended
     id: call_ended
+  - trigger: mqtt
+    topic: faserf/synergy/call
+    id: mqtt_call
+  - trigger: state
+    entity_id: sensor.pixel_10_pro_phone_state
+    to: ringing
+    id: phone_ringing
+  - trigger: state
+    entity_id: sensor.pixel_10_pro_phone_state
+    from:
+    - ringing
+    - offhook
+    to: idle
+    id: phone_idle
   conditions:
   - condition: state
     entity_id: binary_sensor.fabian_home
     state: 'on'
   actions:
+  - variables:
+      mqtt_data: '{{ trigger.payload_json if (trigger.id == ''mqtt_call'' and trigger.payload_json is defined) else {} }}'
+      is_ringing: >-
+        {{ trigger.id in ['event_ringing', 'phone_ringing']
+           or (trigger.id == 'mqtt_call' and (mqtt_data.get('state', '') | lower) == 'ringing') }}
+      is_ended: >-
+        {{ trigger.id in ['call_ended', 'phone_idle']
+           or (trigger.id == 'mqtt_call' and (mqtt_data.get('state', '') | lower) == 'ended') }}
+      caller_name: >-
+        {{ (mqtt_data.get('caller') if mqtt_data else '')
+           or (trigger.event.data.get('caller', '') if (trigger.event is defined and trigger.event.data is defined) else '')
+           or (states('sensor.fs_caller') if has_value('sensor.fs_caller') else 'Unbekannt') }}
+      call_badge: '{{ (mqtt_data.get(''source_label'') if mqtt_data else '''') or ''Telefon'' }}'
+      call_accent: '{{ (mqtt_data.get(''accent_hex'') if mqtt_data else '''') or ''#38BDF8'' }}'
+      call_rgb: '{{ (mqtt_data.get(''rgb_color'') if mqtt_data else none) or [56, 189, 248] }}'
+      wz_active: '{{ is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') or is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.media_hub_127_0_0_1_player'', ''playing'') }}'
+      sz_active: '{{ is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') or is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') }}'
+      active_rooms: >-
+        {% set rooms = [] %}
+        {% if wz_active %}{% set rooms = rooms + ['wohnzimmer'] %}{% endif %}
+        {% if sz_active %}{% set rooms = rooms + ['schlafzimmer'] %}{% endif %}
+        {{ rooms if (rooms | length > 0) else ['wohnzimmer', 'kuche'] }}
   - choose:
     - conditions:
-      - condition: trigger
-        id: event_ringing
+      - condition: template
+        value_template: '{{ is_ringing }}'
       sequence:
-      - variables:
-          caller_name: '{{ trigger.event.data.get(''caller'', '''') or (states(''sensor.fs_caller'') if has_value(''sensor.fs_caller'')
-            else ''Unbekannt'') }}'
       - action: input_text.set_value
         target:
           entity_id: input_text.last_caller_name
         data:
-          value: '{{ caller_name }}'
+          value: '{{ caller_name | truncate(60, true, '''') }}'
       - if:
         - condition: state
           entity_id: media_player.smart_tv_pro
@@ -4953,6 +4995,15 @@
             entity_id: media_player.smart_tv_pro
       - if:
         - condition: state
+          entity_id: media_player.schlafzimmer_schlafzimmer_tv
+          state: playing
+        then:
+        - action: media_player.media_pause
+          continue_on_error: true
+          target:
+            entity_id: media_player.schlafzimmer_schlafzimmer_tv
+      - if:
+        - condition: state
           entity_id: media_player.media_hub_127_0_0_1_player
           state: playing
         then:
@@ -4960,11 +5011,31 @@
           continue_on_error: true
           target:
             entity_id: media_player.media_hub_127_0_0_1_player
+      - if:
+        - condition: state
+          entity_id: input_boolean.cinema_mode_active
+          state: 'on'
+        - condition: state
+          entity_id: binary_sensor.dark_outside
+          state: 'on'
+        then:
+        - action: script.apply_smart_lighting_context
+          continue_on_error: true
+          data:
+            room: wohnzimmer
+            mode: call_orient
+            transition: 2
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
-          title: 📞 Anruf
-          message: '{{ caller_name }}'
+          notice_id: active_call_hud
+          badge: '{{ call_badge }}'
+          accent_hex: '{{ call_accent }}'
+          color: '{{ call_rgb }}'
+          title: '📞 Anruf: {{ caller_name }}'
+          message: '{{ call_badge }} · Wiedergabe pausiert'
+          duration_s: 60
+          mqtt_tv_broadcast: true
       - if:
         - condition: state
           entity_id: input_boolean.leiser_modus
@@ -4975,22 +5046,20 @@
         then:
         - action: script.announce_google_home_smart
           data:
-            message: Eingehender Anruf von {{ caller_name }}.
+            message: 'Eingehender {{ call_badge }}-Anruf von {{ caller_name }}.'
+            allow_during_cinema: true
+            target_rooms: '{{ active_rooms }}'
     - conditions:
-      - condition: trigger
-        id: call_ended
+      - condition: template
+        value_template: '{{ is_ended }}'
       - condition: template
         value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) < 900 }}'
       sequence:
-      - if:
-        - condition: state
-          entity_id: media_player.smart_tv_pro
-          state: paused
-        then:
-        - action: media_player.media_play
-          continue_on_error: true
-          target:
-            entity_id: media_player.smart_tv_pro
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: active_call_hud
+          mqtt_tv_broadcast: true
       - if:
         - condition: state
           entity_id: media_player.media_hub_127_0_0_1_player
@@ -5000,6 +5069,28 @@
           continue_on_error: true
           target:
             entity_id: media_player.media_hub_127_0_0_1_player
+      - if:
+        - condition: state
+          entity_id: media_player.smart_tv_pro
+          state: paused
+        - condition: template
+          value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro'', ''media_content_type'') | default('''', true))) | lower %}{{ ''spotify'' in app or ''soundcloud'' in app or ''youtube music'' in app or ''deezer'' in app or ''tidal'' in app or ''mediahub'' in app or ''music'' in app }}'
+        then:
+        - action: media_player.media_play
+          continue_on_error: true
+          target:
+            entity_id: media_player.smart_tv_pro
+      - if:
+        - condition: state
+          entity_id: media_player.schlafzimmer_schlafzimmer_tv
+          state: paused
+        - condition: template
+          value_template: '{% set app = ((state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''media_content_type'') | default('''', true))) | lower %}{{ ''spotify'' in app or ''soundcloud'' in app or ''youtube music'' in app or ''deezer'' in app or ''tidal'' in app or ''mediahub'' in app or ''music'' in app }}'
+        then:
+        - action: media_player.media_play
+          continue_on_error: true
+          target:
+            entity_id: media_player.schlafzimmer_schlafzimmer_tv
 - id: mute_cast_music_ads
   alias: 'Medien: Cast-Werbung automatisch stummschalten'
   description: Erkennt Spotify-, YouTube-, Deezer- und SoundCloud-Werbespots auf aktiven Cast-Geräten, schaltet stumm und
@@ -8147,8 +8238,8 @@
         avg_cov > 40) else (3 if avg_cov > 40 else 0))) }}'
       wx_boost: '{{ 5 if (is_gloomy and late_dim == 3) else 0 }}'
       guest_boost: '{{ 12 if guest else 0 }}'
-      target_bri: '{% set base = 20 if late_dim == 1 else (30 if late_dim == 2 else 42) %} {% set raw = base + (amb_boost
-        | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 38 if late_dim == 3 else 18 %} {{ ([floor_v, ([72,
+      target_bri: '{% set base = 34 if late_dim == 1 else (44 if late_dim == 2 else 56) %} {% set raw = base + (amb_boost
+        | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 46 if late_dim == 3 else 32 %} {{ ([floor_v, ([78,
         raw] | min)] | max) | int }}'
       last_sync_ts: '{{ state_attr(''input_datetime.tv_screensaver_last_sync'', ''timestamp'') | float(0) }}'
       rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 20 }}'
@@ -8208,25 +8299,35 @@
         continue_on_error: true
         target:
           entity_id: switch.fernseher_leds_music_mode
+    - action: switch.turn_off
+      target:
+        entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
     - if:
       - condition: template
-        value_template: '{{ late_dim == 1 }}'
+        value_template: '{{ has_value(''light.fernseher_leds'') }}'
       then:
-      - action: switch.turn_on
+      - action: light.turn_on
+        continue_on_error: true
         target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      else:
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+          entity_id: light.fernseher_leds
+        data:
+          brightness_pct: '{{ ([48, target_bri | int] | max) | int }}'
+    - action: shell_command.sync_govee_wallpaper_segments
+      continue_on_error: true
+      response_variable: govee_sync
+      data:
+        payload: '{{ {''rgb'': raw_rgb, ''segments'': raw_segs, ''image_url'': img_url, ''sat_cap'': sat_cap | float(0.8)}
+          | to_json }}'
     - variables:
-        avg_rgb: '{{ raw_rgb }}'
-        need_fallback: false
+        sync_res: '{{ (govee_sync.stdout | default(''{}'', true) | from_json({})) if (govee_sync is defined and (govee_sync.returncode
+          | default(1)) == 0) else {''ok'': false, ''fallback'': true} }}'
+        avg_rgb: '{{ sync_res.get(''avg_rgb'', raw_rgb) }}'
+        need_fallback: '{{ sync_res.get(''fallback'', true) | bool }}'
     - action: input_text.set_value
       target:
         entity_id: input_text.tv_screensaver_palette
       data:
-        value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': ''native''} | to_json)[:255] }}'
+        value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': sync_res.get(''mode'', ''fallback'')} | to_json)[:255] }}'
     - if:
       - condition: template
         value_template: '{{ has_value(''light.stehlampe'') }}'
@@ -8249,24 +8350,20 @@
         transition: 5
     - if:
       - condition: template
-        value_template: '{{ need_fallback }}'
+        value_template: '{{ need_fallback and has_value(''light.fernseher_leds'') }}'
       then:
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.fernseher_leds
         data:
-          brightness_pct: '{{ target_bri | int }}'
+          brightness_pct: '{{ ([48, target_bri | int] | max) | int }}'
           rgb_color: '{{ avg_rgb }}'
-          transition: 5
     - action: adaptive_lighting.set_manual_control
       continue_on_error: true
       data:
         entity_id: switch.adaptive_lighting_wohnzimmer
-        lights:
-        - light.stehlampe
-        - light.led_stehlampe
-        - light.fernseher_leds
+        lights: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
         manual_control: true
 - id: smart_audio_handoff_clock_to_tv
   alias: 'Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher'

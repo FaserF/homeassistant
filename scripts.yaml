@@ -810,7 +810,7 @@ notify_hermes_poll:
 
 announce_google_home_smart:
   alias: Google Home Smart Announcement
-  description: Dezente Sprachausgabe mit Volume-Save/Restore, Respekt vor Ruhezeit/Schlaf/Gastmodus/Cinema und laufender Medienwiedergabe.
+  description: Parallele, dezente Sprachausgabe mit Volume-Save/Restore, Nacht-Cap (<=28%), Cinema-Opt-in und Raum-Filter.
   mode: queued
   max: 5
   fields:
@@ -825,6 +825,17 @@ announce_google_home_smart:
       default: false
       selector:
         boolean: {}
+    allow_during_cinema:
+      name: Allow During Cinema (e.g. incoming calls)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    target_rooms:
+      name: Optional target rooms (wohnzimmer, schlafzimmer, kuche)
+      required: false
+      selector:
+        object: {}
     volume_pct:
       name: Optional Announcement Volume (%)
       required: false
@@ -841,76 +852,142 @@ announce_google_home_smart:
                and is_state('binary_sensor.quiet_hours_active', 'off')
                and is_state('binary_sensor.fabian_sleeping', 'off')
                and is_state('input_boolean.gast_modus', 'off')
-               and is_state('input_boolean.cinema_mode_active', 'off')) }}
+               and ((allow_during_cinema | default(false)) or is_state('input_boolean.cinema_mode_active', 'off'))) }}
     - variables:
-        target_vol: >-
+        raw_vol: >-
           {% if volume_pct is defined and volume_pct is not none %}
             {{ volume_pct | int(35) }}
           {% else %}
             {{ ((states('input_number.lautstarke_ansagen') | float(4)) * 10) | int }}
           {% endif %}
-        speaker_pairs:
-          - player: media_player.kuche_lautsprecher_3
-            vol: number.kuche_lautsprecher_lautsprecher_lautstarke_2
-          - player: media_player.wohnzimmer_wohnzimmer_uhr_2
-            vol: number.wohnzimmer_uhr_lautsprecher_lautstarke
-          - player: media_player.schlafzimmer_schlafzimmer_audio
-            vol: number.schlafzimmer_audio_lautsprecher_lautstarke
-    - repeat:
-        for_each: "{{ speaker_pairs }}"
-        sequence:
-          - if:
-              - condition: template
-                value_template: >-
-                  {{ has_value(repeat.item.player)
-                     and ((urgent | default(false)) or not is_state(repeat.item.player, 'playing')) }}
-            then:
-              - variables:
-                  prev_vol: "{{ states(repeat.item.vol) | float(-1) }}"
-              - if:
-                  - condition: template
-                    value_template: "{{ has_value(repeat.item.vol) and prev_vol >= 0 }}"
-                then:
-                  - action: number.set_value
-                    continue_on_error: true
-                    target:
-                      entity_id: "{{ repeat.item.vol }}"
-                    data:
-                      value: "{{ target_vol }}"
-              - action: tts.speak
-                continue_on_error: true
-                target:
-                  entity_id: tts.google_de_de
-                data:
-                  media_player_entity_id: "{{ repeat.item.player }}"
-                  message: "{{ message }}"
-              - if:
-                  - condition: template
-                    value_template: "{{ has_value(repeat.item.vol) and prev_vol >= 0 }}"
-                then:
-                  - delay:
-                      seconds: 5
-                  - action: number.set_value
-                    continue_on_error: true
-                    target:
-                      entity_id: "{{ repeat.item.vol }}"
-                    data:
-                      value: "{{ prev_vol }}"
+        is_night: "{{ now().hour >= 22 or now().hour < 7 }}"
+        target_vol: "{{ ([28, raw_vol | int] | min) if (is_night and not (urgent | default(false))) else (raw_vol | int) }}"
+        rooms_filter: "{{ target_rooms | default([], true) }}"
+        use_wz: "{{ (rooms_filter | length == 0) or ('wohnzimmer' in rooms_filter) }}"
+        use_sz: "{{ (rooms_filter | length == 0) or ('schlafzimmer' in rooms_filter) }}"
+        use_ku: "{{ (rooms_filter | length == 0) or ('kuche' in rooms_filter) }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+    - parallel:
+        - if:
+            - condition: template
+              value_template: "{{ use_wz and has_value('media_player.wohnzimmer_wohnzimmer_uhr_2') and (is_urg or not is_state('media_player.wohnzimmer_wohnzimmer_uhr_2', 'playing')) }}"
+          then:
+            - variables:
+                prev_wz: "{{ states('number.wohnzimmer_uhr_lautsprecher_lautstarke') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.wohnzimmer_uhr_lautsprecher_lautstarke
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.wohnzimmer_uhr_lautsprecher_lautstarke
+                  data:
+                    value: "{{ prev_wz }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_sz and has_value('media_player.schlafzimmer_schlafzimmer_audio') and (is_urg or not is_state('media_player.schlafzimmer_schlafzimmer_audio', 'playing')) }}"
+          then:
+            - variables:
+                prev_sz: "{{ states('number.schlafzimmer_audio_lautsprecher_lautstarke') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.schlafzimmer_audio_lautsprecher_lautstarke
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.schlafzimmer_schlafzimmer_audio
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.schlafzimmer_audio_lautsprecher_lautstarke
+                  data:
+                    value: "{{ prev_sz }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_ku and has_value('media_player.kuche_lautsprecher_3') and (is_urg or not is_state('media_player.kuche_lautsprecher_3', 'playing')) }}"
+          then:
+            - variables:
+                prev_ku: "{{ states('number.kuche_lautsprecher_lautsprecher_lautstarke_2') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.kuche_lautsprecher_lautsprecher_lautstarke_2
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.kuche_lautsprecher_3
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.kuche_lautsprecher_lautsprecher_lautstarke_2
+                  data:
+                    value: "{{ prev_ku }}"
 
 notify_ambient_hud:
-  alias: Ambient HUD Notify (GamaKay TFT & Nintendo Switch)
-  description: Sendet lautlose Status-Karten an die GamaKay TK75 Tastatur (bei aktivem PC) und/oder Popup an Nintendo Switch (im Spiel) mit Ruhezeit-/Schlafschutz.
+  alias: Ambient HUD Notify (Android TV, GamaKay TFT & Nintendo Switch)
+  description: Sendet lautlose Status-Karten an Android TVs (MQTT Broadcast), GamaKay TK75 Tastatur (bei aktivem PC) und Nintendo Switch (im Spiel) mit Ruhezeit-/Schlafschutz.
   mode: parallel
   max: 10
   fields:
     title:
       name: Title
-      required: true
+      required: false
       selector:
         text: {}
     message:
       name: Message
-      required: true
+      required: false
       selector:
         text: {}
     value:
@@ -923,6 +1000,40 @@ notify_ambient_hud:
       required: false
       selector:
         object: {}
+    badge:
+      name: Source Badge Label (TV Overlay)
+      required: false
+      selector:
+        text: {}
+    accent_hex:
+      name: Accent Hex Color (TV Overlay)
+      required: false
+      selector:
+        text: {}
+    notice_id:
+      name: Stable Notice ID (for updates/dismissal)
+      required: false
+      selector:
+        text: {}
+    dismiss_id:
+      name: Dismiss Existing Notice ID
+      required: false
+      selector:
+        text: {}
+    duration_s:
+      name: Overlay Duration Seconds
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 2
+          max: 60
+    mqtt_tv_broadcast:
+      name: Broadcast to Android TV Overlay via MQTT
+      required: false
+      default: true
+      selector:
+        boolean: {}
     urgent:
       name: Urgent (bypass sleep/silent guard)
       required: false
@@ -933,9 +1044,34 @@ notify_ambient_hud:
     - condition: template
       value_template: >-
         {{ (urgent | default(false))
+           or (dismiss_id is defined and dismiss_id)
            or (is_state('binary_sensor.fabian_home', 'on')
                and is_state('binary_sensor.fabian_sleeping', 'off')
                and is_state('input_boolean.leiser_modus', 'off')) }}
+    - if:
+        - condition: template
+          value_template: "{{ mqtt_tv_broadcast | default(true) | bool }}"
+      then:
+        - action: mqtt.publish
+          continue_on_error: true
+          data:
+            topic: faserf/broadcast/notify/command
+            qos: 1
+            retain: false
+            payload: >-
+              {{ {
+                'id': notice_id | default('', true),
+                'dismiss_id': dismiss_id | default('', true),
+                'title': title | default('', true),
+                'message': message | default('', true),
+                'badge': badge | default('', true),
+                'accent_hex': accent_hex | default('#38BDF8', true),
+                'duration_s': duration_s | default(10, true) | int,
+                'position': 'top_end',
+                'post_system_notification': true
+              } | tojson }}
+    - condition: template
+      value_template: "{{ (title | default('', true) | length > 0) or (message | default('', true) | length > 0) }}"
     - if:
         - condition: template
           value_template: >-
@@ -947,13 +1083,13 @@ notify_ambient_hud:
           target:
             entity_id: text.gamakay_tk75_he_v2_iso_tft_card_title
           data:
-            value: "{{ title | truncate(24, true, '') }}"
+            value: "{{ (title | default('', true)) | truncate(24, true, '') }}"
         - action: text.set_value
           continue_on_error: true
           target:
             entity_id: text.gamakay_tk75_he_v2_iso_tft_card_subtitle
           data:
-            value: "{{ message | truncate(32, true, '') }}"
+            value: "{{ (message | default('', true)) | truncate(32, true, '') }}"
         - if:
             - condition: template
               value_template: "{{ value is defined and value and has_value('text.gamakay_tk75_he_v2_iso_tft_card_value') }}"
@@ -969,7 +1105,7 @@ notify_ambient_hud:
           target:
             entity_id: text.gamakay_tk75_he_v2_iso_tft_screen_notification
           data:
-            value: "{{ (title ~ ': ' ~ message) | truncate(64, true, '') }}"
+            value: "{{ ((title | default('', true)) ~ ': ' ~ (message | default('', true))) | truncate(64, true, '') }}"
         - if:
             - condition: template
               value_template: "{{ has_value('light.gamakay_tk75_he_v2_iso_alert_zone_overlay') }}"
@@ -992,8 +1128,8 @@ notify_ambient_hud:
           target:
             entity_id: notify.nintendo_switch_popup_notification
           data:
-            title: "{{ title | truncate(40, true, '') }}"
-            message: "{{ message | truncate(120, true, '') }}"
+            title: "{{ (title | default('', true)) | truncate(40, true, '') }}"
+            message: "{{ (message | default('', true)) | truncate(120, true, '') }}"
 
 fabian_pc_graceful_power:
   alias: Fabian PC Graceful Sleep / Shutdown & Safe Power Cut
@@ -1076,7 +1212,7 @@ apply_smart_lighting_context:
       description: Target room (wohnzimmer or schlafzimmer)
       example: wohnzimmer
     mode:
-      description: cinema | pause | screensaver | tv_idle | music | gaming | home | guest | evening_cover
+      description: cinema | pause | call_orient | pc_focus | screensaver | tv_idle | music | gaming | home | guest | evening_cover
       example: cinema
     transition:
       description: Transition duration in seconds
@@ -1136,55 +1272,61 @@ apply_smart_lighting_context:
     late_dim: "{{ 1 if (sleep or h >= 23 or h < 6) else (2 if h >= 20 else 3) }}"
     steh_bri: >
       {% set base_map = {
-        'cinema': (10 if late_dim == 1 else (14 if late_dim == 2 else 28)),
-        'pause': (22 if late_dim == 1 else (32 if late_dim == 2 else 48)),
-        'screensaver': (18 if late_dim == 1 else (26 if late_dim == 2 else 42)),
-        'tv_idle': (18 if late_dim == 1 else (26 if late_dim == 2 else 42)),
-        'music': (22 if late_dim == 1 else (30 if late_dim == 2 else 45)),
-        'gaming': (12 if late_dim == 1 else (18 if late_dim == 2 else 34)),
-        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
-        'guest': (38 if late_dim == 1 else (50 if late_dim == 2 else 65)),
-        'home': (30 if late_dim == 1 else (42 if late_dim == 2 else 58))
+        'cinema': (28 if late_dim == 1 else (34 if late_dim == 2 else 44)),
+        'call_orient': (38 if late_dim == 1 else (44 if late_dim == 2 else 52)),
+        'pause': (42 if late_dim == 1 else (50 if late_dim == 2 else 62)),
+        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
+        'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
+        'evening_cover': (42 if late_dim == 1 else (50 if late_dim == 2 else 62)),
+        'guest': (52 if late_dim == 1 else (64 if late_dim == 2 else 76)),
+        'home': (45 if late_dim == 1 else (58 if late_dim == 2 else 72))
       } %}
-      {% set raw = (base_map.get(m, 34) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set floor_v = (28 if m == 'cinema' else (35 if m == 'gaming' else 42)) if late_dim == 3 else (25 if guest else (10 if m == 'cinema' else 14)) %}
-      {% set cap_v = 40 if (m == 'cinema' and late_dim == 3 and not guest) else (22 if (m == 'cinema' and late_dim == 1 and not guest) else (48 if (m in ['tv_idle', 'screensaver'] and late_dim <= 2 and not guest) else 80)) %}
+      {% set raw = (base_map.get(m, 44) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (44 if m == 'cinema' else 48) if late_dim == 3 else (36 if guest else 28) %}
+      {% set cap_v = 58 if (m == 'cinema' and late_dim == 2 and not guest) else (44 if (m == 'cinema' and late_dim == 1 and not guest) else 85) %}
       {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
     led_bri: >
       {% set base_map = {
-        'cinema': (12 if late_dim == 1 else (16 if late_dim == 2 else 30)),
-        'pause': (24 if late_dim == 1 else (34 if late_dim == 2 else 50)),
-        'screensaver': (20 if late_dim == 1 else (28 if late_dim == 2 else 45)),
-        'tv_idle': (20 if late_dim == 1 else (28 if late_dim == 2 else 45)),
-        'music': (24 if late_dim == 1 else (32 if late_dim == 2 else 48)),
-        'gaming': (14 if late_dim == 1 else (22 if late_dim == 2 else 38)),
-        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
-        'guest': (38 if late_dim == 1 else (50 if late_dim == 2 else 65)),
-        'home': (30 if late_dim == 1 else (42 if late_dim == 2 else 58))
+        'cinema': (26 if late_dim == 1 else (34 if late_dim == 2 else 44)),
+        'call_orient': (36 if late_dim == 1 else (42 if late_dim == 2 else 50)),
+        'pause': (42 if late_dim == 1 else (52 if late_dim == 2 else 64)),
+        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
+        'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
+        'evening_cover': (42 if late_dim == 1 else (52 if late_dim == 2 else 64)),
+        'guest': (50 if late_dim == 1 else (62 if late_dim == 2 else 75)),
+        'home': (45 if late_dim == 1 else (58 if late_dim == 2 else 72))
       } %}
-      {% set raw = (base_map.get(m, 34) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set floor_v = (28 if m == 'cinema' else (35 if m == 'gaming' else 42)) if late_dim == 3 else (25 if guest else (10 if m == 'cinema' else 14)) %}
-      {% set cap_v = 42 if (m == 'cinema' and late_dim == 3 and not guest) else (24 if (m == 'cinema' and late_dim == 1 and not guest) else (48 if (m in ['tv_idle', 'screensaver'] and late_dim <= 2 and not guest) else 80)) %}
+      {% set raw = (base_map.get(m, 44) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (44 if m == 'cinema' else 48) if late_dim == 3 else (34 if guest else 26) %}
+      {% set cap_v = 58 if (m == 'cinema' and late_dim == 2 and not guest) else (44 if (m == 'cinema' and late_dim == 1 and not guest) else 85) %}
       {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
     tv_bri: >
       {% set base_map = {
-        'cinema': (25 if late_dim == 1 else (35 if late_dim == 2 else 45)),
-        'pause': (32 if late_dim == 1 else (42 if late_dim == 2 else 52)),
-        'screensaver': (28 if late_dim == 1 else (38 if late_dim == 2 else 50)),
-        'tv_idle': (28 if late_dim == 1 else (38 if late_dim == 2 else 50)),
-        'music': (30 if late_dim == 1 else (40 if late_dim == 2 else 52)),
-        'gaming': (35 if late_dim == 1 else (45 if late_dim == 2 else 55)),
-        'evening_cover': (32 if late_dim == 1 else (42 if late_dim == 2 else 52)),
-        'guest': (40 if late_dim == 1 else (52 if late_dim == 2 else 65)),
-        'home': (35 if late_dim == 1 else (45 if late_dim == 2 else 55))
+        'cinema': (48 if late_dim == 1 else (58 if late_dim == 2 else 68)),
+        'call_orient': (52 if late_dim == 1 else (60 if late_dim == 2 else 68)),
+        'pause': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'screensaver': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
+        'tv_idle': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
+        'music': (52 if late_dim == 1 else (62 if late_dim == 2 else 72)),
+        'gaming': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'evening_cover': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'guest': (60 if late_dim == 1 else (70 if late_dim == 2 else 82)),
+        'home': (55 if late_dim == 1 else (65 if late_dim == 2 else 75))
       } %}
-      {% set raw = (base_map.get(m, 38) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set floor_v = 42 if late_dim == 3 else 20 %}
-      {{ ([floor_v, ([75, raw] | min)] | max) | int }}
+      {% set raw = (base_map.get(m, 55) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = 58 if late_dim == 3 else 48 %}
+      {{ ([floor_v, ([90, raw] | min)] | max) | int }}
     sz_bri: >
       {% set base_map = {
         'cinema': (10 if late_dim == 1 else (16 if late_dim == 2 else 30)),
+        'call_orient': (22 if late_dim == 1 else (26 if late_dim == 2 else 34)),
+        'pc_focus': (18 if late_dim == 1 else (36 if late_dim == 2 else 55)),
         'pause': (20 if late_dim == 1 else (30 if late_dim == 2 else 45)),
+        'music': (18 if late_dim == 1 else (26 if late_dim == 2 else 40)),
         'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
         'guest': (34 if late_dim == 1 else (46 if late_dim == 2 else 60)),
         'home': (28 if late_dim == 1 else (38 if late_dim == 2 else 52))
@@ -1193,24 +1335,26 @@ apply_smart_lighting_context:
       {% set floor_v = 30 if late_dim == 3 else (22 if guest else 10) %}
       {{ ([floor_v, ([75, raw] | min)] | max) | int }}
     target_kelvin: >
-      {% if m == 'cinema' %}{{ 2200 if late_dim == 1 else (2300 if late_dim == 2 else 2600) }}
+      {% if m in ['cinema', 'call_orient'] %}{{ 2200 if m == 'call_orient' or late_dim == 1 else (2300 if late_dim == 2 else 2600) }}
+      {% elif m == 'pc_focus' %}{{ 2200 if late_dim == 1 else (3000 if late_dim == 2 else 4000) }}
       {% elif m in ['pause', 'evening_cover'] %}{{ 2200 if late_dim == 1 else (2400 if late_dim == 2 else 2700) }}
       {% elif m == 'music' %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else 2900) }}
       {% elif m in ['screensaver', 'tv_idle'] %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else (3200 if is_gloomy else 2900)) }}
       {% else %}{{ 2200 if late_dim == 1 else (2600 if late_dim == 2 else (3400 if is_gloomy else 3000)) }}{% endif %}
     accent_hs: >
-      {% if m == 'cinema' %}[24, {{ 82 if late_dim == 1 else (70 if late_dim == 2 else 55) }}]
-      {% elif m == 'gaming' %}[24, {{ 72 if late_dim == 1 else 52 }}]
+      {% if m == 'cinema' %}[{{ 28 if late_dim == 1 else (29 if late_dim == 2 else 30) }}, {{ 52 if late_dim == 1 else (44 if late_dim == 2 else 36) }}]
+      {% elif m == 'gaming' %}[{{ 28 if late_dim == 1 else 29 }}, {{ 48 if late_dim == 1 else 38 }}]
+      {% elif m == 'call_orient' %}[29, 42]
       {% elif m == 'music' %}
         {% if late_dim == 3 %}[30, 34]
-        {% elif is_gloomy %}[24, 60]
-        {% else %}[26, 52]{% endif %}
+        {% elif is_gloomy %}[26, 48]
+        {% else %}[28, 42]{% endif %}
       {% elif m in ['screensaver', 'tv_idle'] %}
         {% if late_dim == 3 %}[30, 32]
-        {% elif is_gloomy %}[25, 58]
-        {% else %}[27, 46]{% endif %}
-      {% elif m in ['pause', 'evening_cover'] %}[27, 44]
-      {% else %}[28, 38]{% endif %}
+        {% elif is_gloomy %}[27, 46]
+        {% else %}[28, 40]{% endif %}
+      {% elif m in ['pause', 'evening_cover'] %}[29, 38]
+      {% else %}[29, 34]{% endif %}
     use_dreamview: "{{ r == 'wohnzimmer' and m in ['cinema', 'gaming'] and has_value('switch.fernseher_leds_dreamview') }}"
   sequence:
     - condition: template
@@ -1231,6 +1375,22 @@ apply_smart_lighting_context:
                 - action: switch.turn_off
                   target:
                     entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+            - if:
+                - condition: template
+                  value_template: "{{ m == 'pc_focus' and not (sleep or now().hour >= 23 or (now().hour == 22 and now().minute >= 30) or now().hour < 6) }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_schlafzimmer
+                  data:
+                    brightness_pct: "{{ sz_bri | int }}"
+                    transition: "{{ tr | float(4) }}"
+              else:
+                - action: light.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_schlafzimmer
             - action: light.turn_on
               continue_on_error: true
               target:
@@ -1245,6 +1405,14 @@ apply_smart_lighting_context:
           sequence:
             - if:
                 - condition: template
+                  value_template: "{{ has_value('switch.tv_usb_ports') and is_state('binary_sensor.wohnzimmer_tv_active', 'on') and is_state('switch.tv_usb_ports', 'off') }}"
+              then:
+                - action: switch.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: switch.tv_usb_ports
+            - if:
+                - condition: template
                   value_template: "{{ is_state('switch.fernseher_leds_music_mode', 'on') }}"
               then:
                 - action: switch.turn_off
@@ -1253,7 +1421,7 @@ apply_smart_lighting_context:
                     entity_id: switch.fernseher_leds_music_mode
             - if:
                 - condition: template
-                  value_template: "{{ late_dim == 1 or (m in ['cinema', 'gaming'] and late_dim <= 2) }}"
+                  value_template: "{{ late_dim == 1 and not is_state('binary_sensor.wohnzimmer_tv_active', 'on') and m not in ['cinema', 'gaming', 'pause', 'call_orient', 'tv_idle', 'screensaver', 'music'] }}"
               then:
                 - action: switch.turn_on
                   target:
@@ -1292,11 +1460,16 @@ apply_smart_lighting_context:
                     entity_id: light.fernseher_leds
                   data:
                     brightness_pct: "{{ tv_bri | int }}"
-                    transition: "{{ tr | float(4) }}"
-                - action: switch.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: switch.fernseher_leds_dreamview
+                - delay:
+                    milliseconds: 400
+                - if:
+                    - condition: template
+                      value_template: "{{ not is_state('switch.fernseher_leds_dreamview', 'on') }}"
+                  then:
+                    - action: switch.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: switch.fernseher_leds_dreamview
               else:
                 - if:
                     - condition: template
@@ -1306,22 +1479,35 @@ apply_smart_lighting_context:
                       continue_on_error: true
                       target:
                         entity_id: switch.fernseher_leds_dreamview
-                - action: light.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: light.fernseher_leds
-                  data:
-                    brightness_pct: "{{ tv_bri | int }}"
-                    color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
-                    transition: "{{ tr | float(4) }}"
+                    - delay:
+                        milliseconds: 350
+                - if:
+                    - condition: template
+                      value_template: "{{ has_value('light.fernseher_leds') }}"
+                  then:
+                    - action: light.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: light.fernseher_leds
+                      data:
+                        brightness_pct: "{{ tv_bri | int }}"
+                        hs_color: "{{ accent_hs }}"
+                - if:
+                    - condition: template
+                      value_template: "{{ has_value('light.leds_wohnzimmer_tv') and not has_value('light.fernseher_leds') }}"
+                  then:
+                    - action: light.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: light.leds_wohnzimmer_tv
+                      data:
+                        brightness_pct: "{{ tv_bri | int }}"
+                        hs_color: "{{ accent_hs }}"
             - action: adaptive_lighting.set_manual_control
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights:
-                  - light.stehlampe
-                  - light.led_stehlampe
-                  - light.fernseher_leds
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.led_stehlampe', 'light.fernseher_leds', 'light.leds_wohnzimmer_tv'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:
