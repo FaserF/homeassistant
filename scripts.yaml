@@ -1278,3 +1278,114 @@ apply_smart_lighting_context:
                 brightness_pct: "{{ tv_bri | int }}"
                 color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
                 transition: "{{ tr | float(3) }}"
+
+resolve_telegram_sender:
+  alias: "Telegram: Absender auflösen (Owner & Name)"
+  description: "Prüft eine Telegram user_id gegen !secret-IDs und liefert is_owner sowie Klarnamen zurück (hält automations.yaml secret-frei)."
+  mode: parallel
+  max: 20
+  fields:
+    user_id:
+      name: Telegram User-ID
+      required: true
+      selector:
+        text:
+    fallback_name:
+      name: Fallback-Name
+      required: false
+      default: "Jemand"
+      selector:
+        text:
+  sequence:
+    - variables:
+        uid: "{{ user_id | default('', true) | string | trim }}"
+        owner_id: !secret telegram_chat_fabian
+        kai_id: !secret telegram_chat_kai
+        adrian_id: !secret telegram_chat_adrian
+        flo_id: !secret telegram_chat_flo
+        maxi_id: !secret telegram_chat_maxi
+        sender_name: >-
+          {% if uid == (owner_id | string) %}Fabian
+          {% elif uid == (kai_id | string) %}Kai
+          {% elif uid == (adrian_id | string) %}Adri
+          {% elif uid == (flo_id | string) %}Flo
+          {% elif uid == (maxi_id | string) %}Maxi
+          {% else %}{{ fallback_name | default('Jemand', true) }}{% endif %}
+        result:
+          is_owner: "{{ uid == (owner_id | string) }}"
+          name: "{{ sender_name }}"
+    - stop: "Telegram sender resolved"
+      response_variable: result
+
+ha_sip_voip_call:
+  alias: "HA-SIP: VoIP Assistant Aktion"
+  description: "Kapselt die lokale VoIP-Assistant SIP-URI über !secret ha_sip_voip_uri für dial, bridge_audio und hangup."
+  mode: parallel
+  max: 5
+  fields:
+    command:
+      name: SIP Kommando
+      required: true
+      selector:
+        select:
+          options:
+            - dial
+            - bridge_audio
+            - hangup
+    internal_id:
+      name: Eingehende Call-ID (für bridge_audio)
+      required: false
+      selector:
+        text:
+    ring_timeout:
+      name: Klingel-Timeout (Sekunden)
+      required: false
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 120
+    webhook_call_established:
+      name: Webhook bei Verbindungsaufbau
+      required: false
+      default: "incoming_voip_call_established"
+      selector:
+        text:
+  sequence:
+    - variables:
+        voip_uri: !secret ha_sip_voip_uri
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'dial' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: dial
+                  number: "{{ voip_uri }}"
+                  ring_timeout: "{{ ring_timeout | default(30) | int }}"
+                  webhook_to_call:
+                    call_established: "{{ webhook_call_established | default('incoming_voip_call_established', true) }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'bridge_audio' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: bridge_audio
+                  number: "{{ internal_id }}"
+                  bridge_to: "{{ voip_uri }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'hangup' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: hangup
+                  number: "{{ voip_uri }}"

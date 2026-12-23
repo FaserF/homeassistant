@@ -548,6 +548,16 @@
     id: sleep_off
   conditions: []
   actions:
+  - &id001
+    if:
+    - condition: template
+      value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
+        is not none }}'
+    then:
+    - action: script.resolve_telegram_sender
+      data:
+        user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      response_variable: tg_sender
   - choose:
     - conditions:
       - condition: trigger
@@ -1027,7 +1037,7 @@
       - condition: trigger
         id: cmd_kino
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: input_boolean.toggle
         target:
@@ -1128,7 +1138,7 @@
       - condition: trigger
         id: cmd_matchday
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -1932,12 +1942,13 @@
     id: pause_finished
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
         id: pause_10m
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -1972,7 +1983,7 @@
       - condition: trigger
         id: ssot_off
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: timer.cancel
         target:
@@ -1991,7 +2002,7 @@
       - condition: trigger
         id: close_all
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: cover.close_cover
         target:
@@ -2005,7 +2016,7 @@
       - condition: trigger
         id: open_all
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: cover.open_cover
         target:
@@ -2063,6 +2074,7 @@
     id: manual_off
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -2117,7 +2129,7 @@
       - condition: trigger
         id: manual_off
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -2163,6 +2175,7 @@
     id: keep_fpc
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -2327,7 +2340,7 @@
       - condition: trigger
         id: keep_fpc
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
@@ -2825,12 +2838,13 @@
     id: cancel
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
         id: cancel
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
@@ -3116,6 +3130,7 @@
     id: tg_hibernate
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -3158,7 +3173,7 @@
       - condition: trigger
         id: tg_shutdown
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: script.fabian_pc_graceful_power
         data:
@@ -3167,7 +3182,7 @@
       - condition: trigger
         id: tg_hibernate
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: script.fabian_pc_graceful_power
         data:
@@ -3228,6 +3243,7 @@
     id: px_office
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: or
@@ -3237,7 +3253,7 @@
           - condition: trigger
             id: cmd_homeoffice
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: px_homeoffice
       sequence:
@@ -3261,7 +3277,7 @@
           - condition: trigger
             id: cmd_office
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: px_office
       sequence:
@@ -3426,6 +3442,7 @@
     id: snooze_pixel
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: or
@@ -3435,7 +3452,7 @@
           - condition: trigger
             id: snooze
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: snooze_pixel
       sequence:
@@ -3457,7 +3474,7 @@
           - condition: trigger
             id: done
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: done_pixel
       sequence:
@@ -3542,6 +3559,7 @@
     id: done_pixel
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -3610,7 +3628,7 @@
           - condition: trigger
             id: done_tg
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: done_pixel
       sequence:
@@ -3793,6 +3811,7 @@
     id: dustbin_done
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -3814,7 +3833,7 @@
       - condition: trigger
         id: dustbin_done
       - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: button.press
         target:
@@ -4243,6 +4262,7 @@
     id: idle_off
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: or
@@ -4254,7 +4274,7 @@
           - condition: trigger
             id: cmd_scan
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: switch.turn_on
         target:
@@ -4333,6 +4353,7 @@
     id: finished
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: or
@@ -4344,7 +4365,7 @@
           - condition: trigger
             id: start_cmd
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: timer.start
         target:
@@ -4643,6 +4664,7 @@
     id: ipad_cmd
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: or
@@ -4654,7 +4676,7 @@
           - condition: trigger
             id: phone_cmd
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: notify.mobile_app_pixel_10_pro
         data:
@@ -4684,7 +4706,7 @@
           - condition: trigger
             id: ipad_cmd
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: icloud3.find_iphone_alert
         continue_on_error: true
@@ -4722,10 +4744,13 @@
       command: /urgent
   conditions: []
   actions:
+  - action: script.resolve_telegram_sender
+    data:
+      user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      fallback_name: jemandem
+    response_variable: tg_sender
   - variables:
-      uid: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
-      sender_name: '{% set m = {''649657901'':''Fabian'',''665446537'':''Kai'',''159366362'':''Adri'',''668937527'':''Flo'',''610791756'':''Maxi''}
-        %}{{ m.get(uid, ''jemandem'') }}'
+      sender_name: '{{ tg_sender.name | default(''jemandem'', true) }}'
   - action: script.notify_hermes_smart
     data:
       topic: comms
@@ -4752,10 +4777,13 @@
       command: /klingel
   conditions: []
   actions:
+  - action: script.resolve_telegram_sender
+    data:
+      user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      fallback_name: Jemand
+    response_variable: tg_sender
   - variables:
-      uid: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
-      visitor: '{% set m = {''649657901'':''Fabian'',''665446537'':''Kai'',''159366362'':''Adri'',''668937527'':''Flo'',''610791756'':''Maxi''}
-        %}{{ m.get(uid, ''Jemand'') }}'
+      visitor: '{{ tg_sender.name | default(''Jemand'', true) }}'
   - action: notify.mobile_app_pixel_10_pro
     continue_on_error: true
     data:
@@ -4820,15 +4848,11 @@
               call_disconnected: hangup_voip_assistant
             menu:
               post_action: noop
-      - action: hassio.addon_stdin
+      - action: script.ha_sip_voip_call
         data:
-          addon: c7744bff_ha-sip
-          input:
-            command: dial
-            number: sip:voip-assistant@192.168.1.2:5070
-            ring_timeout: 30
-            webhook_to_call:
-              call_established: incoming_voip_call_established
+          command: dial
+          ring_timeout: 30
+          webhook_call_established: incoming_voip_call_established
       - wait_for_trigger:
         - trigger: webhook
           webhook_id: incoming_voip_call_established
@@ -4839,23 +4863,17 @@
         timeout:
           seconds: 10
         continue_on_timeout: false
-      - action: hassio.addon_stdin
+      - action: script.ha_sip_voip_call
         data:
-          addon: c7744bff_ha-sip
-          input:
-            command: bridge_audio
-            number: '{{ trigger.json.internal_id }}'
-            bridge_to: sip:voip-assistant@192.168.1.2:5070
+          command: bridge_audio
+          internal_id: '{{ trigger.json.internal_id }}'
     - conditions:
       - condition: trigger
         id: hangup
       sequence:
-      - action: hassio.addon_stdin
+      - action: script.ha_sip_voip_call
         data:
-          addon: c7744bff_ha-sip
-          input:
-            command: hangup
-            number: sip:voip-assistant@192.168.1.2:5070
+          command: hangup
 - id: remind_for_gruppentreffen
   alias: 'Soziales: Gruppentreffen Reminder (3 Tage vorher)'
   description: Sendet 72h vor einem Gruppentreffen eine KI-Location-Umfrage und Chefkoch-Rezeptideen an 5 Freunde.
@@ -5967,10 +5985,14 @@
     event_type: hermes_telegram_callback
     event_data:
       data: /agy_resume
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+  conditions: []
   actions:
+  - action: script.resolve_telegram_sender
+    data:
+      user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+    response_variable: tg_sender
+  - condition: template
+    value_template: '{{ tg_sender.is_owner | default(false) }}'
   - variables:
       cmd: '{{ trigger.event.data.command | default(trigger.event.data.data, true) | default('''', true) }}'
       reply_chat: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
@@ -7263,9 +7285,10 @@
     id: reboot_ha
   conditions: []
   actions:
+  - *id001
   - variables:
       reply_chat: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
-      is_owner: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      is_owner: '{{ (tg_sender.is_owner | default(false)) }}'
   - choose:
     - conditions:
       - condition: trigger
@@ -7981,6 +8004,7 @@
     id: emptied_pixel
   conditions: []
   actions:
+  - *id001
   - choose:
     - conditions:
       - condition: trigger
@@ -8097,7 +8121,7 @@
           - condition: trigger
             id: emptied_tg
           - condition: template
-            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
         - condition: trigger
           id: emptied_pixel
       sequence:
