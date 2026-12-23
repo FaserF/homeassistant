@@ -43,9 +43,9 @@
     data:
       timestamp: '{{ now().timestamp() }}'
 - id: smart_lighting_wohnzimmer
-  alias: 'Smart Lighting: Wohnzimmer (TV, Switch, RolllÃ¤den, Adaptive Lighting & Lux)'
-  description: Steuert Wohnzimmer-Beleuchtung anhand von TV, Nintendo Switch, RolllÃ¤den, DWD-Lux und Adaptive Lighting; strikt
-    tageslichtgeschÃ¼tzt.
+  alias: 'Smart Lighting: Wohnzimmer (TV, Switch, Rollläden, Adaptive Lighting & Lux)'
+  description: Steuert Wohnzimmer-Beleuchtung anhand von TV, Nintendo Switch, Rollläden, DWD-Lux und Adaptive Lighting; strikt
+    tageslichtgeschützt.
   mode: restart
   triggers:
   - trigger: state
@@ -111,14 +111,6 @@
       - action: switch.turn_off
         target:
           entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
-        then:
-        - action: switch.turn_off
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
       - action: light.turn_off
         continue_on_error: true
         target:
@@ -142,6 +134,12 @@
         value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
           ''off'') }}'
       sequence:
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: gaming
+          transition: 2
+      - stop: handled_by_context_script
       - action: switch.turn_on
         target:
           entity_id:
@@ -151,10 +149,21 @@
         - condition: template
           value_template: '{{ has_value(''light.stehlampe'') }}'
         then:
-        - action: light.turn_off
+        - action: light.turn_on
           continue_on_error: true
           target:
             entity_id: light.stehlampe
+          data:
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+              ''on'') %}{% set h = now().hour %}{% set amb = 8 if (lux >= 2500 and avg > 20) else (4 if (lux >= 500 and avg
+              > 25) else 0) %}{% set base = 12 if (sleep or h >= 23 or h < 6) else (16 if h >= 21 else 20) %}{{ ([12, ([28,
+              base + amb] | min)] | max) | int }}'
+            hs_color:
+            - 24
+            - 80
+            transition: 2
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -163,14 +172,8 @@
           brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
             6 %}18{% elif now().hour >= 21 %}26{% else %}35{% endif %}'
           transition: 2
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
+      - if: []
         then:
-        - action: switch.turn_on
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
         - action: light.turn_on
           continue_on_error: true
           target:
@@ -196,6 +199,12 @@
         value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
           ''off'') }}'
       sequence:
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: tv_idle
+          transition: 2
+      - stop: handled_by_context_script
       - action: switch.turn_on
         target:
           entity_id:
@@ -241,8 +250,8 @@
           adapt_color: true
           transition: 2
 - id: smart_lighting_schlafzimmer
-  alias: 'Smart Lighting: Schlafzimmer (PC, TV, RolllÃ¤den, Adaptive Lighting & Lux)'
-  description: Steuert Schlafzimmer-Beleuchtung anhand von PC, TV, RolllÃ¤den, DWD-Lux und Adaptive Lighting inklusive Abend-/NachtÃ¼bergang.
+  alias: 'Smart Lighting: Schlafzimmer (PC, TV, Rollläden, Adaptive Lighting & Lux)'
+  description: Steuert Schlafzimmer-Beleuchtung anhand von PC, TV, Rollläden, DWD-Lux und Adaptive Lighting inklusive Abend-/Nachtübergang.
   mode: restart
   triggers:
   - trigger: state
@@ -469,6 +478,13 @@
     - unknown
     to: playing
     id: wz_music_playing
+  - trigger: state
+    entity_id: media_player.smart_tv_pro_beyondtv4
+    attribute: app_name
+    not_from:
+    - unavailable
+    - unknown
+    id: wz_tv_screensaver_idle
   - trigger: template
     id: wz_credits_restore
     value_template: '{{ is_state(''input_boolean.cinema_mode_active'', ''on'') and is_state(''media_player.jellyha_jellyfin_user_fabian'',
@@ -562,6 +578,12 @@
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.cinema_mode_active
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: cinema
+          transition: 3
+      - stop: handled_by_context_script
       - action: switch.turn_on
         target:
           entity_id:
@@ -571,31 +593,51 @@
         - condition: template
           value_template: '{{ has_value(''light.stehlampe'') }}'
         then:
-        - action: light.turn_off
+        - action: light.turn_on
           continue_on_error: true
           target:
             entity_id: light.stehlampe
+          data:
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
+              | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
+              %}{% set amb = 9 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg > 25) else (4 if (elev > 0 and
+              avg > 40) else (2 if avg > 40 else 0))) %}{% set base = 8 if (sleep or h >= 23 or h < 6) else (12 if h >= 21
+              else 16) %}{{ ([8, ([25, base + amb] | min)] | max) | int }}'
+            hs_color:
+            - 24
+            - 88
+            transition: 3
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}10{% elif now().hour >= 21 %}14{% else %}18{% endif %}'
+          brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set wr
+            = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{% set
+            lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'') | float(-10)
+            %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour %}{% set amb =
+            12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg > 25) else (5 if (elev > 0 and avg > 40) else
+            (3 if avg > 40 else 0))) %}{% set base = 10 if (sleep or h >= 23 or h < 6) else (14 if h >= 21 else 18) %}{{ ([10,
+            ([30, base + amb] | min)] | max) | int }}'
+          hs_color:
+          - 26
+          - 80
           transition: 3
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
+      - if: []
         then:
-        - action: switch.turn_on
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
         - action: light.turn_on
           continue_on_error: true
           target:
             entity_id: light.fernseher_leds
           data:
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+              ''on'') %}{% set h = now().hour %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg
+              > 25) else (4 if avg > 40 else 0)) %}{% set base = 25 if (sleep or h >= 23 or h < 6) else (32 if h >= 21 else
+              38) %}{{ ([25, ([50, base + amb] | min)] | max) | int }}'
             transition: 2
         else:
         - action: light.turn_on
@@ -603,7 +645,13 @@
           target:
             entity_id: light.fernseher_leds
           data:
-            brightness_pct: 40
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+              ''on'') %}{% set h = now().hour %}{% set amb = 15 if (lux >= 2500 and avg > 20) else (10 if (lux >= 500 and
+              avg > 25) else (5 if avg > 40 else 0)) %}{% set base = 30 if (sleep or h >= 23 or h < 6) else (38 if h >= 21
+              else 45) %}{{ ([30, ([60, base + amb] | min)] | max) | int }}'
+            color_temp_kelvin: 2200
             transition: 2
     - conditions:
       - condition: trigger
@@ -630,6 +678,12 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.cinema_mode_active
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: tv_idle
+          transition: 3
+      - stop: handled_by_context_script
       - action: switch.turn_on
         target:
           entity_id:
@@ -648,14 +702,6 @@
         - action: switch.turn_off
           target:
             entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
-        then:
-        - action: switch.turn_off
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -673,6 +719,32 @@
           transition: 3
     - conditions:
       - condition: trigger
+        id: wz_tv_screensaver_idle
+      - condition: state
+        entity_id: binary_sensor.fabian_home
+        state: 'on'
+      - condition: template
+        value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro_beyondtv4'', ''app_name'') | default('''',
+          true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro_beyondtv4'', ''app_id'') | default('''', true))) | lower
+          %}{{ ''launcher'' in app or ''dream'' in app or ''screensaver'' in app or ''backdrop'' in app or ''ambient'' in
+          app or app.strip() == '''' }}'
+      - condition: template
+        value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.revera_media_hub_127_0_0_1_player'',
+          ''playing'') }}'
+      - condition: template
+        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
+          ''off'') }}'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cinema_mode_active
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: screensaver
+          transition: 3
+    - conditions:
+      - condition: trigger
         id: wz_media_paused
       - condition: state
         entity_id: input_boolean.cinema_mode_active
@@ -684,16 +756,44 @@
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
           | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
       sequence:
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: pause
+          transition: 2
+      - stop: handled_by_context_script
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.led_stehlampe
         data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}20{% elif now().hour >= 21 %}32{% else %}45{% endif %}'
-          kelvin: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour < 6 %}2200{%
-            elif now().hour >= 21 %}2500{% else %}2700{% endif %}'
+          brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set wr
+            = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{% set
+            lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+            ''on'') %}{% set h = now().hour %}{% set amb = 10 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg
+            > 25) else (3 if avg > 40 else 0)) %}{% set base = 22 if (sleep or h >= 23 or h < 6) else (32 if h >= 21 else
+            40) %}{{ ([22, ([50, base + amb] | min)] | max) | int }}'
+          hs_color:
+          - 27
+          - 55
           transition: 2
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''light.stehlampe'') }}'
+        then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: light.stehlampe
+          data:
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+              ''on'') %}{% set h = now().hour %}{% set amb = 10 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg
+              > 25) else (3 if avg > 40 else 0)) %}{% set base = 20 if (sleep or h >= 23 or h < 6) else (28 if h >= 21 else
+              35) %}{{ ([20, ([45, base + amb] | min)] | max) | int }}'
+            color_temp_kelvin: 2700
+            transition: 2
     - conditions:
       - condition: state
         entity_id: binary_sensor.fabian_home
@@ -721,17 +821,15 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.cinema_mode_active
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: music
+          transition: 3
+      - stop: handled_by_context_script
       - action: switch.turn_off
         target:
           entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
-        then:
-        - action: switch.turn_off
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -778,14 +876,6 @@
         - action: switch.turn_off
           target:
             entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
-        then:
-        - action: switch.turn_off
-          continue_on_error: true
-          target:
-            entity_id: switch.fernseher_leds_dreamview
       - if:
         - condition: template
           value_template: '{{ has_value(''switch.fernseher_leds_music_mode'') }}'
@@ -852,22 +942,32 @@
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
           | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
       sequence:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: light.stehlampe_schlafzimmer
+      - action: script.apply_smart_lighting_context
+        data:
+          room: schlafzimmer
+          mode: cinema
+          transition: 3
+      - stop: handled_by_context_script
       - action: switch.turn_on
         target:
           entity_id:
           - switch.adaptive_lighting_schlafzimmer
           - switch.adaptive_lighting_sleep_mode_schlafzimmer
-      - action: light.turn_off
-        continue_on_error: true
-        target:
-          entity_id: light.stehlampe_schlafzimmer
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.yeelink_bslamp2_22e2_light
         data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}10{% elif now().hour >= 21 %}15{% else %}20{% endif %}'
+          brightness_pct: '{% set sg = state_attr(''cover.schlafzimmer_gross'', ''current_position'') | float(0) %}{% set
+            sk = state_attr(''cover.schlafzimmer_klein'', ''current_position'') | float(0) %}{% set avg = (sg + sk) / 2 %}{%
+            set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+            ''on'') %}{% set h = now().hour %}{% set amb = 5 if (lux >= 1500 and avg > 25) else (3 if avg > 40 else 0) %}{%
+            set base = 12 if (sleep or h >= 23 or h < 6) else (16 if h >= 21 else 20) %}{{ ([12, ([25, base + amb] | min)]
+            | max) | int }}'
           transition: 3
     - conditions:
       - condition: trigger
@@ -879,6 +979,12 @@
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
           | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
       sequence:
+      - action: script.apply_smart_lighting_context
+        data:
+          room: schlafzimmer
+          mode: pause
+          transition: 2
+      - stop: handled_by_context_script
       - action: light.turn_on
         continue_on_error: true
         target:
@@ -954,38 +1060,56 @@
           - condition: template
             value_template: '{{ has_value(''light.stehlampe'') }}'
           then:
-          - action: light.turn_off
+          - action: light.turn_on
             continue_on_error: true
             target:
               entity_id: light.stehlampe
+            data:
+              brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+                wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2
+                %}{% set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
+                | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
+                %}{% set amb = 9 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg > 25) else (4 if (elev > 0 and
+                avg > 40) else (2 if avg > 40 else 0))) %}{% set base = 8 if (sleep or h >= 23 or h < 6) else (12 if h >=
+                21 else 16) %}{{ ([8, ([25, base + amb] | min)] | max) | int }}'
+              hs_color:
+              - 24
+              - 88
+              transition: 3
         - action: light.turn_on
           continue_on_error: true
           target:
             entity_id: light.led_stehlampe
           data:
-            brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour
-              < 6 %}10{% elif now().hour >= 21 %}14{% else %}18{% endif %}'
+            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
+              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
+              | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
+              %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg > 25) else (5 if (elev > 0 and
+              avg > 40) else (3 if avg > 40 else 0))) %}{% set base = 10 if (sleep or h >= 23 or h < 6) else (14 if h >= 21
+              else 18) %}{{ ([10, ([30, base + amb] | min)] | max) | int }}'
+            hs_color:
+            - 26
+            - 80
             transition: 3
-        - if:
-          - condition: template
-            value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
+        - if: []
           then:
-          - action: switch.turn_on
+          - action: light.turn_on
             continue_on_error: true
             target:
-              entity_id: switch.fernseher_leds_dreamview
+              entity_id: light.fernseher_leds
+            data:
+              brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
+                wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2
+                %}{% set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
+                ''on'') %}{% set h = now().hour %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and
+                avg > 25) else (4 if avg > 40 else 0)) %}{% set base = 25 if (sleep or h >= 23 or h < 6) else (32 if h >=
+                21 else 38) %}{{ ([25, ([50, base + amb] | min)] | max) | int }}'
+              transition: 2
         else:
         - action: switch.turn_off
           target:
             entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-        - if:
-          - condition: template
-            value_template: '{{ has_value(''switch.fernseher_leds_dreamview'') }}'
-          then:
-          - action: switch.turn_off
-            continue_on_error: true
-            target:
-              entity_id: switch.fernseher_leds_dreamview
         - action: adaptive_lighting.apply
           continue_on_error: true
           data:
@@ -1219,6 +1343,8 @@
         - condition: time
           after: 09:59:00
       sequence:
+      - condition: template
+        value_template: '{{ states(''input_text.covers_morning_opened_date'') != now().strftime(''%Y-%m-%d'') }}'
       - if:
         - condition: state
           entity_id: input_boolean.skip_next_morning_covers
@@ -1227,7 +1353,17 @@
         - action: input_boolean.turn_off
           target:
             entity_id: input_boolean.skip_next_morning_covers
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.covers_morning_opened_date
+          data:
+            value: '{{ now().strftime(''%Y-%m-%d'') }}'
         else:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.covers_morning_opened_date
+          data:
+            value: '{{ now().strftime(''%Y-%m-%d'') }}'
         - choose:
           - conditions:
             - condition: state
@@ -1289,6 +1425,13 @@
           - cover.schlafzimmer_klein
         data:
           position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'')
+            | reject(''equalto'', '''') | list %}{{ (cur + [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) |
+            unique | join('','') }}'
     - conditions:
       - condition: trigger
         id:
@@ -1306,12 +1449,20 @@
       - condition: state
         entity_id: binary_sensor.fabian_sleeping
         state: 'off'
+      - condition: template
+        value_template: '{% set s = states(''input_text.solar_shaded_covers'') | default('''', true) %}{{ ''cover.wohnzimmer_rechts''
+          in s or ''cover.schlafzimmer_klein'' in s }}'
       sequence:
       - action: cover.open_cover
         target:
-          entity_id:
-          - cover.wohnzimmer_rechts
-          - cover.schlafzimmer_klein
+          entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') |
+            select(''in'', [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) | list }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'',
+            '''') | reject(''in'', [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) | list | join('','') }}'
     - conditions:
       - condition: trigger
         id:
@@ -1338,6 +1489,12 @@
               entity_id: cover.schlafzimmer_gross
             data:
               position: '{{ states(''input_number.smart_cover_pc_glare_position'') | int(62) }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.solar_shaded_covers
+            data:
+              value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'')
+                | reject(''equalto'', '''') | list %}{{ (cur + [''cover.schlafzimmer_gross'']) | unique | join('','') }}'
         - conditions:
           - condition: state
             entity_id: binary_sensor.solar_heat_load_high
@@ -1353,6 +1510,13 @@
               - cover.kuche
             data:
               position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.solar_shaded_covers
+            data:
+              value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'')
+                | reject(''equalto'', '''') | list %}{{ (cur + [''cover.schlafzimmer_gross'', ''cover.kuche'']) | unique |
+                join('','') }}'
     - conditions:
       - condition: trigger
         id:
@@ -1370,12 +1534,20 @@
       - condition: state
         entity_id: binary_sensor.fabian_sleeping
         state: 'off'
+      - condition: template
+        value_template: '{% set s = states(''input_text.solar_shaded_covers'') | default('''', true) %}{{ ''cover.schlafzimmer_gross''
+          in s or ''cover.kuche'' in s }}'
       sequence:
       - action: cover.open_cover
         target:
-          entity_id:
-          - cover.schlafzimmer_gross
-          - cover.kuche
+          entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') |
+            select(''in'', [''cover.schlafzimmer_gross'', ''cover.kuche'']) | list }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'',
+            '''') | reject(''in'', [''cover.schlafzimmer_gross'', ''cover.kuche'']) | list | join('','') }}'
 - id: smart_covers_evening_and_sunset
   alias: 'Smart Covers: Sonnenuntergang & Abendschluss (Licht-Übergabe)'
   description: Senkt offene Rollläden (>25%) zum Sonnenuntergang sanft ab und schließt alle verbleibenden Rollläden abends
@@ -1412,13 +1584,12 @@
           entity_id: input_boolean.cinema_mode_active
           state: 'off'
         then:
-        - action: light.turn_on
-          target:
-            entity_id:
-            - light.stehlampe
-            - light.fernseher_leds
+        - action: script.apply_smart_lighting_context
           data:
-            transition: 2
+            room: wohnzimmer
+            mode: evening_cover
+            transition: 3
+            force_override: true
       - repeat:
           for_each:
           - cover.wohnzimmer_links
@@ -1452,13 +1623,12 @@
           entity_id: input_boolean.cinema_mode_active
           state: 'off'
         then:
-        - action: light.turn_on
-          target:
-            entity_id:
-            - light.stehlampe
-            - light.fernseher_leds
+        - action: script.apply_smart_lighting_context
           data:
-            transition: 2
+            room: wohnzimmer
+            mode: evening_cover
+            transition: 3
+            force_override: true
       - if:
         - condition: or
           conditions:
@@ -1525,9 +1695,9 @@
         ''ts'': ns.ts}) %}{{ ns.d | to_json | replace('' '', '''') }}'
 - id: rolladen_ssot_guard
   alias: 'Rolladen SSOT: Externe Bewegungen abfangen (4-Layer Schutz)'
-  description: 'Blockiert externe Somfy/TaHoma-Bewegungen zuverlÃ¤ssig Ã¼ber 4 Schutzschichten: (1) Schlafmodus/Nacht-Hardblock,
-    (2) Multi-Rollladen-Burst-Erkennung (>=2 in 8s), (3) Overkiz-PrÃ¼fung mit Retry & Fail-Safe-Block bei Fehler, (4) Physischer
-    Einzeltaster nur wach & tagsÃ¼ber.'
+  description: 'Blockiert externe Somfy/TaHoma-Bewegungen zuverlässig über 4 Schutzschichten: (1) Schlafmodus/Nacht-Hardblock,
+    (2) Multi-Rollladen-Burst-Erkennung (>=2 in 8s), (3) Overkiz-Prüfung mit Retry & Fail-Safe-Block bei Fehler, (4) Physischer
+    Einzeltaster nur wach & tagsüber.'
   mode: parallel
   max: 10
   triggers:
@@ -1562,6 +1732,21 @@
     - cover.kuche
     from: open
     to: closed
+  - trigger: state
+    entity_id:
+    - cover.wohnzimmer_links
+    - cover.wohnzimmer_rechts
+    - cover.schlafzimmer_gross
+    - cover.schlafzimmer_klein
+    - cover.kuche
+    attribute: current_position
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: pos_jump
   conditions:
   - condition: state
     entity_id: input_boolean.rolladen_ssot_active
@@ -1575,11 +1760,14 @@
       {}) %}{% set short_map = {''schlafzimmer_gross'':''sg'',''schlafzimmer_klein'':''sk'',''wohnzimmer_links'':''wl'',''wohnzimmer_rechts'':''wr'',''kuche'':''ku''}
       %}{% set key = trigger.entity_id | replace(''cover.'', '''') %}{% set sk = short_map.get(key, '''') %}{% set ts_map
       = meta.get(''ts'', {}) if meta.get(''ts'') is mapping else {} %}{% set shutter_ts = (ts_map.get(sk, meta.get(''ha_ts'',
-      0)) | float(0)) %}{% set is_ha_recent = (now_ts - shutter_ts) <= 180 %}{% set has_user = trigger.to_state.context.user_id
+      0)) | float(0)) %}{% set is_ha_recent = (now_ts - shutter_ts) <= 45 %}{% set has_user = trigger.to_state.context.user_id
       is not none %}{% set has_parent = trigger.to_state.context.parent_id is not none %}{% set target_pos = meta.get(key,
-      none) %}{% set cur_pos = state_attr(trigger.entity_id, ''current_position'') %}{% set matches_target = (target_pos is
-      not none and cur_pos is not none and ((cur_pos | int(0)) - (target_pos | int(0))) | abs <= 10 and trigger.to_state.state
-      not in [''opening'', ''closing'']) %}{{ not (is_ha_recent or has_user or has_parent or matches_target) }}'
+      none) %}{% set cur_pos = state_attr(trigger.entity_id, ''current_position'') %}{% set is_jump = (trigger.id | default('''',
+      true)) == ''pos_jump'' %}{% set old_pos = trigger.from_state.attributes.get(''current_position'') if trigger.from_state
+      is not none else none %}{% set big_jump = is_jump and old_pos is not none and cur_pos is not none and ((cur_pos | int(0))
+      - (old_pos | int(0))) | abs >= 15 %}{% set matches_target = (not is_jump and target_pos is not none and cur_pos is not
+      none and ((cur_pos | int(0)) - (target_pos | int(0))) | abs <= 10 and trigger.to_state.state not in [''opening'', ''closing''])
+      %}{{ (not is_jump or big_jump) and not (is_ha_recent or has_user or has_parent or matches_target) }}'
   actions:
   - variables:
       shutter_key: '{{ trigger.entity_id | replace(''cover.'', '''') }}'
@@ -1591,8 +1779,8 @@
         | int(0) }}{% else %}0{% endif %}'
       cur_pos_raw: '{{ state_attr(trigger.entity_id, ''current_position'') }}'
       cur_pos: '{{ cur_pos_raw | int(0) if cur_pos_raw is not none else ''?'' }}'
-      ext_action: '{% set s = trigger.to_state.state %}{{ ''Ã¶ffnet'' if s == ''opening'' else (''schlieÃŸt'' if s == ''closing''
-        else (''wurde geÃ¶ffnet'' if s == ''open'' else ''wurde geschlossen'')) }}'
+      ext_action: '{% set s = trigger.to_state.state %}{{ ''öffnet'' if s == ''opening'' else (''schließt'' if s == ''closing''
+        else (''wurde geöffnet'' if s == ''open'' else ''wurde geschlossen'')) }}'
       is_sleep_or_night: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 7 or
         (now().hour == 7 and now().minute < 30) }}'
       simultaneous_count: '{% set covers = [''cover.wohnzimmer_links'',''cover.wohnzimmer_rechts'',''cover.schlafzimmer_gross'',''cover.schlafzimmer_klein'',''cover.kuche'']
@@ -1620,12 +1808,12 @@
       is_external_tahoma: '{{ tahoma_res.get(''external'', true) | bool }}'
       ext_label: '{{ (tahoma_res.get(''label'', '''') | string) | trim }}'
       ext_type: '{{ (tahoma_res.get(''type'', '''') | string) | trim }}'
-      ext_source: '{% if is_sleep_or_night %}Nacht-/Schlafmodus-Schutz (externe AuslÃ¶sung){% elif is_multi_burst %}Simultane
-        Gruppen-AuslÃ¶sung ({{ simultaneous_count }} RolllÃ¤den){% elif tahoma_err | length > 0 %}Overkiz Fail-Safe ({{ tahoma_err
-        }}){% elif ext_type == ''Planning'' and ext_label %}TaHoma-Zeitplan â€ž{{ ext_label }}â€œ{% elif ext_label and ext_label
-        != ''TaHoma'' %}TaHoma-App (â€ž{{ ext_label }}â€œ){% else %}TaHoma / Externer Timer{% endif %}'
+      ext_source: '{% if is_sleep_or_night %}Nacht-/Schlafmodus-Schutz (externe Auslösung){% elif is_multi_burst %}Simultane
+        Gruppen-Auslösung ({{ simultaneous_count }} Rollläden){% elif tahoma_err | length > 0 %}Overkiz Fail-Safe ({{ tahoma_err
+        }}){% elif ext_type == ''Planning'' and ext_label %}TaHoma-Zeitplan „{{ ext_label }}“{% elif ext_label and ext_label
+        != ''TaHoma'' %}TaHoma-App („{{ ext_label }}“){% else %}TaHoma / Externer Timer{% endif %}'
       action_text: '{% if trigger.to_state.state in [''opening'', ''closing''] %}Gestoppt &amp; auf HA-Soll (<b>{{ desired_pos
-        }}%</b>) zurÃ¼ckgesetzt{% else %}Auf HA-Soll (<b>{{ desired_pos }}%</b>) zurÃ¼ckgesetzt{% endif %}'
+        }}%</b>) zurückgesetzt{% else %}Auf HA-Soll (<b>{{ desired_pos }}%</b>) zurückgesetzt{% endif %}'
   - choose:
     - conditions:
       - condition: template
@@ -1651,7 +1839,7 @@
       - action: logbook.log
         data:
           name: Rolladen SSOT
-          message: 'Physischer Einzeltaster ({{ ext_action }}, Ist: {{ cur_pos }}%) fÃ¼r {{ trigger.to_state.name }} erlaubt
+          message: 'Physischer Einzeltaster ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} erlaubt
             & HA-Soll aktualisiert.'
           entity_id: '{{ trigger.entity_id }}'
     default:
@@ -1669,7 +1857,7 @@
     - action: logbook.log
       data:
         name: Rolladen SSOT Schutz
-        message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) fÃ¼r {{ trigger.to_state.name }} blockiert -> HA-Soll:
+        message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} blockiert -> HA-Soll:
           {{ desired_pos }}%.'
         entity_id: '{{ trigger.entity_id }}'
     - if:
@@ -1687,7 +1875,7 @@
             \ {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)\nâ€¢ <b>Aktion:</b> {{ action_text }}"
           inline_keyboard:
           - ðŸ”“ 10 Min pausieren:/rolladen_ssot_pause_10m, ðŸ›‘ SSOT Aus:/rolladen_ssot_off
-          - "â¬‡ï¸\x8F Alle schlieÃŸen:/rolladen_close_all, â¬†ï¸\x8F Alle Ã¶ffnen:/rolladen_open_all"
+          - "â¬‡ï¸\x8F Alle schließen:/rolladen_close_all, â¬†ï¸\x8F Alle öffnen:/rolladen_open_all"
     - delay: 00:00:45
     - if:
       - condition: template
@@ -1888,6 +2076,16 @@
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.gast_modus
+      - if:
+        - condition: template
+          value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
+            ''off'') }}'
+        then:
+        - action: script.apply_smart_lighting_context
+          data:
+            room: wohnzimmer
+            mode: guest
+            transition: 3
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -2149,11 +2347,10 @@
         entity_id: sensor.smart_life_fabian_direction_of_travel
         state: towards
       sequence:
-      - action: light.turn_on
-        target:
-          entity_id: light.stehlampe
+      - action: script.apply_smart_lighting_context
         data:
-          brightness_pct: 40
+          room: wohnzimmer
+          mode: home
           transition: 3
     - conditions:
       - condition: trigger
@@ -2187,10 +2384,10 @@
           entity_id: binary_sensor.dark_outside
           state: 'on'
         then:
-        - action: light.turn_on
-          target:
-            entity_id: light.stehlampe
+        - action: script.apply_smart_lighting_context
           data:
+            room: wohnzimmer
+            mode: home
             transition: 2
       - if:
         - condition: state
@@ -2470,8 +2667,9 @@
             minutes: 3
         - event: fabian_morning_wake_briefing
 - id: smart_morning_home_briefing
-  alias: 'Hermes AI: Einheitliches Morgen-Briefing'
-  description: Vereintes HA + Hermes Morgen-Briefing (HTML-Karte + 1-Tap Buttons) und Leeren der Digest-Warteschlange.
+  alias: 'Hermes AI: Einheitliches Morgen-Briefing (Kalender, Wetter, Pendeln, Infra)'
+  description: Vereintes HA + Hermes + Kalender Morgen-Briefing via OmniRoute AI (mit deterministischem HTML-Fallback), 1-Tap
+    Buttons und Leeren der Digest-Warteschlange.
   mode: single
   triggers:
   - trigger: event
@@ -2511,31 +2709,80 @@
   - variables:
       q_items: '{{ state_attr(''sensor.smart_digest_queue'', ''items'') | default([], true) }}'
       q_count: '{{ (state_attr(''sensor.smart_digest_queue'', ''items'') | default([], true)) | length }}'
+  - action: calendar.get_events
+    continue_on_error: true
+    target:
+      entity_id:
+      - calendar.votgaming_kalender
+      - calendar.pari_it_support
+      - calendar.familie
+      - calendar.volleyballtraining
+      - calendar.foodsharing_pickups
+      - calendar.feiertage_in_deutschland
+    data:
+      duration:
+        hours: 24
+    response_variable: today_cals
   - action: hermes_agent.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
       h_loops: '{{ hermes_ctx.get(''open_loops'', []) if (hermes_ctx is defined and hermes_ctx is mapping) else [] }}'
       h_infra: '{{ hermes_ctx.get(''infra'', {}) if (hermes_ctx is defined and hermes_ctx is mapping) else {} }}'
-  - action: ai_task.generate_data
+      h_oracle_digest: '{{ hermes_ctx.get(''oracle_digest_items'', []) if (hermes_ctx is defined and hermes_ctx is mapping)
+        else [] }}'
+      cal_summary: '{% set ns = namespace(evs=[]) %}{% if today_cals is defined and today_cals is mapping %}{% for cid, cdata
+        in today_cals.items() %}{% for ev in (cdata.get(''events'', []) if cdata is mapping else [])[:4] %}{% set st = (ev.get(''start'',
+        '''') | string)[11:16] or ''Ganztägig'' %}{% set ns.evs = ns.evs + [st ~ '' '' ~ ev.get(''summary'', '''')] %}{% endfor
+        %}{% endfor %}{% endif %}{{ ns.evs[:8] | join(''; '') }}'
+      infra_alerts: '{% set alerts = [] %}{% if is_state(''binary_sensor.tado_mfa_pending'', ''on'') %}{% set alerts = alerts
+        + [''Tado MFA offen''] %}{% endif %}{% if has_value(''sensor.oracle_vm_freier_speicherplatz'') and (states(''sensor.oracle_vm_freier_speicherplatz'')
+        | float(999)) < 35 %}{% set alerts = alerts + [''Oracle Disk '' ~ states(''sensor.oracle_vm_freier_speicherplatz'')
+        ~ '' GB frei''] %}{% endif %}{% if has_value(''sensor.ha_sentinel_config_sync_status'') and states(''sensor.ha_sentinel_config_sync_status'')
+        == ''error'' %}{% set alerts = alerts + [''HA Sentinel Sync-Fehler''] %}{% endif %}{{ alerts | join('', '') }}'
+  - action: script.omniroute_smart_text
     continue_on_error: true
-    response_variable: briefing_ai
     data:
-      entity_id: ai_task.hermes_agent_gateway_task_engine
-      task_name: morning_home_briefing
-      instructions: 'Formuliere ein kurzes Morgen-Briefing auf Deutsch in sauberem Telegram-HTML (nur <b>, <i>, <code>; kein
-        Markdown **, max. 6 Bullet Points, keine Floskeln): - Wetter: {{ states(''weather.ebersberg_ebersberg'') }}, {{ states(''sensor.ebersberg_temperature_2'')
-        }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'') }} % - DWD Warnstufe: {{ states(''sensor.gemeinde_zorneding_current_warning_level'')
-        }} - Arbeitsmodus: {{ states(''input_select.work_mode'') }} | Pendeltag Starnberg: {{ states(''binary_sensor.commute_day_starnberg'')
-        }} - S-Bahn Zorneding: Abfahrt {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Verspätung {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_delay'')
-        }}, Ausfall {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_cancellation'') }} - Pakete: Amazon {{ states(''sensor.amazon_amazon_de_fabian_eingehende_pakete'')
-        }}/{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'') }}, Hermes {{ states(''sensor.hermes_fabiseitz_eingehende_pakete'')
-        }}/{{ states(''sensor.hermes_fabiseitz_abholbereit'') }}{% if has_value(''sensor.dhl_germany_f7e1fa_eingehende_pakete'')
-        %}, DHL {{ states(''sensor.dhl_germany_f7e1fa_eingehende_pakete'') }}/{{ states(''sensor.dhl_germany_f7e1fa_abholbereit'')
-        }}{% endif %} - Müll: {{ states(''sensor.nachste_abholungen'') }} - Hermes Open Loops: {{ h_loops }} - Oracle VM Infra:
-        {{ h_infra }} - Digest über Nacht ({{ q_count }}): {{ q_items }}
+      tone: personal_brief
+      output_format: html
+      max_chars: 1600
+      instructions: 'Erstelle Fabians persönliches Morgen-Briefing (max. 7 kompakte Bullet Points mit Emojis, keine Überschrift,
+        kein Floskel-Intro): Wetter inkl. konkretem Kleidungs-/Regenschirm-Tipp, heutige Termine, Arbeitsmodus & S6-Lage inkl.
+        Pünktlichkeit, Pakete/Müll/Waschmaschine, Rezept-Idee nur wenn passend, sowie offene Loops/Infra-Warnungen.'
+      context: 'Wetter: {{ states(''weather.ebersberg_ebersberg'') }}, {{ states(''sensor.ebersberg_temperature_2'') }} °C,
+        Tages-Max: {{ states(''sensor.weather_ebersberg_daily'') }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'')
+        }} %, DWD Warnstufe: {{ states(''sensor.gemeinde_zorneding_current_warning_level'') }} | Termine heute: {{ cal_summary
+        or ''Keine'' }} | Arbeitsmodus: {{ states(''input_select.work_mode'') }}, Pendeltag Starnberg: {{ states(''binary_sensor.commute_day_starnberg'')
+        }}, S6 Abfahrt: {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Pünktlichkeit: {{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_station_punctuality'')
+        }} %, Verspätung: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_delay'') }}, Ausfall: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_cancellation'')
+        }} | Pakete: Amazon {{ states(''sensor.amazon_amazon_de_fabian_eingehende_pakete'') }}/{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'')
+        }}, Hermes {{ states(''sensor.hermes_fabiseitz_eingehende_pakete'') }}/{{ states(''sensor.hermes_fabiseitz_abholbereit'')
+        }}{% if has_value(''sensor.dhl_germany_f7e1fa_eingehende_pakete'') %}, DHL {{ states(''sensor.dhl_germany_f7e1fa_eingehende_pakete'')
+        }}/{{ states(''sensor.dhl_germany_f7e1fa_abholbereit'') }}{% endif %} | Müll: {{ states(''sensor.nachste_abholungen'')
+        }} (bestätigt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Waschmaschine: {{ states(''sensor.keller_waschmaschine_status'')
+        }} | Chefkoch Tipp: {{ states(''sensor.chefkoch_daily_recipe'') }} | Open Loops: {{ h_loops }} | Infra: {{ h_infra
+        }} | Warnungen: {{ infra_alerts or ''Keine'' }} | Digest über Nacht ({{ q_count }}): {{ q_items }}'
+      fallback_text: '• 🌡️ <b>{{ (''%.1f'' | format(states(''sensor.ebersberg_temperature_2'') | float(0))) | replace(''.'',
+        '','') }} °C</b> (Max {{ states(''sensor.weather_ebersberg_daily'') | float(0) | round(0) }} °C) | ☔ {{ states(''sensor.ebersberg_precipitation_probability_2'')
+        }} %
 
-        '
+        {% if cal_summary %}• 📅 <b>Termine:</b> {{ cal_summary | e }}
+
+        {% endif %}• 💼 <b>{{ states(''input_select.work_mode'') }}</b> | S6: {{ states(''sensor.zorneding_departures_via_starnberg_nord'')
+        }} ({{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_station_punctuality'') }} % pünktlich)
+
+        • 🗑️ Müll: {{ states(''sensor.nachste_abholungen'') }}
+
+        {% if is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') %}• 🧺 <b>Waschmaschine im Keller wartet aufs
+        Ausleeren!</b>
+
+        {% endif %}{% if infra_alerts %}• ⚠️ <b>Infra:</b> {{ infra_alerts | e }}
+
+        {% endif %}{% if (h_loops | length) > 0 %}• 📌 Offen: {{ h_loops | map(attribute=''title'') | list | join(''; '') |
+        e }}
+
+        {% endif %}• 📥 Digest über Nacht: {{ q_count }} Eintrag/Einträge'
+    response_variable: briefing_res
   - action: script.notify_hermes_smart
     data:
       topic: commute
@@ -2545,14 +2792,13 @@
       parse_mode: HTML
       category: morning_briefing
       feedback: true
-      message: "{% set ai_b = (briefing_ai.data | default('', true) | string | trim) if briefing_ai is defined and briefing_ai\
-        \ else '' %} {% if 20 < (ai_b | length) <= 3500 %}\n  {{ ai_b }}\n{% else %}\n  • \U0001F321️ <b>{{ ('%.1f' | format(states('sensor.ebersberg_temperature_2')\
-        \ | float(0))) | replace('.', ',') }} °C</b> | ☔ {{ states('sensor.ebersberg_precipitation_probability_2') }} %\n\
-        \  • \U0001F4BC <b>{{ states('input_select.work_mode') }}</b> | S6: {{ states('sensor.zorneding_departures_via_starnberg_nord')\
-        \ }}\n  • \U0001F5D1️ Müll: {{ states('sensor.nachste_abholungen') }}\n  {% if (h_loops | length) > 0 %}• \U0001F4CC\
-        \ Offene Punkte: {{ h_loops | map(attribute='title') | list | join('; ') | e }}\n  {% endif %}{% if h_infra.get('ram_free_gb')\
-        \ %}• \U0001F5A5️ Oracle VM: {{ h_infra.get('ram_free_gb') }} GB RAM / {{ h_infra.get('disk_free_gb') }} GB Disk frei\n\
-        \  {% endif %}• \U0001F4E5 Digest über Nacht: {{ q_count }} Eintrag/Einträge\n{% endif %}\n"
+      message: '{{ briefing_res.get(''text'', '''') if (briefing_res is defined and briefing_res is mapping) else '''' }}{%
+        if (h_oracle_digest | length) > 0 %}
+
+
+        • 🛠️ Oracle Digest ({{ h_oracle_digest | length }}): {% for oi in h_oracle_digest[:4] %}{{ oi.get(''source'',''ops'')
+        }}: {{ oi.get(''message'','''') | truncate(60) | e }}{% if (oi.get(''count'', 1) | int(1)) > 1 %} (×{{ oi.get(''count'',
+        1) }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}'
       inline_keyboard:
       - 🏠 Homeoffice:/homeoffice, 🚆 Büro:/office
   - if:
@@ -2591,6 +2837,10 @@
           topic: smarthome
           tag: night_sweep
           message: 💡 Nacht-Abschaltung wurde abgebrochen ✓
+          parse_mode: HTML
+          category: night_sweep
+          dedup_key: night_sweep_cancel
+          cooldown_minutes: 10
     - conditions:
       - condition: trigger
         id:
@@ -2630,6 +2880,10 @@
           message: Lichter & TV sind noch aktiv und werden in 5 Minuten automatisch ausgeschaltet.
           inline_keyboard:
           - ❌ Abbrechen:/cancellight
+          parse_mode: HTML
+          category: night_sweep
+          dedup_key: night_sweep_warn
+          cooldown_minutes: 60
       - delay:
           minutes: 5
       - condition: state
@@ -2650,6 +2904,10 @@
           tag: night_sweep
           title: 🌙 Nacht-Abschaltung durchgeführt
           message: Lichter & TV wurden automatisch ausgeschaltet.
+          parse_mode: HTML
+          category: night_sweep
+          dedup_key: night_sweep_done
+          cooldown_minutes: 60
 - id: deactivate_silent_mode_after_12_hours
   alias: 'Smart Home: Leiser Modus nach 12 Stunden automatisch beenden'
   description: Schaltet input_boolean.leiser_modus nach 12 Stunden automatisch aus und informiert kurz per Telegram.
@@ -2678,6 +2936,11 @@
     data:
       topic: smarthome
       message: 🔔 Leiser Modus wurde nach 12 Stunden automatisch deaktiviert.
+      tag: silent_mode
+      priority: digest
+      dedup_key: silent_mode_reset
+      cooldown_minutes: 60
+      category: silent_mode
 - id: warn_for_state_change_if_in_away_mode
   alias: 'Sicherheit: Warnung bei Geräteaktivität im Abwesend-Modus'
   description: Alarmiert per Telegram und Durchsage, wenn im Abwesend-Modus unerwartet Lichter/Geräte in Wohn- oder Schlafzimmer
@@ -2705,13 +2968,22 @@
       title: 🚨 Aktivität im Abwesend-Modus
       message: ACHTUNG! {{ trigger.to_state.name }} wurde eingeschaltet, obwohl der Abwesend-Modus aktiv ist!
       urgent: true
+      tag: away_security
+      dedup_key: away_activity
+      cooldown_minutes: 30
+      parse_mode: HTML
+      category: away_security
+      pixel_push: true
+      pixel_url: /lovelace
+      ai_instructions: Melde Fabian als Sicherheitswarnung knapp, welches Gerät im Abwesend-Modus aktiv geworden ist.
   - action: script.announce_google_home_smart
     data:
       message: Einbrecher sind nicht erwünscht. Du wirst beobachtet und wurdest gefilmt. Verlasse die Wohnung sofort.
       urgent: true
 - id: smart_evening_digest
-  alias: 'Hermes AI: Abend-Digest (Nur bei relevanten Infos)'
-  description: Vereinter HA + Hermes Abend-Digest in HTML mit ×N Deduplizierungszählern und Feedback-Buttons.
+  alias: 'Hermes AI: Abend-Digest (Tagesrückblick, Finanzen, Morgen-Vorschau)'
+  description: Vereinter HA + Hermes + Finance Hub Abend-Digest via OmniRoute AI (mit deterministischem HTML-Fallback) inkl.
+    ×N Deduplizierungszählern, Morgen-Vorschau und Feedback-Buttons.
   mode: single
   triggers:
   - trigger: time
@@ -2729,25 +3001,49 @@
       commute_tomorrow: '{{ (now() + timedelta(days=1)).weekday() < 5 and states(''input_select.work_mode'') in [''Auto'',
         ''Starnberg (S6)''] }}'
   - condition: template
-    value_template: '{{ (q_count | int(0)) > 0 or (waste_tomorrow | length) > 0 or commute_tomorrow }}'
+    value_template: '{{ (q_count | int(0)) > 0 or (waste_tomorrow | length) > 0 or commute_tomorrow or is_state(''input_boolean.washing_machine_needs_emptying'',
+      ''on'') }}'
   - action: hermes_agent.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
       h_loops: '{{ hermes_ctx.get(''open_loops'', []) if (hermes_ctx is defined and hermes_ctx is mapping) else [] }}'
       h_infra: '{{ hermes_ctx.get(''infra'', {}) if (hermes_ctx is defined and hermes_ctx is mapping) else {} }}'
-  - action: ai_task.generate_data
+      h_oracle_digest: '{{ hermes_ctx.get(''oracle_digest_items'', []) if (hermes_ctx is defined and hermes_ctx is mapping)
+        else [] }}'
+      fin_snap: ING Giro {{ states('sensor.ing_diba_fabiseitz_total_bank_balance') | float(0) | round(0) }} €, Depot {{ states('sensor.ing_diba_fabiseitz_total_depot_value')
+        | float(0) | round(0) }} €, MoneyManager Monat {{ states('sensor.moneymanager_moneymanager_monthly_balance') | float(0)
+        | round(0) }} €, Revolut {{ states('sensor.psd2_bank_revolut_total_bank_balance_2') | float(0) | round(0) }} €, T212
+        PnL {{ states('sensor.trading_212_live_unrealized_pnl') | float(0) | round(2) }} €
+  - action: script.omniroute_smart_text
     continue_on_error: true
-    response_variable: evening_ai
     data:
-      entity_id: ai_task.hermes_agent_gateway_task_engine
-      task_name: evening_home_digest
-      instructions: 'Fasse den Abend-Digest auf Deutsch in sauberem Telegram-HTML zusammen (nur <b>, <i>, <code>; kein Markdown
-        **, max. 6 Bullet Points): - Gesammelte Meldungen ({{ q_count }}): {{ q_items }} - Wetter: {{ states(''weather.ebersberg_ebersberg'')
-        }}, {{ states(''sensor.ebersberg_temperature_2'') }} °C - Müll morgen: {{ waste_tomorrow if waste_tomorrow else ''Keine
-        Abholung morgen'' }} - Hermes Open Loops: {{ h_loops }} - Oracle VM Infra: {{ h_infra }}
+      tone: personal_brief
+      output_format: html
+      max_chars: 1600
+      instructions: 'Fasse Fabians Abend-Digest kompakt zusammen (max. 7 Bullet Points, keine Überschrift): wichtigste gesammelte
+        Tagesmeldungen, Müll morgen (inkl. Status ob schon rausgestellt), kompakter 1-Zeilen-Finanzüberblick, Morgen-Vorschau
+        (Wetter/Pendeln), Waschmaschine/Haushalt & Infra-Status.'
+      context: 'Gesammelte Meldungen ({{ q_count }}): {{ q_items }} | Wetter aktuell: {{ states(''weather.ebersberg_ebersberg'')
+        }}, {{ states(''sensor.ebersberg_temperature_2'') }} °C | Müll morgen: {{ waste_tomorrow if waste_tomorrow else ''Keine
+        Abholung'' }} (rausgestellt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Morgen Werktag/Pendeln: {{
+        commute_tomorrow }} (Modus: {{ states(''input_select.work_mode'') }}) | Finanzen: {{ fin_snap }} | Waschmaschine:
+        {{ states(''sensor.keller_waschmaschine_status'') }} | Tado MFA offen: {{ states(''binary_sensor.tado_mfa_pending'')
+        }} | Open Loops: {{ h_loops }} | Oracle VM Infra: {{ h_infra }}'
+      fallback_text: '{% for item in q_items %}• [{{ item.get(''last_updated'', item.get(''time'', '''')) }}] <b>{{ item.get(''title'',
+        '''') | e }}</b>{% if (item.get(''count'', 1) | int(1)) > 1 %} (×{{ item.get(''count'', 1) }}){% endif %}: {{ item.get(''message'',
+        '''') | striptags | truncate(120) | e }}
 
-        '
+        {% endfor %}{% if waste_tomorrow %}• 🗑️ Morgen Müll: <b>{{ waste_tomorrow | e }}</b> ({{ ''✅ rausgestellt'' if is_state(''input_boolean.waste_put_out_confirmed'',
+        ''on'') else ''⚠️ noch offen'' }})
+
+        {% endif %}{% if commute_tomorrow %}• 🚆 Morgen Werktag (Modus: <b>{{ states(''input_select.work_mode'') }}</b>)
+
+        {% endif %}• 💶 Finanzen: {{ fin_snap | e }}
+
+        {% if (h_loops | length) > 0 %}• 📌 Offen: {{ h_loops | map(attribute=''title'') | list | join(''; '') | e }}{% endif
+        %}'
+    response_variable: evening_res
   - action: script.notify_hermes_smart
     data:
       topic: smarthome
@@ -2757,14 +3053,13 @@
       category: evening_digest
       feedback: true
       priority: normal
-      message: "{% set ai_e = (evening_ai.data | default('', true) | string | trim) if evening_ai is defined and evening_ai\
-        \ else '' %} {% if 20 < (ai_e | length) <= 3500 %}\n  {{ ai_e }}\n{% else %}\n  {% for item in q_items %}• [{{ item.get('last_updated',\
-        \ item.get('time', '')) }}] <b>{{ item.get('title', '') | e }}</b>{% if (item.get('count', 1) | int(1)) > 1 %} (×{{\
-        \ item.get('count', 1) }}){% endif %}: {{ item.get('message', '') | striptags | truncate(120) | e }}\n  {% endfor\
-        \ %}{% if waste_tomorrow %}• \U0001F5D1️ Morgen Müll: <b>{{ waste_tomorrow | e }}</b>\n  {% endif %}{% if commute_tomorrow\
-        \ %}• \U0001F686 Morgen Werktag (Modus: <b>{{ states('input_select.work_mode') }}</b>)\n  {% endif %}{% if (h_loops\
-        \ | length) > 0 %}• \U0001F4CC Offen: {{ h_loops | map(attribute='title') | list | join('; ') | e }}{% endif %}\n\
-        {% endif %}\n"
+      message: '{{ (evening_res.get(''text'', '''') if (evening_res is defined and evening_res is mapping) else '''') | regex_replace(''(?is)^<b>[^<]*Abend-Digest[^<]*</b>\s*'',
+        '''') | trim }}{% if (h_oracle_digest | length) > 0 %}
+
+
+        • 🛠️ Oracle Digest ({{ h_oracle_digest | length }}): {% for oi in h_oracle_digest[:4] %}{{ oi.get(''source'',''ops'')
+        }}: {{ oi.get(''message'','''') | truncate(60) | e }}{% if (oi.get(''count'', 1) | int(1)) > 1 %} (×{{ oi.get(''count'',
+        1) }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}'
       inline_keyboard:
       - 🔄 Status:/ha_status
   - event: smart_digest_clear
@@ -2879,7 +3174,8 @@
           action_mode: sleep
 - id: smart_commute_sbahn_alerts
   alias: 'Pendeln: S-Bahn S6 Zorneding <-> Starnberg Nord (Wake- & Regen-bewusst)'
-  description: Überwacht S6-Störungen und Aufbruchzeiten mit klaren Texten, 45m Dedup und 1-Tap Homeoffice/Büro Buttons.
+  description: Überwacht S6-Störungen und Aufbruchzeiten mit Pünktlichkeits-, Regen- & Frost-Kontext, OmniRoute AI Texten,
+    45m Dedup sowie 1-Tap Homeoffice/Büro Buttons auf Telegram & Pixel 10 Pro.
   mode: queued
   max: 5
   triggers:
@@ -2920,14 +3216,30 @@
     event_data:
       data: /office
     id: cmd_office
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: WORK_HOMEOFFICE
+    id: px_homeoffice
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: WORK_OFFICE
+    id: px_office
   conditions: []
   actions:
   - choose:
     - conditions:
-      - condition: trigger
-        id: cmd_homeoffice
-      - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: cmd_homeoffice
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: px_homeoffice
       sequence:
       - action: input_select.select_option
         target:
@@ -2942,10 +3254,16 @@
           category: commute_s6
           message: 🏠 Arbeitsmodus auf <b>Homeoffice</b> gestellt (S6-Morgenalarme pausiert).
     - conditions:
-      - condition: trigger
-        id: cmd_office
-      - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: cmd_office
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: px_office
       sequence:
       - action: input_select.select_option
         target:
@@ -2984,6 +3302,17 @@
           urgent: true
           inline_keyboard:
           - 🏠 Homeoffice:/homeoffice, 🏢 Büro:/office
+          pixel_push: true
+          pixel_actions:
+          - action: WORK_HOMEOFFICE
+            title: 🏠 Homeoffice
+          - action: WORK_OFFICE
+            title: 🏢 Trotzdem Büro
+          ai_instructions: Melde Fabian kurz und handlungsorientiert die S6-Störung ab Zorneding inkl. nächster Abfahrt, Pünktlichkeit
+            und Wetterhinweis.
+          ai_context: 'Abfahrt: {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Pünktlichkeit: {{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_station_punctuality'')
+            }} %, Temp: {{ states(''sensor.ebersberg_temperature_2'') }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'')
+            }} %'
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
@@ -3017,6 +3346,15 @@
             endif %}).
           inline_keyboard:
           - 🏠 Doch Homeoffice:/homeoffice
+          pixel_push: true
+          pixel_actions:
+          - action: WORK_HOMEOFFICE
+            title: 🏠 Doch Homeoffice
+          ai_instructions: Gib Fabian einen kurzen, klaren Aufbruch-Hinweis zur S6 inkl. Regenschirm-Hinweis (>40% Regen)
+            oder Frost/Jacken-Hinweis (<=2°C).
+          ai_context: 'Abfahrt: {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Aufbruch in: {{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_leave_now_alarm'')
+            }} Min, Temp: {{ states(''sensor.ebersberg_temperature_2'') }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'')
+            }} %'
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
@@ -3046,9 +3384,16 @@
           title: 🚆 Heimweg S-Bahn
           message: 'Zeit aufzubrechen Richtung Zorneding! Nächste S6: <b>{{ states(''sensor.starnberg_nord_departures_via_zorneding'')
             }}</b>.'
+          pixel_push: true
+          ai_instructions: Erinnere Fabian knapp und locker an den Aufbruch zur S6 ab Starnberg Nord Richtung Zorneding inkl.
+            aktuellem Wetter.
+          ai_context: 'Abfahrt Starnberg Nord: {{ states(''sensor.starnberg_nord_departures_via_zorneding'') }}, Temp Zorneding:
+            {{ states(''sensor.ebersberg_temperature_2'') }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'')
+            }} %'
 - id: smart_plant_watering_reminder
   alias: 'Haushalt: Intelligente Pflanzen-Gieß-Erinnerung (Temperatur, Snooze & Bestätigung)'
-  description: 'Temperaturabhängige Pflanzen-Gieß-Erinnerung mit In-Place-Karte (tag: plants), Snooze und /telegrampouringdone-Bestätigung.'
+  description: 'Temperatur- & sonnenstrahlungsabhängige Pflanzen-Gieß-Erinnerung mit OmniRoute AI, In-Place-Karte (tag: plants),
+    Pixel 10 Pro Action-Buttons (Gegossen / Morgen) und Telegram-Bestätigung.'
   mode: single
   triggers:
   - trigger: time
@@ -3069,14 +3414,30 @@
     event_data:
       command: /telegrampouringdone
     id: done
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: PLANTS_DONE
+    id: done_pixel
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: PLANTS_SNOOZE
+    id: snooze_pixel
   conditions: []
   actions:
   - choose:
     - conditions:
-      - condition: trigger
-        id: snooze
-      - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: snooze
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: snooze_pixel
       sequence:
       - action: input_datetime.set_datetime
         target:
@@ -3089,10 +3450,16 @@
           tag: plants
           message: ⏰ Pflanzen-Erinnerung auf morgen verschoben.
     - conditions:
-      - condition: trigger
-        id: done
-      - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: done
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: done_pixel
       sequence:
       - action: input_datetime.set_datetime
         target:
@@ -3123,15 +3490,26 @@
         data:
           topic: smarthome
           tag: plants
+          parse_mode: HTML
+          pixel_push: true
+          pixel_actions:
+          - action: PLANTS_DONE
+            title: 🌱 Gegossen
+          - action: PLANTS_SNOOZE
+            title: ⏰ Morgen
           title: 🌱 Pflanzen gießen
-          message: Wetter-Intervall erreicht (aktuell {{ states('sensor.ebersberg_temperature_2') | float(18) | round(1) }}
-            °C). Zeit die Pflanzen zu gießen!
+          ai_instructions: Erinnere Fabian sympathisch ans Pflanzengießen unter Einbezug von Temperatur und Sonneneinstrahlung.
+          ai_context: 'Temperatur: {{ states(''sensor.ebersberg_temperature_2'') }} °C, Sonneneinstrahlung: {{ states(''sensor.dwd_sonneneinstrahlung'')
+            }} W/m², zuletzt gegossen: {{ states(''input_datetime.plants_last_watered'') }}'
+          message: Wetter-Intervall erreicht (aktuell <b>{{ states('sensor.ebersberg_temperature_2') | float(18) | round(1)
+            }} °C</b>, Sonne {{ states('sensor.dwd_sonneneinstrahlung') | float(0) | round(0) }} W/m²). Zeit die Pflanzen
+            zu gießen!
           inline_keyboard:
           - 🌱 Gegossen!:/telegrampouringdone, ⏰ Morgen:/telegrampouringsnooze
 - id: remind_for_waste_collection
   alias: 'Haushalt: Zorneding Müllabfuhr-Erinnerung & Bestätigung (WhatsApp + Telegram)'
-  description: 'Erinnert um 16:00 per WhatsApp (Vermieter) und um 19:00 per Telegram (tag: waste) an die morgige Müllabfuhr
-    und synchronisiert Rausgestellt-Bestätigungen.'
+  description: Erinnert um 16:00 per WhatsApp (Vermieter via OmniRoute AI + Fallback) und um 19:00 per Telegram + Pixel 10
+    Pro Action-Push an die morgige Müllabfuhr und synchronisiert Rausgestellt-Bestätigungen.
   mode: queued
   max: 5
   triggers:
@@ -3157,6 +3535,11 @@
   - trigger: event
     event_type: whatsapp_message_received
     id: done_wa
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: WASTE_DONE
+    id: done_pixel
   conditions: []
   actions:
   - choose:
@@ -3174,10 +3557,13 @@
         value_template: '{{ state_attr(''sensor.nachste_abholungen'', (now() + timedelta(days=1)).strftime(''%Y-%m-%d''))
           is not none }}'
       sequence:
-      - action: whatsapp.send_message
+      - action: script.notify_whatsapp_alias
         continue_on_error: true
         data:
-          target: vermieter
+          target_alias: vermieter
+          tone: polite_external
+          ai_instructions: Formuliere eine höfliche, klare WhatsApp-Müllabfuhr-Erinnerung für die Vermieter-Gruppe mit exaktem
+            Datum, Wochentag und allen Tonnen.
           message: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set pickup = state_attr(''sensor.nachste_abholungen'',
             tomorrow) | default('''', true) %}{% set weekdays = {''Monday'': ''Montag'', ''Tuesday'': ''Dienstag'', ''Wednesday'':
             ''Mittwoch'', ''Thursday'': ''Donnerstag'', ''Friday'': ''Freitag'', ''Saturday'': ''Samstag'', ''Sunday'': ''Sonntag''}
@@ -3202,16 +3588,31 @@
         data:
           topic: smarthome
           tag: waste
+          parse_mode: HTML
+          pixel_push: true
+          pixel_actions:
+          - action: WASTE_DONE
+            title: Rausgestellt ✅
           title: 🗑️ Müllabfuhr morgen
-          message: 'Morgen wird abgeholt: *{{ state_attr(''sensor.nachste_abholungen'', (now() + timedelta(days=1)).strftime(''%Y-%m-%d''))
-            }}*. Schon rausgestellt?'
+          ai_instructions: Erinnere Fabian kurz und freundlich an die morgige Müllabfuhr inkl. Wetterhinweis, falls es regnet
+            oder friert.
+          ai_context: 'Wetter: {{ states(''weather.ebersberg_ebersberg'') }}, {{ states(''sensor.ebersberg_temperature_2'')
+            }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'') }} %'
+          message: 'Morgen wird abgeholt: <b>{{ state_attr(''sensor.nachste_abholungen'', (now() + timedelta(days=1)).strftime(''%Y-%m-%d''))
+            }}</b>. Schon rausgestellt?'
           inline_keyboard:
           - Rausgestellt ✅:/telegramwastedone
     - conditions:
-      - condition: trigger
-        id: done_tg
-      - condition: template
-        value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: done_tg
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: done_pixel
       sequence:
       - action: input_boolean.turn_on
         target:
@@ -3282,6 +3683,8 @@
       feedback: true
       title: 📦 Paket-Update
       message: '<b>{{ carrier }}</b>: <b>{{ trigger.to_state.state }}</b> Paket(e) {{ p_kind }}.'
+      pixel_push: true
+      ai_instructions: Fasse den Paket-Status (Zustellung/Abholung) knapp und klar für Fabian zusammen.
   - action: script.notify_ambient_hud
     continue_on_error: true
     data:
@@ -3555,6 +3958,12 @@
       topic: smarthome
       title: 🍚 Reiskocher fertig
       message: Der Reis ist fertig und wechselt ins Warmhalten.
+      tag: kitchen_rice
+      dedup_key: rice_done
+      cooldown_minutes: 15
+      category: kitchen
+      pixel_push: true
+      ai_instructions: Melde Fabian kurz und appetitlich, dass der Reiskocher fertig ist.
   - action: script.announce_google_home_smart
     data:
       message: Der Reiskocher ist fertig!
@@ -3583,6 +3992,12 @@
       topic: smarthome
       title: 🍟 Airfryer bald fertig
       message: Der Airfryer ist in {{ states('sensor.careli_maf05a_d482_left_time') | int(0) }} Minuten fertig.
+      tag: kitchen_airfryer
+      dedup_key: airfryer_done
+      cooldown_minutes: 15
+      category: kitchen
+      pixel_push: true
+      ai_instructions: Melde Fabian kurz und locker, dass die Heißluftfritteuse fertig ist.
   - if:
     - condition: state
       entity_id: binary_sensor.fabian_home
@@ -3641,6 +4056,13 @@
       phase_info: 'L1: {{ states(''sensor.shellypro3em_007007427c18_phase_a_leistung'') | float(0) | round(0) }} W | L2: {{
         states(''sensor.shellypro3em_007007427c18_phase_b_leistung'') | float(0) | round(0) }} W | L3: {{ states(''sensor.shellypro3em_007007427c18_phase_c_leistung'')
         | float(0) | round(0) }} W'
+      active_consumers: '{% set c = [] %}{% if (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0)) >= 25
+        %}{% set c = c + [''Schreibtisch '' ~ (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0) | round(0))
+        ~ '' W''] %}{% endif %}{% if (states(''sensor.keller_steckdose_energy_power'') | float(0)) >= 15 %}{% set c = c +
+        [''Keller/Waschmaschine '' ~ (states(''sensor.keller_steckdose_energy_power'') | float(0) | round(0)) ~ '' W''] %}{%
+        endif %}{% if is_state(''switch.fernseher'', ''on'') %}{% set c = c + [''Wohnzimmer TV''] %}{% endif %}{% if is_state(''switch.schlafzimmer_schreibtisch_drucker'',
+        ''on'') %}{% set c = c + [''Drucker''] %}{% endif %}{{ c | join('', '') if c else ''Keine bekannten Großverbraucher
+        erkannt'' }}'
   - choose:
     - conditions:
       - condition: trigger
@@ -3650,8 +4072,21 @@
         data:
           topic: smarthome
           title: ⚡ Hoher Stromverbrauch
-          message: Shelly 3EM meldet seit 10 Min. {{ total_w }} W ({{ phase_info }}).
+          message: 'Shelly 3EM meldet seit 10 Min. {{ total_w }} W ({{ phase_info }}).
+
+            🔎 Verbraucher: <b>{{ active_consumers }}</b>'
           urgent: true
+          tag: power_anomaly
+          dedup_key: power_anomaly
+          cooldown_minutes: 60
+          category: power_anomaly
+          feedback: true
+          parse_mode: HTML
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp und klar die Leistungs-Anomalie am Shelly Pro 3EM inkl. Gesamtleistung, Phasenverteilung
+            und möglichen aktiven Verbrauchern.
+          ai_context: 'Gesamt: {{ total_w }} W | {{ phase_info }} | Aktive Verbraucher: {{ active_consumers }} | Jemand daheim:
+            {{ states(''binary_sensor.someone_home'') }}'
     - conditions:
       - condition: trigger
         id: away_load
@@ -3666,11 +4101,24 @@
         data:
           topic: smarthome
           title: ⚡ Ungewöhnliche Grundlast (Abwesend)
-          message: Niemand zu Hause & PC aus, aber Shelly 3EM misst {{ total_w }} W seit 20 Min. ({{ phase_info }}).
+          message: 'Niemand zu Hause & PC aus, aber Shelly 3EM misst {{ total_w }} W seit 20 Min. ({{ phase_info }}).
+
+            🔎 Verbraucher: <b>{{ active_consumers }}</b>'
+          tag: power_anomaly
+          dedup_key: power_anomaly
+          cooldown_minutes: 60
+          category: power_anomaly
+          feedback: true
+          parse_mode: HTML
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp und klar die Leistungs-Anomalie am Shelly Pro 3EM inkl. Gesamtleistung, Phasenverteilung
+            und möglichen aktiven Verbrauchern.
+          ai_context: 'Gesamt: {{ total_w }} W | {{ phase_info }} | Aktive Verbraucher: {{ active_consumers }} | Jemand daheim:
+            {{ states(''binary_sensor.someone_home'') }}'
 - id: smart_solar_pv_surplus_manager
-  alias: 'Energie: PV-Überschuss Manager (James Auto-Clean)'
-  description: Nutzt anhaltenden Solar-Überschuss (>150 W für 10 Min.), um James bei Abwesenheit und einwandfreien Verbrauchsmaterialien
-    zu starten (>36h Intervall).
+  alias: 'Energie: PV-Überschuss Manager (James Auto-Clean & Haushalts-Tipp)'
+  description: 'Nutzt anhaltenden Solar-Überschuss: startet James automatisch bei Abwesenheit (>150 W) und gibt Fabian zu
+    Hause ab >350 W einen smarten Tipp für Waschmaschine/Verbraucher.'
   mode: single
   triggers:
   - trigger: numeric_state
@@ -3678,41 +4126,88 @@
     above: 150
     for:
       minutes: 10
+    id: away_james
+  - trigger: numeric_state
+    entity_id: sensor.shelly_solar_surplus_watts
+    above: 350
+    for:
+      minutes: 15
+    id: home_tip
   conditions:
-  - condition: state
-    entity_id: binary_sensor.someone_home
-    state: 'off'
   - condition: state
     entity_id: binary_sensor.quiet_hours_active
     state: 'off'
-  - condition: state
-    entity_id: vacuum.valetudo_dreamez10pro
-    state: docked
-  - condition: state
-    entity_id: binary_sensor.bad_augmentations_dustbag_full
-    state: 'off'
-  - condition: state
-    entity_id: binary_sensor.bad_augmentations_water_tank_low
-    state: 'off'
-  - condition: template
-    value_template: '{{ (states(''sensor.valetudo_dreamez10pro_battery_level'') | float(0)) >= 40 }}'
-  - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) >= 129600 }}'
-  - condition: template
-    value_template: '{{ (not has_value(''sensor.bad_augmentations_last_cleaned'')) or (now().timestamp() - as_timestamp(states(''sensor.bad_augmentations_last_cleaned''),
-      0)) >= 129600 }}'
   actions:
-  - action: vacuum.start
-    target:
-      entity_id: vacuum.valetudo_dreamez10pro
-  - action: script.notify_hermes_smart
-    data:
-      topic: smarthome
-      tag: solar_pv
-      title: ☀️ PV-Überschuss Reinigung gestartet
-      message: 'Aktueller PV-Überschuss: {{ states(''sensor.shelly_solar_surplus_watts'') | float(0) | round(0) }} W — James
-        wurde gestartet.'
-      priority: digest
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: away_james
+      - condition: state
+        entity_id: binary_sensor.someone_home
+        state: 'off'
+      - condition: state
+        entity_id: vacuum.valetudo_dreamez10pro
+        state: docked
+      - condition: state
+        entity_id: binary_sensor.bad_augmentations_dustbag_full
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.bad_augmentations_water_tank_low
+        state: 'off'
+      - condition: template
+        value_template: '{{ (states(''sensor.valetudo_dreamez10pro_battery_level'') | float(0)) >= 40 }}'
+      - condition: template
+        value_template: '{{ (not has_value(''sensor.bad_augmentations_last_cleaned'')) or (now().timestamp() - as_timestamp(states(''sensor.bad_augmentations_last_cleaned''),
+          0)) >= 129600 }}'
+      sequence:
+      - action: vacuum.start
+        target:
+          entity_id: vacuum.valetudo_dreamez10pro
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: solar_pv
+          parse_mode: HTML
+          title: ☀️ PV-Überschuss Reinigung gestartet
+          ai_instructions: Melde kurz, dass James dank Solar-Überschuss gestartet wurde.
+          message: 'Aktueller PV-Überschuss: <b>{{ states(''sensor.shelly_solar_surplus_watts'') | float(0) | round(0) }}
+            W</b> — James wurde automatisch gestartet.'
+          priority: digest
+    - conditions:
+      - condition: trigger
+        id: home_tip
+      - condition: state
+        entity_id: binary_sensor.fabian_home
+        state: 'on'
+      - condition: state
+        entity_id: input_boolean.washing_machine_running
+        state: 'off'
+      - condition: template
+        value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) >= 21600 }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: solar_pv
+          parse_mode: HTML
+          dedup_key: pv_surplus_home_tip
+          cooldown_minutes: 360
+          title: ☀️ Hoher PV-Überschuss
+          ai_instructions: Gib Fabian einen kurzen, lockeren Solar-Tipp, dass gerade viel PV-Überschuss anliegt (perfekt für
+            Waschmaschine/Spülmaschine).
+          message: Aktuell <b>{{ states('sensor.shelly_solar_surplus_watts') | float(0) | round(0) }} W</b> Solar-Überschuss
+            — ideal für Waschmaschine oder Spülmaschine!
+          priority: normal
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: PV-Überschuss
+          message: Gratis Strom nutzen!
+          value: '{{ states(''sensor.shelly_solar_surplus_watts'') | float(0) | round(0) }} W'
+          color:
+          - 255
+          - 200
+          - 0
 - id: smart_printer_adf_scan_and_idle_power
   alias: 'Büro: Drucker ADF-Scan zu Paperless & Idle-Abschaltung'
   description: Startet per /scan oder ADF-Einzug Drucker, Paperless-Scan & Finance-Hub-Sync und schaltet den Drucker nach
@@ -3882,9 +4377,9 @@
           title: 🔥 Shisha
           message: Kohlen sind fertig!
 - id: smart_zone_shopping_and_coupons
-  alias: 'Einkaufen: Coupons aktivieren, Einkaufsliste & Angebote (Zone Einkaufen)'
-  description: Aktiviert beim Betreten von zone.einkaufen alle Lidl Plus & NORMA Coupons und sendet Einkaufsliste, Angebote
-    & Foodsharing-Körbe per Telegram.
+  alias: 'Einkaufen: Coupons, Einkaufsliste, Supermarkt-Deals & Chefkoch (Zone Einkaufen)'
+  description: Aktiviert beim Betreten von zone.einkaufen alle Lidl Plus & NORMA Coupons und sendet Einkaufsliste, REWE/Edeka/Lidl/Norma
+    Deals & Bonus, Rückrufe, Chefkoch-Idee & Foodsharing-Körbe via OmniRoute AI + Pixel Push.
   mode: single
   triggers:
   - trigger: state
@@ -3916,19 +4411,37 @@
     data:
       topic: comms
       tag: shopping_assistant
+      parse_mode: HTML
+      pixel_push: true
+      pixel_url: /todo
       title: 🛒 Einkaufs-Assistent (Zorneding)
+      ai_instructions: 'Fasse Fabians Einkaufs-Briefing knackig zusammen: aktivierte Coupons, REWE Bonus, aktive Angebote,
+        eventuelle Produktrückrufe prominent hervorheben, Einkaufsliste komplett auflisten, plus 1 schnelle Chefkoch-Idee.'
+      ai_context: 'Coupons aktiviert: Lidl Plus {{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}, NORMA {{
+        states(''sensor.norma_konto_aktivierte_coupons'') }} | REWE Bonus: {{ states(''sensor.rewe_rewe_markt_georg_wimmer_ring_6_rewe_bonus'')
+        }}, REWE Angebote: {{ states(''sensor.rewe_440421'') }}, REWE Rückrufe: {{ states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'')
+        }} | Edeka Angebote: {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl Angebote: {{ states(''sensor.lidl_kirchseeon_offers'')
+        }} | NORMA Angebote: {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }} | Foodsharing Zorneding Körbe:
+        {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} | Chefkoch Idee: {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'')
+        }}'
       message: '{% set items = (shop_items[''todo.shopping_list''].items | default([], true)) if (shop_items is defined and
-        ''todo.shopping_list'' in shop_items) else [] %}🎟️ *Coupons aktiviert:* Lidl Plus ({{ states(''sensor.lidl_plus_account_de_activated_coupons'')
+        ''todo.shopping_list'' in shop_items) else [] %}🎟️ <b>Coupons aktiviert:</b> Lidl Plus ({{ states(''sensor.lidl_plus_account_de_activated_coupons'')
         }}) & NORMA ({{ states(''sensor.norma_konto_aktivierte_coupons'') }})
 
-        🏷️ *Angebote:* Lidl {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA {{ states(''sensor.norma_filiale_zorneding_wochenangebote'')
-        }}
+        🏷️ <b>Angebote:</b> REWE {{ states(''sensor.rewe_440421'') }} (Bonus: {{ states(''sensor.rewe_rewe_markt_georg_wimmer_ring_6_rewe_bonus'')
+        }}) | Edeka {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl {{ states(''sensor.lidl_kirchseeon_offers'')
+        }} | NORMA {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }}
 
-        🧺 *Foodsharing Zorneding:* {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} Körbe
+        {% if (states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'') | int(0)) > 0 %}🚨 <b>REWE Produktrückrufe:</b>
+        {{ states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'') }}
 
-        📝 *Einkaufsliste ({{ items | length }}):*
+        {% endif %}🍳 <b>Chefkoch-Idee:</b> {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') | e }}
 
-        {% if items | length > 0 %}{% for it in items[:15] %}• {{ it.summary }}
+        🧺 <b>Foodsharing Zorneding:</b> {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} Körbe
+
+        📝 <b>Einkaufsliste ({{ items | length }}):</b>
+
+        {% if items | length > 0 %}{% for it in items[:15] %}• {{ it.summary | e }}
 
         {% endfor %}{% else %}• (leer){% endif %}'
 - id: incoming_call_fabian
@@ -4505,7 +5018,8 @@
       allows_multiple_answers: true
 - id: telegram_squash
   alias: 'Sport: 🏸 Squash Wochenplanung'
-  description: Sonntägliche Squash-Umfrage in der Squash-Gruppe (standardmäßig pausiert, im UI umschaltbar).
+  description: Modernisierte sonntägliche Squash-Planung inkl. Eversports-Verfügbarkeit und OmniRoute AI Intro — bewusst dauerhaft
+    deaktiviert bis bei Bedarf im UI aktiviert.
   mode: single
   triggers:
   - trigger: time
@@ -4515,6 +5029,18 @@
     weekday:
     - sun
   actions:
+  - action: script.notify_hermes_smart
+    data:
+      topic: commute
+      chat_id: group:squash
+      parse_mode: HTML
+      ai_tone: friendly_group
+      ai_instructions: Schreibe eine kurze, lockere Squash-Wocheneröffnung inkl. nächstem freien Eversports-Slot.
+      message: '🏸 <b>Squash-Wochenplanung</b>
+
+        • Nächster freier Slot (Eversports): <b>{{ states(''sensor.eversports_squash_next_available'') if has_value(''sensor.eversports_squash_next_available'')
+        else ''bitte prüfen'' }}</b> ({{ ''Slots frei ✅'' if is_state(''binary_sensor.eversports_facility_24105_eversports_squash_slots_available'',
+        ''on'') else ''aktuell voll'' }})'
   - action: script.notify_hermes_poll
     data:
       chat_id: group:squash
@@ -4530,10 +5056,11 @@
       - Diese Woche leider nicht 😢
       is_anonymous: false
       allows_multiple_answers: true
+  initial_state: false
 - id: remind_for_bouldern
   alias: 'Sport: 🧗 Bouldering Wochenplanung'
-  description: Sonntägliche Boulderwelt-Auslastungsprognose und Umfragen für die Bouldergruppe (standardmäßig pausiert, im
-    UI umschaltbar).
+  description: Modernisierte sonntägliche Boulderwelt-Auslastungsprognose (via OmniRoute AI + historische 2h/Tages-Durchschnitte)
+    und Gruppen-Umfragen — bewusst dauerhaft deaktiviert bis bei Bedarf im UI aktiviert.
   mode: single
   triggers:
   - trigger: time
@@ -4559,6 +5086,10 @@
 
         • *WE Süd:* Sa {{ states(''input_number.boulderwelt_sued_saturday_avg'')|float(0)|round(0) }}% | So {{ states(''input_number.boulderwelt_sued_sunday_avg'')|float(0)|round(0)
         }}%'
+      parse_mode: HTML
+      ai_instructions: Fasse die Boulderwelt-Wochenprognose (Ost & Süd, beste ruhige Tage) motivierend für die Bouldergruppe
+        zusammen.
+      ai_tone: friendly_group
   - action: script.notify_hermes_poll
     data:
       chat_id: group:bouldern
@@ -4584,6 +5115,7 @@
       - Woanders (wo?)
       is_anonymous: false
       allows_multiple_answers: true
+  initial_state: false
 - id: update_boulderwelt_sensor_average
   alias: 'Sport: Boulderwelt Durchschnitte aktualisieren (Tag & 17–19 Uhr)'
   description: Aktualisiert täglich um 19:00 (2h-Schnitt Mo–Fr) und 23:59 (Tagesschnitt) die Boulderwelt-Statistik-Helfer
@@ -4791,10 +5323,13 @@
       - Nur zeitweise/verspätet
       is_anonymous: false
       allows_multiple_answers: false
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_group
+      target_alias: volleyball_group
+      tone: friendly_group
+      ai_instructions: Formuliere eine motivierende, klare Volleyball-WhatsApp-Nachricht für die Gruppe und behalte alle Termine,
+        Zusagen-Zahlen und Links exakt bei.
       message: '{{ q_text }}'
 - id: notification_on_new_kadermanager_comment
   alias: 'Volleyball: Neuer Kadermanager Kommentar (Zorro / 3. Mannschaft)'
@@ -4816,10 +5351,13 @@
       set nc = ne[0].get(''comments'', []) | default([], true) if (ne | length) > 0 else [] %}{{ (nc | length) > 0 and nc
       != oc }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_group
+      target_alias: volleyball_group
+      tone: friendly_group
+      ai_instructions: Formuliere eine motivierende, klare Volleyball-WhatsApp-Nachricht für die Gruppe und behalte alle Termine,
+        Zusagen-Zahlen und Links exakt bei.
       message: '{% set evs = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) %}{% set cms = evs[0].get(''comments'',
         []) | default([], true) if (evs | length) > 0 else [] %}{% if (cms | length) > 0 %}{% set c = cms[0] %}📣 *Neuer Kommentar
         von {{ c.get(''author'', ''Unbekannt'') }}:*
@@ -4850,10 +5388,13 @@
       set nc = ne[0].get(''comments'', []) | default([], true) if (ne | length) > 0 else [] %}{{ (nc | length) > 0 and nc
       != oc }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_tischabwischer
+      target_alias: volleyball_tischabwischer
+      tone: friendly_group
+      ai_instructions: Formuliere eine motivierende, klare WhatsApp-Nachricht für die 2. Volleyball-Mannschaft (Tischabwischer)
+        und behalte alle Termine, Zahlen und Links exakt bei.
       message: '{% set evs = state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true) if has_value(''sensor.kadermanager_tischabwischer'')
         else [] %}{% set cms = evs[0].get(''comments'', []) | default([], true) if (evs | length) > 0 else [] %}{% if (cms
         | length) > 0 %}{% set c = cms[0] %}📣 *Neuer Kommentar von {{ c.get(''author'', ''Unbekannt'') }}:*
@@ -4899,10 +5440,13 @@
           else [] %}{{ (z_ev | length) > 0 and (t_ev | length) > 0 and z_ev[0].get(''type'') == ''Spiel'' and t_ev[0].get(''type'')
           == ''Spiel'' and z_ev[0].get(''date'') == t_ev[0].get(''date'') }}'
       sequence:
-      - action: whatsapp.send_message
+      - action: script.notify_whatsapp_alias
         continue_on_error: true
         data:
-          target: volleyball_group
+          target_alias: volleyball_group
+          tone: friendly_group
+          ai_instructions: Formuliere eine motivierende, klare Volleyball-WhatsApp-Nachricht für die Gruppe und behalte alle
+            Termine, Zusagen-Zahlen und Links exakt bei.
           message: '{% set z = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set t =
             (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set zd = strptime(z[''date''],
             ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][zd.weekday()]
@@ -4927,10 +5471,13 @@
           length) > 0 and (ev[0].get(''type'') == ''Spiel'' or ((ev | length) > 1 and ev[0].get(''date'') == ev[1].get(''date'')
           and ev[1].get(''type'') == ''Spiel'')) }}'
       sequence:
-      - action: whatsapp.send_message
+      - action: script.notify_whatsapp_alias
         continue_on_error: true
         data:
-          target: volleyball_zorro_group
+          target_alias: volleyball_zorro_group
+          tone: friendly_group
+          ai_instructions: Formuliere einen mitreißenden Spieltags-Alarm für Mannschaft 3 (Zorro) und behalte Datum, Uhrzeit,
+            Zusagen und Link exakt bei.
           message: '{% set evs = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) %}{% set z = (evs
             | selectattr(''type'', ''eq'', ''Spiel'') | first) if ((evs | length) > 1 and evs[0].get(''date'') == evs[1].get(''date''))
             else evs[0] %}{% set d = strptime(z[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
@@ -4952,10 +5499,13 @@
           in [''sunny'', ''partlycloudy''] and (fc[2].get(''temperature'', 0) | float(0)) >= 20 and (ev | length) > 0 and
           ev[0].get(''type'') != ''Spiel'' }}'
       sequence:
-      - action: whatsapp.send_message
+      - action: script.notify_whatsapp_alias
         continue_on_error: true
         data:
-          target: volleyball_group
+          target_alias: volleyball_group
+          tone: friendly_group
+          ai_instructions: Formuliere eine motivierende, klare Volleyball-WhatsApp-Nachricht für die Gruppe und behalte alle
+            Termine, Zusagen-Zahlen und Links exakt bei.
           message: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set d
             = strptime(ev[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
             %}*☀️ Beach-Wetter am {{ wd }}! ☀️*
@@ -4963,10 +5513,13 @@
             Lust auf Beachen vor dem Training ({{ ev[''time''] }} Uhr)? Bitte trotzdem für die Halle eintragen: {{ ev[''link'']
             }}'
     default:
-    - action: whatsapp.send_message
+    - action: script.notify_whatsapp_alias
       continue_on_error: true
       data:
-        target: volleyball_group
+        target_alias: volleyball_group
+        tone: friendly_group
+        ai_instructions: Formuliere eine motivierende, klare Volleyball-WhatsApp-Nachricht für die Gruppe und behalte alle
+          Termine, Zusagen-Zahlen und Links exakt bei.
         message: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set d =
           strptime(ev[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
           %}👋 *Kurze Erinnerung!*
@@ -5006,10 +5559,13 @@
   - condition: template
     value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 302400 }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_tischabwischer
+      target_alias: volleyball_tischabwischer
+      tone: friendly_group
+      ai_instructions: Formuliere eine motivierende, klare WhatsApp-Nachricht für die 2. Volleyball-Mannschaft (Tischabwischer)
+        und behalte alle Termine, Zahlen und Links exakt bei.
       message: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set
         d = strptime(ev[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
         %}🏐 *{{ ''SPIELTAGS-ALARM'' if ev[''type''] == ''Spiel'' else ''Erinnerung'' }} (Mannschaft 2)!*
@@ -5039,10 +5595,13 @@
       else [] %}{{ (ev | length) > 0 and ev[0].get(''type'') == ''Spiel'' and (ev[0].get(''in_count'', 99) | int(99)) < 7
       }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_tischabwischer
+      target_alias: volleyball_tischabwischer
+      tone: friendly_group
+      ai_instructions: Formuliere eine motivierende, klare WhatsApp-Nachricht für die 2. Volleyball-Mannschaft (Tischabwischer)
+        und behalte alle Termine, Zahlen und Links exakt bei.
       message: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set
         d = strptime(ev[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
         %}*🚨 Spieler-Alarm für Mannschaft 2! 🚨*
@@ -5071,10 +5630,13 @@
   - condition: template
     value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 64800 }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_orga
+      target_alias: volleyball_orga
+      tone: polite_external
+      ai_instructions: Formuliere eine präzise, übersichtliche WhatsApp-Nachricht für das Volleyball-Trainer/Orga-Team mit
+        allen Namen, Zahlen und Links.
       message: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set pl = ev.get(''players'',
         {}) | default({}, true) %}*🏐 Übersicht für heute:* {{ ev.get(''in_count'', 0) }} Zusagen
 
@@ -5099,10 +5661,13 @@
   - condition: template
     value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 86300 }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: wurstlrunde
+      target_alias: wurstlrunde
+      tone: friendly_group
+      ai_instructions: Formuliere eine lockere, witzige Wurstserver-Erinnerung für die Würschtlrunde und behalte Frist, alle
+        Zusagen/Bestellungen, Absagen und den Link exakt bei.
       message: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% set entries = state_attr(''sensor.wurstserver_ubersicht'',
         ''entries'') | default([], true) %}🌭 Bitte denkt noch an''s Feedback für die nächste Würschtlrunde vor {{ d.strftime(''%d.%m.
         %H:%M'') if d is not none else ''Donnerstag 24:00 Uhr'' }}
@@ -5139,10 +5704,13 @@
     value_template: '{% set s = trigger.event.data.get(''sender'', '''') | string | lower %}{{ ''no-reply@accounts.google.com''
       not in s and not s.endswith(''@google.com'') }}'
   actions:
-  - action: whatsapp.send_message
+  - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
-      target: volleyball_orga
+      target_alias: volleyball_orga
+      tone: polite_external
+      ai_instructions: Formuliere eine präzise, übersichtliche WhatsApp-Nachricht für das Volleyball-Trainer/Orga-Team mit
+        allen Namen, Zahlen und Links.
       message: '🏐 *Neue Trainingsanfrage* per E-Mail:
 
         📅 *Datum:* {{ as_timestamp(trigger.event.data.get(''date'', now()), 0) | timestamp_custom(''%d.%m.%Y %H:%M'') }}
@@ -5188,10 +5756,15 @@
         Check-In</a>!
 
         🧗 Auslastung: Süd <b>{{ states(''sensor.boulderwelt_munchen_sud_occupancy'') if has_value(''sensor.boulderwelt_munchen_sud_occupancy'')
-        else ''?'' }}%</b> | Ost <b>{{ states(''sensor.boulderwelt_munchen_ost_occupancy'') if has_value(''sensor.boulderwelt_munchen_ost_occupancy'')
+        else ''?'' }}%</b> (2h Ø {{ states(''sensor.boulderwelt_munchen_sued_level_mean_2h'') | float(0) | round(0) }}%) |
+        Ost <b>{{ states(''sensor.boulderwelt_munchen_ost_occupancy'') if has_value(''sensor.boulderwelt_munchen_ost_occupancy'')
         else ''?'' }}%</b>'
       dedup_key: boulder_parking_{{ trigger.entity_id }}
       cooldown_minutes: 300
+      parse_mode: HTML
+      pixel_push: true
+      ai_instructions: Erinnere kurz ans Parkplatz-Check-In an der Boulderwelt Süd inkl. Link und aktueller Auslastung (Süd
+        vs. Ost).
 - id: whatsapp_bot_router
   alias: 'WhatsApp Bot: Einheitlicher Befehls- & Reaktions-Router'
   description: Konsolidiert alle WhatsApp-Reaktionen (Bier, Hype, Danke) und Info-Befehle (Help, Müllabholung, Boulderwelt,
@@ -5779,6 +6352,10 @@
 
 
               {% if bday_ai is defined and bday_ai.data is defined %}{{ bday_ai.data }}{% endif %}'
+            priority: normal
+            dedup_key: birthday_reminder
+            cooldown_minutes: 720
+            category: personal_admin
     - conditions:
       - condition: trigger
         id: paperless_check
@@ -5794,6 +6371,10 @@
           topic: infra
           title: 📄 Paperless Posteingang
           message: '{{ states(''sensor.https_docs_fabiseitz_de_dokumente_im_posteingang'') }} Dokumente warten im Posteingang.'
+          priority: digest
+          dedup_key: personal_admin
+          cooldown_minutes: 720
+          category: personal_admin
     - conditions:
       - condition: trigger
         id: drillisch_throttle
@@ -5804,6 +6385,9 @@
           title: 📶 Mobilfunk gedrosselt
           message: GMX FreePhone Datenvolumen ist aufgebraucht/gedrosselt.
           urgent: true
+          dedup_key: personal_admin
+          cooldown_minutes: 720
+          category: personal_admin
     - conditions:
       - condition: trigger
         id: fs_pickup
@@ -5813,6 +6397,10 @@
           topic: comms
           title: 🧺 Foodsharing Abholung in 1h
           message: '{{ trigger.calendar_event.summary | default(''Abholung'', true) }}'
+          priority: digest
+          dedup_key: personal_admin
+          cooldown_minutes: 720
+          category: personal_admin
     - conditions:
       - condition: trigger
         id: matchday
@@ -5822,6 +6410,10 @@
           topic: commute
           title: 🏐 Spieltag heute!
           message: '{{ trigger.calendar_event.summary | default(''TSV Zorneding Match'', true) }} in 3 Stunden.'
+          priority: digest
+          dedup_key: personal_admin
+          cooldown_minutes: 720
+          category: personal_admin
 - id: shielddns_protection_guard
   alias: 'Netzwerk: ShieldDNS Schutz- & Verfügbarkeitswächter'
   description: Überwacht beide ShieldDNS-Instanzen (Primary & Secondary), reaktiviert pausierte Filter nach 30 Min. und warnt
@@ -5875,6 +6467,12 @@
           topic: infra
           title: 🛡️ ShieldDNS Filter reaktiviert
           message: '{{ trigger.to_state.name }} war 30 Min. aus und wurde wieder aktiviert.'
+          tag: shielddns
+          dedup_key: shielddns_state
+          cooldown_minutes: 60
+          category: network_dns
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp und technisch präzise das ShieldDNS-Ereignis.
     - conditions:
       - condition: trigger
         id: dns_down
@@ -5885,6 +6483,12 @@
           title: ⚠️ ShieldDNS offline
           message: '{{ trigger.to_state.name }} antwortet seit 3 Minuten nicht!'
           urgent: true
+          tag: shielddns
+          dedup_key: shielddns_state
+          cooldown_minutes: 60
+          category: network_dns
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp und technisch präzise das ShieldDNS-Ereignis.
     - conditions:
       - condition: trigger
         id: abuse
@@ -5895,6 +6499,12 @@
           title: 🚨 ShieldDNS Missbrauch erkannt
           message: '{{ trigger.to_state.name }} meldet verdächtigen Traffic!'
           urgent: true
+          tag: shielddns
+          dedup_key: shielddns_state
+          cooldown_minutes: 60
+          category: network_dns
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp und technisch präzise das ShieldDNS-Ereignis.
 - id: network_wan_openwrt_fritzbox_monitor
   alias: 'Netzwerk: OpenWrt WAN & Nachbar-Fritz!Box Überwachung'
   description: Überwacht OpenWrt WAN, externe IP, Router-Temperatur und Neustart-Bedarf mit sicherem has_value-Schutz.
@@ -5960,6 +6570,10 @@
             title: ⚠️ OpenWrt WAN getrennt
             message: Fritz!Box online, aber AX3600 WAN getrennt. Reconnect ausgelöst.
             urgent: true
+            dedup_key: network_wan_{{ trigger.id }}
+            cooldown_minutes: 10
+            pixel_push: true
+            ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
         else:
         - action: script.notify_hermes_smart
           data:
@@ -5970,6 +6584,10 @@
             title: ⚠️ Internetausfall (Fritz!Box)
             message: Vorgeschaltete Fritz!Box meldet keine Verbindung.
             urgent: true
+            dedup_key: network_wan_{{ trigger.id }}
+            cooldown_minutes: 10
+            pixel_push: true
+            ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
     - conditions:
       - condition: trigger
         id: openwrt_up
@@ -5982,6 +6600,10 @@
           category: network_wan
           title: ✅ Internet wieder online
           message: 'OpenWrt WAN verbunden. Externe IP: {{ states(''sensor.fritz_box_7490_externe_ip'') }}'
+          dedup_key: network_wan_{{ trigger.id }}
+          cooldown_minutes: 10
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
     - conditions:
       - condition: trigger
         id: ip_changed
@@ -5994,6 +6616,10 @@
           category: network_wan
           title: 🌐 Öffentliche IP geändert
           message: 'Neue externe IP (Fritz!Box): {{ trigger.to_state.state }}'
+          dedup_key: network_wan_{{ trigger.id }}
+          cooldown_minutes: 10
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
     - conditions:
       - condition: trigger
         id: router_hot
@@ -6007,6 +6633,10 @@
           title: 🔥 OpenWrt Router heiß
           message: 'Xiaomi AX3600 Temperatur: {{ states(''sensor.wohnzimmer_xiaomi_ax3600_temperatur'') }} °C'
           urgent: true
+          dedup_key: network_wan_{{ trigger.id }}
+          cooldown_minutes: 10
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
     - conditions:
       - condition: trigger
         id: reboot_req
@@ -6019,6 +6649,10 @@
           category: network_wan
           title: 🔄 OpenWrt Neustart empfohlen
           message: Der Xiaomi AX3600 meldet, dass ein Neustart erforderlich ist.
+          dedup_key: network_wan_{{ trigger.id }}
+          cooldown_minutes: 10
+          pixel_push: true
+          ai_instructions: Melde Fabian knapp den WAN-/Internet-Status am OpenWrt Router / Fritz!Box.
 - id: fabi_phone_battery_low
   alias: 'Geräte: Pixel 10 Pro Akku niedrig (< 15%)'
   description: Informiert max. alle 4 Stunden (In-Place-Karte), wenn der Pixel-Akku beim Entladen unter 15 % fällt.
@@ -6045,6 +6679,7 @@
       feedback: true
       title: 🔋 Pixel 10 Pro Akku niedrig
       message: 'Akkustand: <b>{{ states(''sensor.pixel_10_pro_battery_level'') }} %</b> (entlädt).'
+      ai_instructions: Erinnere Fabian kurz an den niedrigen Pixel-Akku (<15%).
 - id: notify_on_ha_restart
   alias: 'System: Benachrichtigung nach Home Assistant Neustart'
   description: Protokolliert HA-Neustarts gesammelt im Digest (180 Min. Cooldown).
@@ -6092,6 +6727,11 @@
       topic: infra
       title: 🔄 Wöchentliche HA Updates
       message: Core/OS Update verfügbar — Installation (mit Backup) startet in 5 Min.
+      tag: ha_updates
+      priority: digest
+      dedup_key: ha_weekly_updates
+      cooldown_minutes: 720
+      category: ha_updates
   - delay:
       minutes: 5
   - if:
@@ -6117,9 +6757,9 @@
       data:
         backup: true
 - id: remind_for_unavailable_device
-  alias: 'System: Nicht erreichbare Geräte melden'
-  description: Prüft täglich um 17:10 Uhr relevante Domains auf unavailable-Geräte unter Berücksichtigung von group.ignored_entities
-    (standardmäßig pausiert).
+  alias: 'System: Nicht erreichbare Geräte melden (Kritisch vs. Digest)'
+  description: Prüft täglich um 17:10 Uhr relevante Domains (mit group.ignored_entities), trennt kritische Kern-Geräte (Rollläden,
+    Shelly 3EM, James, Netzwerk) für Sofort-Alarm von unkritischen Geräten im Abend-Digest.
   mode: single
   triggers:
   - trigger: time
@@ -6132,20 +6772,45 @@
       relevant_domains:
       - switch
       - light
-      - input_button
+      - cover
       - climate
+      - vacuum
       excluded: '{{ state_attr(''group.ignored_entities'', ''entity_id'') | default([], true) }}'
       unavailable_devices: '{{ states | selectattr(''domain'', ''in'', relevant_domains) | selectattr(''state'', ''eq'', ''unavailable'')
-        | rejectattr(''entity_id'', ''in'', excluded) | map(attribute=''entity_id'') | list }}'
+        | rejectattr(''entity_id'', ''in'', excluded) | rejectattr(''entity_id'', ''search'', ''^(switch\.mcp_|switch\.unreal_engine_|light\.bett_gluhbirne|light\.stehlampe$)'')
+        | map(attribute=''entity_id'') | list }}'
+      critical_devices: '{{ unavailable_devices | select(''search'', ''^(cover\.|vacuum\.|switch\.schlafzimmer_schreibtisch_strom|switch\.fernseher$)'')
+        | list }}'
   - condition: template
     value_template: '{{ (unavailable_devices | length) > 0 }}'
-  - action: script.notify_hermes_smart
-    data:
-      topic: infra
-      title: 🔧 Nicht erreichbare Geräte ({{ unavailable_devices | length }})
-      message: '{{ unavailable_devices[:25] | join('', '') }}'
-      priority: digest
-      dedup_key: unavailable_devices_daily
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ (critical_devices | length) > 0 }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          parse_mode: HTML
+          pixel_push: true
+          urgent: false
+          title: 🔧 Kritische Geräte offline ({{ critical_devices | length }})
+          ai_instructions: Melde Fabian knapp welche kritischen Smart-Home-Geräte offline sind (plus Anzahl weiterer unkritischer
+            Geräte).
+          message: '🚨 <b>Kritisch offline:</b> {{ critical_devices | join('', '') | e }}
+
+            ℹ️ Weitere offline ({{ (unavailable_devices | length) - (critical_devices | length) }}): {{ unavailable_devices[:15]
+            | join('', '') | e }}'
+          dedup_key: unavailable_devices_critical
+          cooldown_minutes: 720
+    default:
+    - action: script.notify_hermes_smart
+      data:
+        topic: infra
+        title: 🔧 Nicht erreichbare Geräte ({{ unavailable_devices | length }})
+        message: '{{ unavailable_devices[:20] | join('', '') }}'
+        priority: digest
+        dedup_key: unavailable_devices_daily
 - id: dwd_weather_warnings
   alias: 'Wetter: DWD Unwetterwarnungen (Fabian & 5 Freunde)'
   description: Sendet DWD-Wetterwarnungen ab Stufe 2 an Fabian und ab Stufe 3 mit KI-Zusammenfassung an 5 Freunde.
@@ -6193,6 +6858,14 @@
 
           *Bitte alles vom Balkon reinholen!*{% endif %}'
         urgent: true
+        tag: dwd_warning
+        dedup_key: dwd_warn_level
+        cooldown_minutes: 120
+        category: weather_warning
+        pixel_push: true
+        pixel_url: /lovelace
+        ai_instructions: Fasse die DWD-Unwetterwarnung klar, ernst und mit kurzem Handlungstipp (z. B. Rollläden/Fenster/Regen)
+          zusammen.
   - if:
     - condition: template
       value_template: '{{ (warn_level | int(0)) >= 3 }}'
@@ -6215,6 +6888,14 @@
 
           '' ~ desc) }}'
         urgent: true
+        tag: dwd_warning
+        dedup_key: dwd_warn_level
+        cooldown_minutes: 120
+        category: weather_warning
+        pixel_push: true
+        pixel_url: /lovelace
+        ai_instructions: Fasse die DWD-Unwetterwarnung klar, ernst und mit kurzem Handlungstipp (z. B. Rollläden/Fenster/Regen)
+          zusammen.
 - id: server_ram_load_warning
   alias: 'System: Home Assistant RAM-Auslastung Warnung (>86% / >92%)'
   description: Tier 1 Urgent erst ab >92 % (10 Min.), 86-91,9 % (15 Min.) lautlos in den Digest.
@@ -6963,3 +7644,698 @@
       - delay:
           seconds: 3
       - action: homeassistant.restart
+- id: smart_tv_screensaver_wallpaper_sync
+  alias: 'Smart Lighting: TV Screensaver Wallpaper Sync (Govee H6199 Hybrid)'
+  description: 'Empfaengt Wallpaper-Farben (rgb, segments oder image_url) vom TV-Launcher (de.fabiseitz.launcher) ueber lokalen
+    Webhook, aktualisiert die 15 H6199-Segmente hybrid per Govee OpenAPI v2 (mit Fallback) und blendet Stehlampen in 5s sanft
+    mit der 3-stufigen Zeit/Wetter/Rolladen-Helligkeitskurve ueber.
+
+    '
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: webhook
+    webhook_id: tv_screensaver_wallpaper
+    allowed_methods:
+    - POST
+    local_only: true
+    id: wallpaper_webhook
+  conditions: []
+  actions:
+  - variables:
+      data: '{{ trigger.json | default({}, true) }}'
+      is_active: '{{ data.get(''active'', true) | bool }}'
+      raw_rgb: '{{ data.get(''rgb'', [255, 175, 110]) }}'
+      raw_segs: '{{ data.get(''segments'', []) }}'
+      img_url: '{{ data.get(''image_url'', '''') | string }}'
+      wp_id: '{{ data.get(''wallpaper_id'', '''') | string }}'
+      wl_pos: '{{ state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) }}'
+      wr_pos: '{{ state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) }}'
+      avg_cov: '{{ (wl_pos + wr_pos) / 2 }}'
+      lux: '{{ states(''sensor.dwd_illuminance'') | float(0) }}'
+      elev: '{{ state_attr(''sun.sun'', ''elevation'') | float(-10) }}'
+      wx: '{{ states(''weather.ebersberg_ebersberg'') | lower }}'
+      h: '{{ now().hour | int }}'
+      sleep: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') }}'
+      guest: '{{ is_state(''input_boolean.gast_modus'', ''on'') }}'
+      is_gloomy: '{{ wx in [''cloudy'', ''rainy'', ''pouring'', ''snowy'', ''snowy-rainy'', ''fog'', ''hail'', ''lightning'',
+        ''lightning-rainy''] }}'
+      late_dim: '{{ 1 if (sleep or h >= 23 or h < 6) else (2 if h >= 20 else 3) }}'
+      sat_cap: '{{ 0.55 if late_dim == 1 else (0.72 if late_dim == 2 else 0.85) }}'
+      amb_boost: '{{ 12 if (lux >= 2500 and avg_cov > 20) else (8 if (lux >= 500 and avg_cov > 25) else (5 if (elev > 0 and
+        avg_cov > 40) else (3 if avg_cov > 40 else 0))) }}'
+      wx_boost: '{{ 5 if (is_gloomy and late_dim == 3) else 0 }}'
+      guest_boost: '{{ 12 if guest else 0 }}'
+      target_bri: '{% set base = 26 if late_dim == 1 else (40 if late_dim == 2 else 55) %} {% set raw = base + (amb_boost
+        | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 52 if late_dim == 3 else (25 if guest else 25)
+        %} {{ ([floor_v, ([90, raw] | min)] | max) | int }}'
+      last_sync_ts: '{{ state_attr(''input_datetime.tv_screensaver_last_sync'', ''timestamp'') | float(0) }}'
+      rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 10 }}'
+      override_ok: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0)))
+        > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+      dark_or_covered: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
+        ''off'') }}'
+      no_media_playing: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.revera_media_hub_127_0_0_1_player'',
+        ''playing'') }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ not is_active }}'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.tv_screensaver_active
+      - if:
+        - condition: template
+          value_template: '{{ dark_or_covered and no_media_playing }}'
+        then:
+        - action: script.apply_smart_lighting_context
+          data:
+            room: wohnzimmer
+            mode: tv_idle
+            transition: 4
+    default:
+    - condition: state
+      entity_id: binary_sensor.fabian_home
+      state: 'on'
+    - condition: template
+      value_template: '{{ dark_or_covered and no_media_playing and rate_ok and override_ok }}'
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.tv_screensaver_active
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.cinema_mode_active
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.tv_screensaver_last_sync
+      data:
+        timestamp: '{{ now().timestamp() }}'
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''switch.fernseher_leds_music_mode'', ''on'') }}'
+      then:
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: switch.fernseher_leds_music_mode
+    - if:
+      - condition: template
+        value_template: '{{ late_dim == 1 }}'
+      then:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      else:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+    - action: shell_command.sync_govee_wallpaper_segments
+      continue_on_error: true
+      response_variable: govee_sync
+      data:
+        payload: '{{ {''rgb'': raw_rgb, ''segments'': raw_segs, ''image_url'': img_url, ''sat_cap'': sat_cap | float(0.8)}
+          | to_json }}'
+    - variables:
+        sync_res: '{{ (govee_sync.stdout | default(''{}'', true) | from_json({})) if (govee_sync is defined and (govee_sync.returncode
+          | default(1)) == 0) else {''ok'': false, ''fallback'': true} }}'
+        avg_rgb: '{{ sync_res.get(''avg_rgb'', raw_rgb) }}'
+        need_fallback: '{{ sync_res.get(''fallback'', true) | bool }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.tv_screensaver_palette
+      data:
+        value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': sync_res.get(''mode'', ''fallback'')} | to_json)[:255] }}'
+    - if:
+      - condition: template
+        value_template: '{{ has_value(''light.stehlampe'') }}'
+      then:
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: light.stehlampe
+        data:
+          brightness_pct: '{{ target_bri | int }}'
+          rgb_color: '{{ avg_rgb }}'
+          transition: 5
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: light.led_stehlampe
+      data:
+        brightness_pct: '{{ target_bri | int }}'
+        rgb_color: '{{ avg_rgb }}'
+        transition: 5
+    - if:
+      - condition: template
+        value_template: '{{ need_fallback }}'
+      then:
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: light.fernseher_leds
+        data:
+          brightness_pct: '{{ target_bri | int }}'
+          rgb_color: '{{ avg_rgb }}'
+          transition: 5
+- id: smart_audio_handoff_clock_to_tv
+  alias: 'Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher'
+  description: 'Wenn der Fernseher aus/sleep eingeschaltet wird und Musik auf der Wohnzimmer Uhr laeuft, wird die Wiedergabe
+    automatisch auf den Wohnzimmer TV uebertragen (Direkt-Cast bei URL/media-source, sonst Google Assistant SDK Handoff fuer
+    Spotify/YouTube Music/etc.) und auf der Wohnzimmer Uhr sauber gestoppt.
+
+    '
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: state
+    entity_id: switch.fernseher
+    from:
+    - 'off'
+    - standby
+    to: 'on'
+    id: tv_power_on
+  - trigger: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    from: 'off'
+    to: 'on'
+    id: tv_active_on
+  - trigger: state
+    entity_id: media_player.smart_tv_pro_beyondtv4
+    from:
+    - 'off'
+    - standby
+    to:
+    - 'on'
+    - idle
+    - playing
+    id: tv_adb_wake
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.someone_home
+    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+      state: playing
+    - condition: state
+      entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+      state: playing
+  actions:
+  - variables:
+      src_entity: '{{ ''media_player.wohnzimmer_wohnzimmer_uhr'' if is_state(''media_player.wohnzimmer_wohnzimmer_uhr'', ''playing'')
+        else ''media_player.wohnzimmer_wohnzimmer_uhr_2'' }}'
+      src_mid: '{{ state_attr(src_entity, ''media_content_id'') | default('''', true) | string }}'
+      src_mtype: '{{ state_attr(src_entity, ''media_content_type'') | default(''music'', true) | string }}'
+      src_app: '{{ state_attr(src_entity, ''app_name'') | default('''', true) | string }}'
+      src_title: '{{ state_attr(src_entity, ''media_title'') | default(''Musik'', true) | string }}'
+      src_pos: '{{ state_attr(src_entity, ''media_position'') | float(0) }}'
+      is_direct_stream: '{{ src_mid.startswith(''http://'') or src_mid.startswith(''https://'') or src_mid.startswith(''media-source://'')
+        }}'
+      is_music_like: '{{ (src_mtype | lower) in ['''', ''music'', ''audio'', ''podcast'', ''unknown''] }}'
+  - condition: template
+    value_template: '{{ is_music_like }}'
+  - delay: 00:00:06
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+      state: playing
+    - condition: state
+      entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+      state: playing
+  - wait_template: '{{ not is_state(''media_player.smart_tv_pro'', ''unavailable'') and not is_state(''media_player.smart_tv_pro'',
+      ''unknown'') }}'
+    timeout: 00:00:12
+    continue_on_timeout: true
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ is_direct_stream }}'
+      sequence:
+      - action: media_player.play_media
+        continue_on_error: true
+        target:
+          entity_id: media_player.smart_tv_pro
+        data:
+          media_content_id: '{{ src_mid }}'
+          media_content_type: '{{ src_mtype if src_mtype in [''music'', ''audio'', ''playlist''] else ''music'' }}'
+      - if:
+        - condition: template
+          value_template: '{{ src_pos > 2 }}'
+        then:
+        - delay: 00:00:02
+        - action: media_player.media_seek
+          continue_on_error: true
+          target:
+            entity_id: media_player.smart_tv_pro
+          data:
+            seek_position: '{{ src_pos | float(0) }}'
+      - action: media_player.media_stop
+        continue_on_error: true
+        target:
+          entity_id:
+          - media_player.wohnzimmer_wohnzimmer_uhr
+          - media_player.wohnzimmer_wohnzimmer_uhr_2
+      - action: logbook.log
+        data:
+          name: Medien Handoff
+          message: Direkt-Stream ({{ src_title }}) von Wohnzimmer Uhr auf Wohnzimmer TV übertragen & Uhr gestoppt.
+          entity_id: media_player.smart_tv_pro
+    default:
+    - action: google_assistant_sdk.send_text_command
+      continue_on_error: true
+      data:
+        command: Bewege die Musik von Wohnzimmer Uhr auf Wohnzimmer TV
+    - delay: 00:00:04
+    - if:
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+          state: playing
+        - condition: state
+          entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+          state: playing
+      then:
+      - action: media_player.media_stop
+        continue_on_error: true
+        target:
+          entity_id:
+          - media_player.wohnzimmer_wohnzimmer_uhr
+          - media_player.wohnzimmer_wohnzimmer_uhr_2
+    - action: logbook.log
+      data:
+        name: Medien Handoff
+        message: Google-Home-Musikübergabe ({{ src_app or src_title }}) von Wohnzimmer Uhr auf Wohnzimmer TV ausgelöst & Uhr
+          gestoppt.
+        entity_id: media_player.smart_tv_pro
+  - if:
+    - condition: template
+      value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
+        ''off'') }}'
+    then:
+    - action: script.apply_smart_lighting_context
+      data:
+        room: wohnzimmer
+        mode: music
+        transition: 3
+- id: smart_washing_machine_lifecycle
+  alias: 'Haushalt: Waschmaschine Keller (Start, Fertig-Alarm, Pixel-Push & Ausleeren)'
+  description: Erkennt Waschmaschinen-Läufe über sensor.keller_steckdose_energy_power (>12 W Start, <5 W für 4 Min. Fertig),
+    meldet via OmniRoute AI auf Telegram + Pixel 10 Pro Action-Push + Ambient HUD + Google Home TTS und erinnert alle 45 Min.
+    bei Anwesenheit bis zur Bestätigung.
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.keller_steckdose_energy_power
+    above: 12
+    for:
+      minutes: 2
+    id: started
+  - trigger: numeric_state
+    entity_id: sensor.keller_steckdose_energy_power
+    below: 5
+    for:
+      minutes: 4
+    id: finished
+  - trigger: time_pattern
+    minutes: /45
+    id: remind_empty
+  - trigger: event
+    event_type: hermes_telegram_callback
+    event_data:
+      data: /telegramwasherdone
+    id: emptied_tg
+  - trigger: event
+    event_type: hermes_telegram_command
+    event_data:
+      command: /telegramwasherdone
+    id: emptied_tg
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: WASHER_EMPTIED
+    id: emptied_pixel
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: started
+      - condition: state
+        entity_id: input_boolean.washing_machine_running
+        state: 'off'
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.washing_machine_running
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.washing_machine_needs_emptying
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.washing_machine_started_at
+        data:
+          timestamp: '{{ now().timestamp() }}'
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: Waschmaschine
+          message: Waschgang gestartet
+          value: '{{ states(''sensor.keller_steckdose_energy_power'') | float(0) | round(0) }} W'
+          color:
+          - 0
+          - 160
+          - 255
+    - conditions:
+      - condition: trigger
+        id: finished
+      - condition: state
+        entity_id: input_boolean.washing_machine_running
+        state: 'on'
+      sequence:
+      - variables:
+          run_mins: '{{ ((now().timestamp() - (state_attr(''input_datetime.washing_machine_started_at'', ''timestamp'') |
+            float(now().timestamp()))) / 60) | round(0) | int }}'
+          kwh_today: '{{ states(''sensor.keller_steckdose_energy_today'') | float(0) | round(2) }}'
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.washing_machine_running
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.washing_machine_needs_emptying
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: washing_machine
+          parse_mode: HTML
+          pixel_push: true
+          pixel_actions:
+          - action: WASHER_EMPTIED
+            title: Ausgeräumt ✅
+          title: 🧺 Waschmaschine fertig!
+          ai_instructions: Melde Fabian freundlich und knackig, dass die Waschmaschine im Keller fertig ist (inkl. Laufzeit
+            und Tagesverbrauch).
+          ai_context: 'Laufzeit: {{ run_mins }} Min., Tagesverbrauch Keller-Steckdose: {{ kwh_today }} kWh, Fabian daheim:
+            {{ states(''binary_sensor.fabian_home'') }}'
+          message: Die Waschmaschine im Keller ist fertig! (Laufzeit ca. <b>{{ run_mins }} Min.</b>, heute {{ kwh_today }}
+            kWh). Bitte zeitnah ausräumen.
+          inline_keyboard:
+          - Ausgeräumt ✅:/telegramwasherdone
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: Waschmaschine fertig
+          message: Wäsche im Keller abholen!
+          value: '{{ run_mins }}m'
+          color:
+          - 0
+          - 220
+          - 120
+      - action: script.announce_google_home_smart
+        continue_on_error: true
+        data:
+          message: Die Waschmaschine im Keller ist fertig und kann ausgeräumt werden.
+    - conditions:
+      - condition: trigger
+        id: remind_empty
+      - condition: state
+        entity_id: input_boolean.washing_machine_needs_emptying
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.fabian_home
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.quiet_hours_active
+        state: 'off'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: washing_machine
+          parse_mode: HTML
+          pixel_push: true
+          pixel_actions:
+          - action: WASHER_EMPTIED
+            title: Ausgeräumt ✅
+          dedup_key: washer_remind_empty
+          cooldown_minutes: 45
+          title: '🧺 Erinnerung: Wäsche wartet'
+          ai_instructions: Erinnere Fabian charmant daran, die fertige Wäsche aus der Maschine im Keller zu holen, bevor sie
+            muffig wird.
+          message: Die fertige Wäsche liegt noch in der Waschmaschine im Keller. Schon ausgeräumt?
+          inline_keyboard:
+          - Ausgeräumt ✅:/telegramwasherdone
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: emptied_tg
+          - condition: template
+            value_template: '{{ trigger.event.data.get(''user_id'', '''') | string == ''649657901'' }}'
+        - condition: trigger
+          id: emptied_pixel
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.washing_machine_needs_emptying
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: washing_machine
+          message: 🧺 Waschmaschine als ausgeräumt markiert ✓
+- id: smart_climate_tado_manager
+  alias: 'Klima: Tado Auto-Assist Fenster-, Anwesenheits- & MFA-Wächter'
+  description: Überwacht Tado Auto-Assist offene Fenster bei Kälte (<12 °C) und meldet einmal pro 24h per Telegram + Pixel
+    Push, wenn Tado MFA-Bestätigung (PENDING_MFA) benötigt.
+  mode: single
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.tado_auto_assist_offene_fenster
+    above: 0
+    for:
+      minutes: 15
+    id: open_window
+  - trigger: state
+    entity_id: binary_sensor.tado_mfa_pending
+    to: 'on'
+    for:
+      minutes: 10
+    id: tado_mfa
+  - trigger: time
+    at: '10:15:00'
+    id: tado_mfa_daily
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: open_window
+      - condition: template
+        value_template: '{{ (states(''sensor.ebersberg_temperature_2'') | float(20)) < 12 }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: tado_window
+          parse_mode: HTML
+          pixel_push: true
+          dedup_key: tado_open_window
+          cooldown_minutes: 45
+          title: 🪟 Fenster noch offen ({{ states('sensor.ebersberg_temperature_2') | float(0) | round(1) }} °C)
+          ai_instructions: Weise Fabian kurz und hilfreich darauf hin, dass Tado seit 15 Min. ein offenes Fenster bei kalten
+            Außentemperaturen erkennt.
+          message: Tado meldet <b>{{ states('sensor.tado_auto_assist_offene_fenster') }}</b> offene(s) Fenster seit 15 Min.
+            bei <b>{{ states('sensor.ebersberg_temperature_2') | float(0) | round(1) }} °C</b> draußen.
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: Fenster offen!
+          message: Draußen {{ states('sensor.ebersberg_temperature_2') | float(0) | round(1) }} °C
+          color:
+          - 0
+          - 180
+          - 255
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: tado_mfa
+        - condition: trigger
+          id: tado_mfa_daily
+      - condition: state
+        entity_id: binary_sensor.tado_mfa_pending
+        state: 'on'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: tado_mfa
+          parse_mode: HTML
+          pixel_push: true
+          pixel_url: /config/integrations/integration/tado_aa
+          dedup_key: tado_mfa_pending
+          cooldown_minutes: 1440
+          title: 🔐 Tado Auto-Assist MFA erforderlich
+          ai_instructions: Melde Fabian kurz, dass Tado Auto-Assist auf MFA-Bestätigung in Home Assistant wartet.
+          message: Tado Auto-Assist steht auf <code>PENDING_MFA</code>. Bitte kurz in Home Assistant → Integrationen → Tado
+            Auto-Assist neu anmelden.
+- id: smart_infra_and_sentinel_guardian
+  alias: 'Infra & HA Sentinel: Flotten-, Sync-, Speicher-, WLAN- & Rückruf-Wächter'
+  description: Überwacht HA Sentinel Config-Sync & Security Findings, Oracle VM Speicher (<30 GB), Hermes/OmniRoute Gateway-Health,
+    neue WLAN-Geräte am OpenWrt AX3600 und REWE-Produktrückrufe.
+  mode: queued
+  max: 10
+  triggers:
+  - trigger: state
+    entity_id: sensor.ha_sentinel_config_sync_status
+    to: error
+    for:
+      minutes: 5
+    id: sentinel_sync_err
+  - trigger: numeric_state
+    entity_id: sensor.oracle_vm_freier_speicherplatz
+    below: 30
+    for:
+      minutes: 10
+    id: oracle_disk_low
+  - trigger: state
+    entity_id: binary_sensor.hermes_agent_gateway_gateway_problem
+    to: 'on'
+    for:
+      minutes: 5
+    id: hermes_problem
+  - trigger: state
+    entity_id: event.wohnzimmer_xiaomi_ax3600_new_device
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: new_wifi_device
+  - trigger: numeric_state
+    entity_id: sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls
+    above: 0
+    id: rewe_recall
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: sentinel_sync_err
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: ha_sentinel_sync
+          parse_mode: HTML
+          pixel_push: true
+          urgent: true
+          dedup_key: ha_sentinel_sync_err
+          cooldown_minutes: 180
+          title: 🛡️ HA Sentinel Config-Sync Fehler
+          ai_instructions: Melde Fabian knapp den HA Sentinel GitHub-Sync-Fehler inkl. Fehlerdetails.
+          message: 'HA Sentinel Config-Sync meldet <b>error</b>: <code>{{ state_attr(''sensor.ha_sentinel_config_sync_status'',
+            ''last_error'') | default(''Unbekannt'', true) | e }}</code>'
+    - conditions:
+      - condition: trigger
+        id: oracle_disk_low
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: oracle_disk
+          parse_mode: HTML
+          pixel_push: true
+          urgent: true
+          dedup_key: oracle_disk_low
+          cooldown_minutes: 360
+          title: 💾 Oracle VM Speicher knapp
+          ai_instructions: Warne Fabian kurz vor knappem Speicher auf der Oracle VM.
+          message: Auf der Oracle VM sind nur noch <b>{{ states('sensor.oracle_vm_freier_speicherplatz') | float(0) | round(1)
+            }} GB</b> von {{ states('sensor.oracle_vm_festplattenplatz_insgesamt') | float(0) | round(0) }} GB frei!
+    - conditions:
+      - condition: trigger
+        id: hermes_problem
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: hermes_health
+          parse_mode: HTML
+          pixel_push: true
+          urgent: true
+          dedup_key: hermes_gateway_problem
+          cooldown_minutes: 60
+          title: ⚠️ Hermes Gateway Problem
+          message: 'Das Hermes Agent Gateway meldet seit 5 Min. ein Problem (Telegram Adapter: {{ states(''binary_sensor.hermes_agent_gateway_telegram_adapter'')
+            }}).'
+    - conditions:
+      - condition: trigger
+        id: new_wifi_device
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          parse_mode: HTML
+          priority: digest
+          dedup_key: ax3600_new_device
+          cooldown_minutes: 15
+          title: 📶 Neues WLAN-Gerät (AX3600)
+          message: 'Neues Gerät im Heimnetz erkannt: <b>{{ state_attr(''event.wohnzimmer_xiaomi_ax3600_new_device'', ''hostname'')
+            | default(state_attr(''event.wohnzimmer_xiaomi_ax3600_new_device'', ''mac'') | default(''Unbekannt'', true), true)
+            | e }}</b> ({{ state_attr(''event.wohnzimmer_xiaomi_ax3600_new_device'', ''ip'') | default('''', true) | e }}).'
+    - conditions:
+      - condition: trigger
+        id: rewe_recall
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: comms
+          parse_mode: HTML
+          pixel_push: true
+          dedup_key: rewe_product_recall
+          cooldown_minutes: 720
+          title: 🚨 REWE Produktrückruf
+          ai_instructions: Informiere Fabian knapp über aktive Produktrückrufe bei REWE Zorneding.
+          message: REWE Zorneding meldet <b>{{ states('sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls')
+            }}</b> aktive(n) Produktrückruf(e).
+- id: smart_boulderwelt_quiet_alert
+  alias: 'Sport: 🧗 Boulderwelt gerade ungewöhnlich leer (Pausiert)'
+  description: Meldet nachmittags/abends, wenn Boulderwelt Ost oder Süd ≥30 % unter dem Wochentags-2h-Durchschnitt liegt —
+    bewusst dauerhaft deaktiviert bis bei Bedarf im UI aktiviert.
+  initial_state: false
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.boulderwelt_unusually_quiet
+    to: 'on'
+    for:
+      minutes: 10
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.fabian_home
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.quiet_hours_active
+    state: 'off'
+  - condition: template
+    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 43200 }}'
+  actions:
+  - action: script.notify_hermes_smart
+    data:
+      topic: commute
+      parse_mode: HTML
+      title: 🧗 Boulderwelt gerade ungewöhnlich leer!
+      ai_instructions: Schreibe Fabian einen kurzen, motivierenden Hinweis, dass die Boulderwelt gerade deutlich leerer als
+        üblich ist.
+      message: 'Perfekte Gelegenheit zum Bouldern:
+
+        • Ost: <b>{{ states(''sensor.boulderwelt_munchen_ost_occupancy'') }}%</b> | Süd: <b>{{ states(''sensor.boulderwelt_munchen_sud_occupancy'')
+        }}%</b>'

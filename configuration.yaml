@@ -8,31 +8,9 @@ homeassistant:
         - ::1
         - 172.30.33.0/24
       allow_bypass_login: false
-  # allowlist_external_dirs:
-  # - "/share/scripts"
-  # - "/media/netboot"
 
 default_config:
 
-# http: (migrated to .storage/http as of HA 2026+)
-#  use_x_forwarded_for: true
-#  trusted_proxies:
-#    - 100.64.0.1
-#    - 100.64.0.0/10
-#    - 127.0.0.1
-#    - ::1
-#    - 172.30.32.0/23
-#    - 172.30.33.0/24
-
-input_boolean:
-  smart_digest_enabled:
-    name: "Smart: Morgen/Abend Digest aktiv"
-    icon: mdi:newspaper-variant-outline
-    initial: true
-  rolladen_ssot_active:
-    name: "Rolladen Single Source of Truth"
-    icon: mdi:shield-home
-    initial: on
 config:
 system_health:
 api:
@@ -40,7 +18,7 @@ mobile_app:
 
 recorder:
   db_url: !secret recorder_db_url
-  commit_interval: 5
+  commit_interval: 30
   purge_keep_days: 7
   exclude:
     domains:
@@ -59,261 +37,119 @@ recorder:
       - switch.mcp_*
       - sensor.mcphub_*
       - sensor.agy_headless_*
+      - sensor.shellypro3em_*_scheinleistung
+      - sensor.shellypro3em_*_leistungsfaktor
+      - sensor.shellypro3em_*_phase_*_leistung
+      - binary_sensor.whatsapp_*
+      - button.yeelink_*_info
+      - sensor.gamesfree_*
+      - binary_sensor.gamesfree_*
+      - sensor.epic_games_store_*
+      - sensor.steam_*
+      - sensor.unreal_engine_fab_*
+      - switch.unreal_engine_fab_*
+      - sensor.mcphub_gateway_gateway_latency
+      - device_tracker.shellypro3em_*
     entities:
-      - sun.sun # Don't record sun data
-      - sensor.last_boot # Comes from 'systemmonitor' sensor platform
-      - sensor.date
+      - sun.sun
       - sensor.weather_ebersberg_hourly
       - binary_sensor.mydealz_germany_high_temperature_alert
       - binary_sensor.mydealz_germany_smart_filter_match
       - input_number.lautstarke_ansagen
-      - sensor.fs_smspin
       - sensor.fs_caller
-      - sensor.lichtschalter
-      - sensor.deckenlampe
-      - sensor.strip_keller
-      - sensor.coal_lighter_finish_duration
       - sensor.washing_machine_finish_duration
       - sensor.washing_machine_finish_time
       - sensor.washing_machine_mode
       - sensor.washing_machine_state
-      - sensor.dwd_weather_warnings_advance_warning_level
-      - sensor.dwd_weather_warnings_current_warning_level
-      - counter.pille
-      - sensor.xiaomi_miio_cooker_favorite
-      - sensor.xiaomi_miio_cooker_duration
-      - sensor.xiaomi_abd8_uptime
-      - sensor.xiaomi_89fb_7604_uptime
-      - sensor.fritz_box_3490_device_uptime
-      - sensor.fritz_box_3490_connection_uptime
-      - sensor.fritz_box_3490_max_kbit_s_sent
-      - sensor.fritz_box_3490_max_kbit_s_received
-      - sensor.unavailable_entities
       - sensor.rewe_440421
-      - sensor.icloud3_event_log
-      - sensor.juz_outlook
-      - sensor.5freunde_outlook
       - sensor.chefkoch_random_recipe
       - sensor.chefkoch_daily_recipe
       - sensor.chefkoch_vegan_recipe
 
-# Enables support for tracking state changes over time
 history:
 
-# Example configuration.yaml entry
-alert:
-  james_stuck:
-    name: James hat ein Problem!
-    message: "James hat ein Problem: {{ states.sensor.valetudo_dreamez10pro_error_description.state }} - Die Reinigung wurde daher unterbrochen."
-    done_message: Maps Cookie wurde erneuert
-    entity_id: vacuum.valetudo_dreamez10pro
-    state: "error"
-    repeat: 60
-    can_acknowledge: true
-    skip_first: true
-
-# View all events in a logbook
 logbook:
 
 logger:
   filters:
     homeassistant:
-      # This can happen during restart having Ingress tabs open.
-      # I really don't care about it.
       - "Error doing job: Task exception was never retrieved"
     homeassistant.loader:
-      # Really? Cool... I know... I installed them...
       - "We found a custom integration"
-    custom_components.prismatik.prismatik:
-      - "Could not connect to Prismatik at*"
-      - "Could not connect to Prismatik at 192.168.178.16:3636"
-    custom_components.miwifi.updater:
-      - "connecting to router (attempt #10 of 10): LuciConnectionException*"
-      - "Error connecting to router (attempt #$ of 10): LuciConnectionException*"
     homeassistant.helpers.entity:
       - "Update of * is taking over 10 seconds"
-    homeassistant.components.switch:
-      - "Setup of switch platform adguard is taking over 10 seconds."
     homeassistant.components.google_maps.device_tracker:
       - "Ignoring * update because timestamp is older than last timestamp"
-    homeassistant.components.light:
-      - "Setup of light platform prismatik is taking over 10 seconds."
-    homeassistant.helpers.service:
-      - "Unable to find referenced entities$"
   default: warning
-  # logs:
-  #   custom_components.tasmota_fwupdate: debug
-  #   custom_components.chefkoch_ha: debug
-  #   custom_components.xiaomi_airfryer: debug
-  #   custom_components.deutschebahn: debug
-  #   custom_components.rewe: debug
-  #   custom_components.foodsharing: debug
-  #   custom_components.dwd_illuminance: debug
-  #   custom_components.kadermanager: debug
-  #   custom_components.boulderwelt: debug
-  #   custom_components.mvg: debug
-  #   custom_components.tasmota_fw_test: debug
-  #   custom_components.dieliga: debug
-  #   custom_components.phoenix_bad: debug
-  #   custom_components.keyforsteam: debug
-  #   custom_components.openwrt: debug
-  #   custom_components.eversports: debug
 
-# Track the sun
 sun:
 
 media_source:
 
 template:
   - sensor:
-
       - name: "Fabi Anrufer"
         unique_id: fs_caller
-        state: "unbekannter"
         icon: "mdi:phone"
+        state: >
+          {% set caller = states('input_text.last_caller_name') | default('', true) | trim %}
+          {{ caller if caller not in ['', 'unknown', 'unavailable'] else 'Unbekannt' }}
 
-      # Boulderwelt Ost sensors
-      - name: "Boulderwelt Ost Montag Durchschnitt"
-        unique_id: boulderwelt_ost_monday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_monday_avg') }}"
+      - name: "Shelly Solar Surplus Watts"
+        unique_id: shelly_solar_surplus_watts
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        icon: mdi:solar-power
+        state: >
+          {% if has_value('sensor.shellypro3em_007007427c18_leistung') %}
+            {{ [0, -(states('sensor.shellypro3em_007007427c18_leistung') | float(0))] | max | round(0) }}
+          {% else %}
+            0
+          {% endif %}
 
-      - name: "Boulderwelt Ost Montag Durchschnitt 2h"
-        unique_id: boulderwelt_ost_monday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_monday_avg_2h') }}"
-
-      - name: "Boulderwelt Ost Dienstag Durchschnitt"
-        unique_id: boulderwelt_ost_tuesday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_tuesday_avg') }}"
-
-      - name: "Boulderwelt Ost Dienstag Durchschnitt 2h"
-        unique_id: boulderwelt_ost_tuesday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_tuesday_avg_2h') }}"
-
-      - name: "Boulderwelt Ost Mittwoch Durchschnitt"
-        unique_id: boulderwelt_ost_wednesday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_wednesday_avg') }}"
-
-      - name: "Boulderwelt Ost Mittwoch Durchschnitt 2h"
-        unique_id: boulderwelt_ost_wednesday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_wednesday_avg_2h') }}"
-
-      - name: "Boulderwelt Ost Donnerstag Durchschnitt"
-        unique_id: boulderwelt_ost_thursday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_thursday_avg') }}"
-
-      - name: "Boulderwelt Ost Donnerstag Durchschnitt 2h"
-        unique_id: boulderwelt_ost_thursday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_thursday_avg_2h') }}"
-
-      - name: "Boulderwelt Ost Freitag Durchschnitt"
-        unique_id: boulderwelt_ost_friday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_friday_avg') }}"
-
-      - name: "Boulderwelt Ost Freitag Durchschnitt 2h"
-        unique_id: boulderwelt_ost_friday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_ost_friday_avg_2h') }}"
-
-      # Boulderwelt Sued sensors
-      - name: "Boulderwelt Sued Montag Durchschnitt"
-        unique_id: boulderwelt_sued_monday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_monday_avg') }}"
-
-      - name: "Boulderwelt Sued Montag Durchschnitt 2h"
-        unique_id: boulderwelt_sued_monday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_monday_avg_2h') }}"
-
-      - name: "Boulderwelt Sued Dienstag Durchschnitt"
-        unique_id: boulderwelt_sued_tuesday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_tuesday_avg') }}"
-
-      - name: "Boulderwelt Sued Dienstag Durchschnitt 2h"
-        unique_id: boulderwelt_sued_tuesday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_tuesday_avg_2h') }}"
-
-      - name: "Boulderwelt Sued Mittwoch Durchschnitt"
-        unique_id: boulderwelt_sued_wednesday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_wednesday_avg') }}"
-
-      - name: "Boulderwelt Sued Mittwoch Durchschnitt 2h"
-        unique_id: boulderwelt_sued_wednesday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_wednesday_avg_2h') }}"
-
-      - name: "Boulderwelt Sued Donnerstag Durchschnitt"
-        unique_id: boulderwelt_sued_thursday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_thursday_avg') }}"
-
-      - name: "Boulderwelt Sued Donnerstag Durchschnitt 2h"
-        unique_id: boulderwelt_sued_thursday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_thursday_avg_2h') }}"
-
-      - name: "Boulderwelt Sued Freitag Durchschnitt"
-        unique_id: boulderwelt_sued_friday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_friday_avg') }}"
-
-      - name: "Boulderwelt Sued Freitag Durchschnitt 2h"
-        unique_id: boulderwelt_sued_friday_avg_2h
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_friday_avg_2h') }}"
-
-      - name: "Boulderwelt Sued Samstag Durchschnitt"
-        unique_id: boulderwelt_sued_saturday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_saturday_avg') }}"
-
-      - name: "Boulderwelt Sued Sonntag Durchschnitt"
-        unique_id: boulderwelt_sued_sunday_avg
-        unit_of_measurement: "%"
-        state: "{{ states('input_number.boulderwelt_sued_sunday_avg') }}"
-
-      - name: "Wurstserver Deadline"
-        unique_id: wurstserver_deadline
-        state: "unknown"
-
-      - name: "Wurstserver Zusagen"
-        unique_id: wurstserver_zusagen
-        state: "0"
-
-      - name: "Wurstserver Absagen"
-        unique_id: wurstserver_absagen
-        state: "0"
-
-      - name: "Wurstserver Uebersicht"
-        unique_id: wurstserver_ubersicht
-        state: "OK"
+      - name: "Keller Waschmaschine Status"
+        unique_id: keller_waschmaschine_status
+        icon: mdi:washing-machine
+        state: >
+          {% if is_state('input_boolean.washing_machine_running', 'on') %}
+            Läuft
+          {% elif is_state('input_boolean.washing_machine_needs_emptying', 'on') %}
+            Fertig (Ausleeren)
+          {% elif has_value('sensor.keller_steckdose_energy_power') and (states('sensor.keller_steckdose_energy_power') | float(0) >= 12) %}
+            Läuft
+          {% else %}
+            Aus
+          {% endif %}
         attributes:
-          entries: "{{ [] }}"
+          power_w: "{{ states('sensor.keller_steckdose_energy_power') | float(0) | round(1) }}"
+          energy_today_kwh: "{{ states('sensor.keller_steckdose_energy_today') | float(0) | round(2) }}"
+          started_at: "{{ states('input_datetime.washing_machine_started_at') }}"
 
   - binary_sensor:
-      # ── Smart Home New-Apartment Derived Binary Sensors (UI-tunable via input_number.smart_*) ──
+      # ── Smart Home Derived Binary Sensors (UI-tunable via input_number.smart_*) ──
+      - name: "Fabian Phone Home"
+        unique_id: fabian_phone_home
+        device_class: presence
+        state: >
+          {{ is_state('person.fabian', 'home')
+             or is_state('device_tracker.google_maps_fabian_seitz', 'home')
+             or is_state('device_tracker.fabian_pixel10p', 'home')
+             or is_state('device_tracker.pixel_10_pro', 'home')
+             or (has_value('sensor.pixel_10_pro_wi_fi_connection')
+                 and (states('sensor.pixel_10_pro_wi_fi_connection') | string).startswith('SmartLife')) }}
+
       - name: "Fabian Home"
         unique_id: fabian_home_smart
         device_class: presence
         state: >
-          {{ is_state('person.fabian', 'home')
-             or is_state('device_tracker.fabian_pixel10p', 'home')
-             or is_state('device_tracker.pixel_10_pro', 'home')
-             or is_state('binary_sensor.schlafzimmer_pc_active', 'on')
-             or (is_state('binary_sensor.wohnzimmer_tv_active', 'on')
-                 and is_state('input_boolean.gast_modus', 'off')) }}
+          {{ is_state('binary_sensor.fabian_phone_home', 'on')
+             or is_state('device_tracker.google_home_smart_life_smart_life_anwesenheit', 'home')
+             or (is_state('input_boolean.gast_modus', 'off')
+                 and (is_state('media_player.smart_tv_pro', 'playing')
+                      or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
+                          and state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') == 'Wohnzimmer TV')
+                      or is_state('binary_sensor.schlafzimmer_pc_active', 'on'))) }}
 
       - name: "Someone Home"
         unique_id: someone_home_smart
@@ -326,7 +162,8 @@ template:
         state: >
           {{ is_state('binary_sensor.workday_sensor', 'on')
              and is_state('binary_sensor.fabian_home', 'on')
-             and (is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
+             and (is_state('input_select.work_mode', 'Homeoffice')
+                  or is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
                   or is_state('binary_sensor.schlafzimmer_pc_active', 'on')) }}
 
       - name: "Wohnzimmer TV Active"
@@ -335,16 +172,20 @@ template:
         state: >
           {{ is_state('switch.fernseher', 'on')
              or (has_value('media_player.smart_tv_pro')
-                 and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on']) }}
+                 and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on'])
+             or (has_value('media_player.smart_tv_pro_beyondtv4')
+                 and states('media_player.smart_tv_pro_beyondtv4') in ['playing', 'paused', 'on']) }}
 
       - name: "Schlafzimmer PC Active"
         unique_id: schlafzimmer_pc_active
         device_class: running
         state: >
           {{ is_state('device_tracker.fabian_pc_lan_fabian_pc_lan', 'home')
+             or is_state('binary_sensor.fabian_pc_connected_to_control', 'on')
              or is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
              or is_state('device_tracker.lenovo', 'home')
              or (is_state('switch.schlafzimmer_schreibtisch_strom_schreibtisch', 'on')
+                 and has_value('sensor.schlafzimmer_schreibtisch_energy_power')
                  and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) >= 20))
              or is_state('switch.fabian_gaming_pc_display_power', 'on') }}
 
@@ -420,10 +261,83 @@ template:
              and (state_attr('sun.sun', 'elevation') | float(0) > 10)
              and (125 <= (state_attr('sun.sun', 'azimuth') | float(0)) <= 235) }}
 
+      - name: "Fabian Sleeping"
+        unique_id: fabian_sleeping
+        icon: mdi:sleep
+        state: >
+          {% set h = now().hour %}
+          {% set night_win = (h >= 22 or h < 9) %}
+          {% set sleep_seg = states('sensor.pixel_10_pro_sleep_segment') | default('', true) | lower %}
+          {% set sleep_conf = states('sensor.pixel_10_pro_sleep_confidence') | float(0) %}
+          {{ is_state('input_boolean.sleep_mode_active', 'on')
+             or (is_state('binary_sensor.fabian_home', 'on')
+                 and night_win
+                 and (sleep_conf >= 80
+                      or sleep_seg in ['sleeping', 'deep', 'light', 'rem']
+                      or (is_state('binary_sensor.pixel_10_pro_is_charging', 'on')
+                          and has_value('sensor.pixel_10_pro_do_not_disturb_sensor')
+                          and states('sensor.pixel_10_pro_do_not_disturb_sensor') not in ['off', 'unknown', 'unavailable']
+                          and is_state('binary_sensor.schlafzimmer_pc_active', 'off')
+                          and is_state('binary_sensor.wohnzimmer_tv_active', 'off')))) }}
+
       - name: "Quiet Hours Active"
         unique_id: quiet_hours_active
-        state: "{{ is_state('input_boolean.leiser_modus', 'on') or now().hour >= (states('input_number.smart_quiet_start_hour') | int(23)) or now().hour < (states('input_number.smart_quiet_end_hour') | int(7)) }}"
+        state: >
+          {{ is_state('input_boolean.leiser_modus', 'on')
+             or is_state('binary_sensor.fabian_sleeping', 'on')
+             or now().hour >= (states('input_number.smart_quiet_start_hour') | int(23))
+             or now().hour < (states('input_number.smart_quiet_end_hour') | int(7)) }}
 
+      - name: "Commute Day Starnberg"
+        unique_id: commute_day_starnberg
+        icon: mdi:train
+        state: >
+          {% set mode = states('input_select.work_mode') | default('Auto', true) %}
+          {% if mode == 'Starnberg (S6)' %}
+            true
+          {% elif mode in ['Homeoffice', 'Auswärts (WHM/GIL/MUC)'] %}
+            false
+          {% elif is_state('binary_sensor.workday_sensor', 'off') %}
+            false
+          {% else %}
+            {% set alarm_dt = as_datetime(states('sensor.pixel_10_pro_next_alarm'), none) %}
+            {% if alarm_dt is not none %}
+              {% set al = alarm_dt | as_local %}
+              {% set mins = al.hour * 60 + al.minute %}
+              {{ al.date() == now().date() and (330 <= mins <= 415) }}
+            {% else %}
+              {% set now_mins = now().hour * 60 + now().minute %}
+              {{ (330 <= now_mins <= 415) and is_state('binary_sensor.fabian_sleeping', 'off') and is_state('binary_sensor.fabian_home', 'on') }}
+            {% endif %}
+          {% endif %}
+
+      - name: "PV Surplus Active"
+        unique_id: pv_surplus_active
+        device_class: power
+        icon: mdi:solar-power-variant
+        state: >
+          {{ has_value('sensor.shelly_solar_surplus_watts')
+             and (states('sensor.shelly_solar_surplus_watts') | float(0) >= 250) }}
+
+      - name: "Tado MFA Pending"
+        unique_id: tado_mfa_pending
+        device_class: problem
+        icon: mdi:thermostat-cog
+        state: "{{ states('sensor.tado_auto_assist_anwesenheit') | default('', true) | upper == 'PENDING_MFA' }}"
+
+      - name: "Boulderwelt Unusually Quiet"
+        unique_id: boulderwelt_unusually_quiet
+        icon: mdi:karabiner
+        state: >
+          {% set days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] %}
+          {% set wd = days[now().weekday()] %}
+          {% set ost_now = states('sensor.boulderwelt_munchen_ost_occupancy') | float(-1) %}
+          {% set sued_now = states('sensor.boulderwelt_munchen_sud_occupancy') | float(-1) %}
+          {% set ost_avg = states('input_number.boulderwelt_ost_' ~ wd ~ '_avg_2h') | float(0) %}
+          {% set sued_avg = states('input_number.boulderwelt_sued_' ~ wd ~ '_avg_2h') | float(0) %}
+          {{ (16 <= now().hour <= 20)
+             and ((ost_now > 0 and ost_avg >= 15 and ost_now <= (ost_avg * 0.7))
+                  or (sued_now > 0 and sued_avg >= 15 and sued_now <= (sued_avg * 0.7))) }}
 
   - triggers:
       - trigger: time_pattern
@@ -432,6 +346,7 @@ template:
         event: start
     actions:
       - action: weather.get_forecasts
+        continue_on_error: true
         data:
           type: hourly
         target:
@@ -440,12 +355,18 @@ template:
     sensor:
       - name: Weather Ebersberg Hourly
         unique_id: weather_ebersberg_hourly
-        state: "{{ hourly['weather.ebersberg_ebersberg'].forecast[0].temperature | default(0) }}"
-        availability: "{{ is_number(hourly['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
+        state: >
+          {% set fc = hourly.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if hourly is mapping else [] %}
+          {{ fc[0].temperature | float(0) if fc | length > 0 else states('sensor.ebersberg_temperature_2') | float(0) }}
+        availability: >
+          {% set fc = hourly.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if hourly is mapping else [] %}
+          {{ (fc | length > 0 and is_number(fc[0].temperature)) or has_value('sensor.ebersberg_temperature_2') }}
         unit_of_measurement: "°C"
         device_class: temperature
         attributes:
-          forecast: "{{ hourly['weather.ebersberg_ebersberg'].forecast }}"
+          forecast: >
+            {% set fc = hourly.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if hourly is mapping else [] %}
+            {{ fc }}
 
   - triggers:
       - trigger: time_pattern
@@ -454,6 +375,7 @@ template:
         event: start
     actions:
       - action: weather.get_forecasts
+        continue_on_error: true
         data:
           type: daily
         target:
@@ -462,12 +384,18 @@ template:
     sensor:
       - name: Weather Ebersberg Daily
         unique_id: weather_ebersberg_daily
-        state: "{{ daily['weather.ebersberg_ebersberg'].forecast[0].temperature | default(0) }}"
-        availability: "{{ is_number(daily['weather.ebersberg_ebersberg'].forecast[0].temperature) }}"
+        state: >
+          {% set fc = daily.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if daily is mapping else [] %}
+          {{ fc[0].temperature | float(0) if fc | length > 0 else states('sensor.ebersberg_temperature_2') | float(0) }}
+        availability: >
+          {% set fc = daily.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if daily is mapping else [] %}
+          {{ (fc | length > 0 and is_number(fc[0].temperature)) or has_value('sensor.ebersberg_temperature_2') }}
         unit_of_measurement: "°C"
         device_class: temperature
         attributes:
-          forecast: "{{ daily['weather.ebersberg_ebersberg'].forecast }}"
+          forecast: >
+            {% set fc = daily.get('weather.ebersberg_ebersberg', {}).get('forecast', []) if daily is mapping else [] %}
+            {{ fc }}
 
   - triggers:
       - trigger: event
@@ -485,9 +413,9 @@ template:
             0
           {% else %}
             {% set cur = state_attr('sensor.smart_digest_queue', 'items') | default([], true) %}
+            {% set topic = trigger.event.data.topic | default('smarthome', true) | string %}
             {% set title = trigger.event.data.title | default('', true) | string %}
-            {% set msg = trigger.event.data.message | default('', true) | string %}
-            {% set dup = cur | selectattr('title', 'eq', title) | selectattr('message', 'eq', msg) | list | length > 0 %}
+            {% set dup = cur | selectattr('topic', 'eq', topic) | selectattr('title', 'eq', title) | list | length > 0 %}
             {{ cur | length if dup else ([cur | length + 1, 30] | min) }}
           {% endif %}
         attributes:
@@ -496,66 +424,45 @@ template:
               {{ [] }}
             {% else %}
               {% set cur = state_attr('sensor.smart_digest_queue', 'items') | default([], true) %}
+              {% set topic = trigger.event.data.topic | default('smarthome', true) | string %}
               {% set title = trigger.event.data.title | default('', true) | string %}
               {% set msg = trigger.event.data.message | default('', true) | string %}
-              {% set dup = cur | selectattr('title', 'eq', title) | selectattr('message', 'eq', msg) | list | length > 0 %}
-              {% if dup or (not title and not msg) %}
+              {% if not title and not msg %}
                 {{ cur }}
               {% else %}
-                {% set item = {
-                  'time': now().strftime('%H:%M'),
-                  'topic': trigger.event.data.topic | default('smarthome', true) | string,
-                  'title': title,
-                  'message': msg
-                } %}
-                {{ (cur + [item])[-30:] }}
+                {% set ns = namespace(found=false, out=[]) %}
+                {% for it in cur %}
+                  {% if it.get('topic', '') == topic and it.get('title', '') == title %}
+                    {% set ns.found = true %}
+                    {% set ns.out = ns.out + [{
+                      'time': it.get('time', now().strftime('%H:%M')),
+                      'last_updated': now().strftime('%H:%M'),
+                      'topic': topic,
+                      'title': title,
+                      'message': msg,
+                      'count': (it.get('count', 1) | int(1)) + 1
+                    }] %}
+                  {% else %}
+                    {% set ns.out = ns.out + [it] %}
+                  {% endif %}
+                {% endfor %}
+                {% if not ns.found %}
+                  {% set ns.out = ns.out + [{
+                    'time': now().strftime('%H:%M'),
+                    'last_updated': now().strftime('%H:%M'),
+                    'topic': topic,
+                    'title': title,
+                    'message': msg,
+                    'count': 1
+                  }] %}
+                {% endif %}
+                {{ ns.out[-30:] }}
               {% endif %}
             {% endif %}
-
-#command_line:
-#  - sensor:
-#    name: "processor_temperature"
-#    command: >
-#      read -r val </sys/class/thermal/thermal_zone0/temp;echo ${val}
-#    value_template: >
-#      {{value|multiply(0.001)|round(1)}}
-#    unit_of_measurement: "°C"
 
 sensor: !include_dir_merge_list sensor
 
 switch: !include_dir_merge_list switch
-
-#light: !include_dir_merge_list light
-#device_tracker: !include_dir_merge_list device_tracker
-
-# no_ip:
-# domain: !secret domain_noip
-# username: !secret noip_username
-# password: !secret noip_pw
-
-rest_command:
-  fabian_pc_system_bridge:
-    method: POST
-    url: http://192.168.178.16:9170/command
-    headers:
-      api-key: !secret system_bridge_fabian
-    content_type: "application/json; charset=utf-8"
-    payload: '{ "command": "{{ command }}", "arguments": ["{{ arguments }}"] }'
-  # assistant_relay:
-  # method: POST
-  # url: http://192.168.31.2:3000/api/assistant
-  # content_type: "application/json"
-  # payload: '{"command":"{{ command }}", "user":"{{ user }}"}'
-  # assistant_broadcast:
-  # url: http://192.168.31.2:3000/api/assistant
-  # method: POST
-  # content_type: "application/json"
-  # payload: '{"command":"{{ command }}", "user":"{{ user }}", "broadcast":true}'
-  # assistant_converse:
-  # url: http://192.168.31.2:3000/api/assistant
-  # method: POST
-  # content_type: "application/json"
-  # payload: '{"command":"{{ command }}", "user":"{{ user }}", "converse":true}'
 
 google_assistant:
   project_id: !secret google_assistant_id
@@ -569,74 +476,7 @@ google_assistant:
     - cover
   expose_by_default: false
   entity_config:
-    # Disabled Entitys
-    input_boolean.silent_mode:
-      expose: false
-    input_boolean.guest_mode:
-      expose: false
-    input_boolean.away_mode:
-      expose: false
-    input_boolean.climate_off:
-      expose: false
-    switch.hibernate_fabian_pc:
-      expose: false
-    switch.shutdown_fabian_pc:
-      expose: false
-    light.prismatik:
-      expose: false
-    light.miwifi_28_d1_27_fc_ab_d8_led:
-      expose: false
-    button.miwifi_28_d1_27_fc_ab_d8_reboot:
-      expose: false
-    switch.miwifi_28_d1_27_fc_ab_d8_wifi_2_4g:
-      expose: false
-    switch.miwifi_28_d1_27_fc_ab_d8_wifi_5g:
-      expose: false
-    light.xiaomi_89fb_7604_led:
-      expose: false
-    switch.xiaomi_89fb_7604_reboot:
-      expose: false
-    switch.kuche_speaker_do_not_disturb:
-      expose: false
-    switch.fabian_s_lautsprecher_do_not_disturb:
-      expose: false
-    switch.samuel_s_mini_do_not_disturb:
-      expose: false
-    switch.wohnzimmer_uhr_do_not_disturb:
-      expose: false
-    switch.schloss:
-      expose: false
-    switch.bett:
-      expose: false
-    switch.kohleanzunder:
-      expose: false
-    switch.samuel_pc_shutdown:
-      expose: false
-    switch.fabian_pc_shutdown:
-      expose: false
-    switch.fritzbox_3490_portforward_https_server:
-      expose: false
-    switch.fritzbox_3490_portforward_ssh:
-      expose: false
-    switch.fritz_box_3490_wi_fi_smartlife_fb:
-      expose: false
-    switch.fritz_box_3490_wi_fi_smartlife_fb_5ghz:
-      expose: false
-    switch.fritz_box_3490_wi_fi_fritz_box_gastzugang:
-      expose: false
-    switch.adguard_protection:
-      expose: false
-    switch.adguard_filtering:
-      expose: false
-      name: Adblocker
-    # Enabled Entitys
     ## Schlafzimmer
-    #input_boolean.fabian_pc_strom:
-    #  name: Strom Fabian
-    #  expose: true
-    #  room: Schlafzimmer
-    #  aliases:
-    #    - Schreibtisch Fabian
     switch.schlafzimmer_schreibtisch_strom_schreibtisch:
       expose: true
       room: Schlafzimmer
@@ -646,10 +486,6 @@ google_assistant:
       expose: true
       room: Schlafzimmer
     switch.schlafzimmer_schreibtisch_drucker:
-      expose: true
-      room: Schlafzimmer
-    switch.bett_usb_ports:
-      name: Bett Steckdose
       expose: true
       room: Schlafzimmer
     switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer:
@@ -662,12 +498,6 @@ google_assistant:
       name: Bett Glühbirne
       expose: true
       room: Schlafzimmer
-    #light.yeelink_bslamp2_22e2_light:
-    #  name: Bettlicht
-    #  expose: true
-    #  room: Schlafzimmer
-    #  aliases:
-    #    - Nachtlicht
     cover.schlafzimmer_gross:
       expose: true
       aliases:
@@ -725,14 +555,6 @@ google_assistant:
         - Rolladen Wohnzimmer rechts
         - Jalousie Wohnzimmer rechts
     ## Küche
-    #switch.chunmi_eh1_f9ef_auto_keep_warm:
-    #  expose: true
-    #  room: Küche
-    #button.careli_maf05a_d482_start_cook:
-    #  expose: false
-    #  room: Küche
-    #  aliases:
-    #    - Heißluftfriteuse
     cover.kuche:
       expose: true
       room: Küche
@@ -750,14 +572,10 @@ google_assistant:
 alexa:
   smart_home:
     locale: de-DE
-    #endpoint: https://api.eu.amazonalexa.com/v3/events
-    #client_id: !secret amazon_alexa_id
-    #client_secret: !secret amazon_alexa_secret
     filter:
       exclude_entity_globs:
         - switch.*_internet_access
         - switch.*_pre_release
-        - switch.adguard_*
         - switch.adaptive_lighting_*
         - sensor.weather*
       exclude_domains:
@@ -780,132 +598,23 @@ alexa:
       exclude_entities:
         - light.stehlampe_oben
         - light.stehlampe_unten
-        - light.samuel_leds_links
-        - light.samuel_leds_rechts
         - input_boolean.abwesend_modus
         - input_boolean.gast_modus
         - input_boolean.leiser_modus
         - input_boolean.thermostate_aus
-        - camera.valetudo_dreamez10pro_map_data
-        - light.keller_gluhbirne
-        - light.lampe_gastezimmer
-        - light.prismatik
-        - light.smauel_leds_links
-        - light.smauel_leds_rechts
-        - light.stehlampe_oben
-        - light.stehlampe_unten
-        - switch.bett_gluhbirne
-        - switch.fernseher_old
-        - switch.leds_wohnzimmer
-        - switch.lenovo_uhr
-        - switch.rollo
-        - switch.ax3600_internet_access
-        - switch.c_pf38fwqx_internet_access
-        - switch.esp_3b62e5_internet_access
-        - switch.dreame_vacuum_p2028_internet_access
-        - switch.electricity_meter_6854_internet_access
-        - switch.esp_ef37a7_internet_access
-        - switch.esp_ef3fe9_internet_access
-        - switch.esp_efc698_internet_access
-        - switch.esp_fddeac_internet_access
-        - switch.fabian_pixel8pro_internet_access
-        - switch.google_nest_mini_internet_access
-        - switch.google_nest_mini_internet_access_2
-        - switch.homeassistant_internet_access
-        - switch.leds_wohnzimmer_internet_access
-        - switch.lenovo_internet_access
-        - switch.nest_audio_internet_access
-        - switch.rademacher_bridge_internet_access
-        - switch.strip_keller_internet_access
-        - switch.pc_192_168_178_49_internet_access
-        - switch.pc_192_168_178_37_internet_access
-        - switch.pc_192_168_178_45_internet_access
-        - switch.pc_192_168_178_45_internet_access_2
-        - switch.dell_internet_access
-        - switch.dell_internet_access_2
-        - switch.dell_internet_access_3
-        - switch.dell_internet_access_4
-        - switch.dell_internet_access_5
-        - switch.dell_internet_access_6
-        - switch.tado_internet_access
-        - switch.wlan0_internet_access
-        - switch.wlan0_internet_access_2
-        - switch.wlan0_internet_access_3
-        - switch.yeelink_light_bslamp2_mibt22e2_internet_access
-        - switch.fritz_box_3490_wi_fi_fritz_box_gastzugang
-        - switch.fritz_box_3490_wi_fi_smartlife_fb_2_4ghz
-        - switch.fritz_box_3490_wi_fi_smartlife_fb_5ghz
-        - switch.deutscher_wetterdienst_pre_release
-        - switch.foodsharing_de_pre_release
-        - switch.kadermanager_pre_release
-        - switch.rewe_discounts_pre_release
         - camera.dreamez10pro_rendered_map
-        - media_player.alle_lautsprecher
-        - switch.fabians_lautsprecher_do_not_disturb
-        - switch.kuche_lautsprecher_do_not_disturb
-        - switch.samuels_lautsprecher_do_not_disturb
-        - switch.wohnzimmer_uhr_do_not_disturb
-        - switch.fabian_schreibtisch
-        - switch.flutlicht_keller
-        - switch.regal
-        - switch.leds_tisch_remote_access
-        - switch.bridge_auto_update
-        - switch.bridge_led_status
-        - switch.bridge_led_status_2
-      #include_domains:
-      #  - vacuum
-      #  - cover
-      # Enabled Entitys
-      #include_entities:
-      #  ## Schlafzimmer
-      #  light.regal:
-      #  input_boolean.fabian_pc_strom:
-      #  switch.bett_usb_ports:
-      #  light.lichtschalter:
-      #  light.bett_gluhbirne:
-      #  light.leds_tisch:
-      #  light.mibedsidelamp2_22e2:
-      #  cover.fabians_zimmer_rollo:
-      #  ## Samuels Zimmer
-      #  light.deckenlampe_samuel:
-      #  light.samuels_lichtschalter:
-      #  light.lampe_samuel:
-      #  light.samuel_leds:
-      #  switch.fernseher_samuel:
-      #  switch.schreibtisch_samuel:
-      #  switch.samuel_schreibtisch_usb_ports:
-      #  input_boolean.samuel_pc_strom:
-      #  ## Wohnzimmer
-      #  light.deckenlampe:
-      #  light.leds_wohnzimmer_tv:
-      #  light.leds_wohnzimmer:
-      #  light.stehlampe:
-      #  switch.fernseher:
-      #  switch.staubsauger:
-      #  vacuum.valetudo_dreamez10pro:
-      #  cover.wohnzimmer_rollo_fenster:
-      #  cover.wohnzimmer_rollo_tur:
-      #  ## Keller
-      #  switch.waschmaschine:
-      #  switch.kuhlschrank:
-      #  switch.keller_usb_ports:
-      #  switch.fernseher_keller:
-      #  light.flutlicht_keller:
-      #  light.deckenlampe_keller:
-      #  light.keller_leds_flaschen:
-      #  ## Küche
-      #  switch.xiaomi_miio_cooker:
-      #  switch.kuchengerate:
 
 dialogflow:
 
 intent_script:
-  washing_machine_finish_duration:
-    speech:
-      text: Die Waschmaschine braucht noch ungefähr {{ states('sensor.washing_machine_finish_duration') }} Stunden.
   rice_cooker_finish_duration:
     speech:
-      text: Der Reiskocher braucht noch ungefähr {{ states('sensor.xiaomi_miio_cooker_remaining') }} Minuten.
+      text: >
+        {% if has_value('sensor.chunmi_eh1_f9ef_left_time') %}
+          Der Reiskocher braucht noch ungefähr {{ (states('sensor.chunmi_eh1_f9ef_left_time') | float(0) / 60) | round(0) }} Minuten.
+        {% else %}
+          Der Reiskocher ist aktuell nicht aktiv.
+        {% endif %}
   find_james:
     speech:
       text: James gibt nun einen Ton von sich.
@@ -916,320 +625,109 @@ intent_script:
   LocateIntent:
     speech:
       text: >
+        {%- set target_name = (given_name | default(name | default('', true), true)) | string | lower -%}
+        {%- set ns = namespace(found=false, msg='') -%}
         {%- for state in states.person -%}
-          {%- if state.name.lower() == given-name.lower() -%}
-            {{ state.name }} ist bei {{ state.state }}
+          {%- if state.name | lower == target_name -%}
+            {%- set ns.found = true -%}
+            {%- set ns.msg = state.name ~ ' ist bei ' ~ state.state -%}
           {%- endif -%}
-        {%- else -%}
-          Leider kenne ich den Standort der Person {{ given-name }} nicht.
         {%- endfor -%}
+        {%- if ns.found -%}
+          {{ ns.msg }}
+        {%- else -%}
+          Leider kenne ich den Standort der Person {{ target_name or 'unbekannt' }} nicht.
+        {%- endif -%}
   find_iPhone:
     speech:
       text: >
-        {%- if given-name.lower() == "fabian" or given-name.lower() == "fabi" or given-name.lower() == "samuel" or given-name.lower() == "vanessa"  -%}
-          Ich lasse jetzt das Handy von {{ given-name }} klingeln
+        {%- set target_name = (given_name | default(name | default('Fabian', true), true)) | string | lower -%}
+        {%- if target_name in ['fabian', 'fabi'] -%}
+          Ich lasse jetzt das Handy von Fabian klingeln.
         {%- else -%}
-          Leider kann ich das Handy von {{ given-name }} nicht suchen.
+          Leider kann ich das Handy von {{ target_name }} nicht suchen.
         {%- endif -%}
     action:
       - action: automation.trigger
-        entity_id: automation.find_phone_fabian
-      # - service: automation.trigger
-      # entity_id: >
-      # {%- if User.lower() == "fabian" or User.lower() == "fabi" -%}automation.find_phone_fabian{%- elif User.lower() == "samuel" or User.lower() == "vanessa" -%}automation.find_phone_samuel{%- endif -%}
+        target:
+          entity_id: automation.find_fabians_phone_by_sound
   vacuum_room_cleaning:
     speech:
-      text: Starte manuelle Raumreinigung in {{ Room }}.
+      text: Starte manuelle Raumreinigung in {{ Room | default('Wohnzimmer', true) }}.
     action:
-      - choose:
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Wohnzimmer' }}"
-            sequence:
-              - action: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["6"]}'
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Küche' }}"
-            sequence:
-              - action: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["4"]}'
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Schlafzimmer' }}"
-            sequence:
-              - action: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["2"]}'
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Samuels Zimmer' }}"
-            sequence:
-              - action: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["5"]}'
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Bad' }}"
-            sequence:
-              - action: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["4"]}'
-          - conditions:
-              - condition: template
-                value_template: "{{ ((Room)) == 'Flur' }}"
-            sequence:
-              - service: mqtt.publish
-                data:
-                  topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
-                  payload: '{"segment_ids": ["4"]}'
-
-input_select:
-  washing_machine_status:
-    name: Washing Machine Status
-    options:
-      - Idle
-      - Running
-      - Finishing
-      - Clean
-    initial: Idle
-  rice_cooker_program:
-    name: Reiskocher Programm
-    options:
-      - Kochen 1h
-      - schnelles Kochen
-      - Porridge
-      - Wärmen
-      - Sonstiges
-    initial: schnelles Kochen
-    icon: mdi:import
-  vacuum_cleaning_location:
-    name: Raumauswahl
-    options:
-      - Wohnzimmer
-      - Schlafzimmer
-      - Küche
-      - Bad
-      - WC
-      - Flur
-      - Gesamt
-    initial: Gesamt
-
-input_number:
-  smart_notify_cooldown_minutes:
-    name: "Smart: Notify Cooldown (Minuten)"
-    icon: mdi:timer-sand
-    min: 5
-    max: 240
-    step: 5
-    initial: 30
-    unit_of_measurement: min
-  smart_manual_override_minutes:
-    name: "Smart: Manuelle Pause (Minuten)"
-    icon: mdi:timer-pause-outline
-    min: 5
-    max: 180
-    step: 5
-    initial: 45
-    unit_of_measurement: min
-  smart_dark_lux_threshold:
-    name: "Smart: Schwelle Dunkel (Lux)"
-    icon: mdi:weather-night
-    min: 100
-    max: 10000
-    step: 100
-    initial: 1800
-    unit_of_measurement: lx
-  smart_bright_lux_threshold:
-    name: "Smart: Schwelle Hell (Lux)"
-    icon: mdi:white-balance-sunny
-    min: 1000
-    max: 30000
-    step: 500
-    initial: 4000
-    unit_of_measurement: lx
-  smart_solar_heat_radiation_threshold:
-    name: "Smart: Schwelle Sonnenstrahlung"
-    icon: mdi:solar-power
-    min: 100
-    max: 900
-    step: 25
-    initial: 400
-    unit_of_measurement: "W/m²"
-  smart_cover_open_threshold:
-    name: "Smart: Rollladen gilt als offen (%)"
-    icon: mdi:window-shutter-open
-    min: 10
-    max: 90
-    step: 5
-    initial: 50
-    unit_of_measurement: "%"
-  smart_cover_shade_position:
-    name: "Smart: Beschattungsposition (%)"
-    icon: mdi:window-shutter-settings
-    min: 10
-    max: 85
-    step: 5
-    initial: 55
-    unit_of_measurement: "%"
-  smart_cover_pc_glare_position:
-    name: "Smart: PC-Blendschutzposition (%)"
-    icon: mdi:monitor-shimmer
-    min: 20
-    max: 90
-    step: 2
-    initial: 62
-    unit_of_measurement: "%"
-  smart_east_shade_min_temp:
-    name: "Smart: Ost-Beschattung ab Temp."
-    icon: mdi:thermometer-chevron-up
-    min: 15
-    max: 30
-    step: 1
-    initial: 21
-    unit_of_measurement: "°C"
-  smart_south_shade_min_temp:
-    name: "Smart: Süd-Beschattung ab Temp."
-    icon: mdi:thermometer-high
-    min: 15
-    max: 32
-    step: 1
-    initial: 23
-    unit_of_measurement: "°C"
-  smart_desk_idle_watts:
-    name: "Smart: Schreibtisch Idle-Schwelle"
-    icon: mdi:flash-outline
-    min: 2
-    max: 50
-    step: 1
-    initial: 10
-    unit_of_measurement: W
-  smart_plant_interval_days:
-    name: "Smart: Pflanzen-Gießintervall Basis"
-    icon: mdi:watering-can
-    min: 2
-    max: 21
-    step: 1
-    initial: 7
-    unit_of_measurement: d
-  smart_quiet_start_hour:
-    name: "Smart: Ruhezeit Start (Stunde)"
-    icon: mdi:sleep
-    min: 18
-    max: 23
-    step: 1
-    initial: 23
-    unit_of_measurement: h
-  smart_quiet_end_hour:
-    name: "Smart: Ruhezeit Ende (Stunde)"
-    icon: mdi:weather-sunset-up
-    min: 4
-    max: 11
-    step: 1
-    initial: 7
-    unit_of_measurement: h
-  smart_shelly_away_watts:
-    name: "Smart: Shelly Grundlast-Alarm (Abwesend)"
-    icon: mdi:lightning-bolt
-    min: 150
-    max: 2000
-    step: 50
-    initial: 600
-    unit_of_measurement: W
-
-input_datetime:
-  smart_evening_digest_time:
-    name: "Smart: Abend-Digest Uhrzeit"
-    icon: mdi:weather-night
-    has_date: false
-    has_time: true
-    initial: "19:30:00"
-  cooker_start_time:
-    name: Reiskocher Startzeit
-    has_date: true
-    has_time: true
-  last_ha_cover_command:
-    name: "Letzter HA Rolladen Befehl"
-    has_date: true
-    has_time: true
-  manual_override_wohnzimmer:
-    name: "Manuelle Lichtsteuerung Wohnzimmer"
-    has_date: true
-    has_time: true
-  manual_override_schlafzimmer:
-    name: "Manuelle Lichtsteuerung Schlafzimmer"
-    has_date: true
-    has_time: true
-  plants_last_watered:
-    name: "Pflanzen zuletzt gegossen"
-    has_date: true
-    has_time: true
-  plants_snooze_until:
-    name: "Pflanzen Erinnerung pausiert bis"
-    has_date: true
-    has_time: true
+      - variables:
+          seg_map:
+            "Küche": "1"
+            "WC": "2"
+            "Bad": "3"
+            "Flur": "4"
+            "Schlafzimmer": "5"
+            "Wohnzimmer": "6"
+          seg_id: "{{ seg_map.get(Room | default('', true), '') }}"
+      - if:
+          - condition: template
+            value_template: "{{ seg_id != '' }}"
+        then:
+          - action: mqtt.publish
+            data:
+              topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+              payload: '{"segment_ids": ["{{ seg_id }}"]}'
 
 frontend:
   themes: !include_dir_merge_named themes
 group: !include groups.yaml
 automation: !include automations.yaml
 script: !include scripts.yaml
-## Custom Components - has to be the end of the file due to GitHub Actions being unable to handle custom components stuff and will be removed there
 
-# - platform: sonoff_lan_mode_r3
-# name: Bett
-# device_id: 100016e326
-# api_key: !secret sonoff_lan_mode_r3_bett
-# icon: mdi:power-plug
-# - platform: sonoff_lan_mode_r3
-# name: Waschmaschine
-# device_id: 1000915e4d
-# api_key: !secret sonoff_lan_mode_r3_waschmaschine
-# icon: mdi:washing-machine
-# - platform: sonoff_lan_mode_r3
-# name: Sonoff Steckdose
-# device_id: 1000134649
-# api_key: !secret sonoff_lan_mode_r3_steckdose
-# icon: mdi:power-plug
-
-#xiaomi_miio_cooker:
-#  name: Xiaomi Rice Cooker
-#  host: 192.168.178.61
-#  token: !secret rice_cooker_token
-#  model: chunmi.cooker.eh1
-
-#o365:
-#  accounts:
-#    - account_name: 5Freunde
-#      client_id: !secret O365_client_id
-#      client_secret: !secret O365_client_secret
-#      track_new_calendar: False
-#      query_sensors:
-#        - name: "5freunde Outlook"
-#          max_items: 3
-#          download_attachments: False
-#    - account_name: JUZ
-#      client_id: !secret O365_client_id
-#      client_secret: !secret O365_client_secret
-#      track_new_calendar: False
-#      query_sensors:
-#        - name: "JUZ Outlook"
-#          max_items: 5
-#          download_attachments: False
-
-#whatsapp:
-
-
-# Legacy SMTP notify migrated to UI config entry (graph_mail)"
-
-# Jellyfin AI Recommender powered by OmniRoute
 shell_command:
   update_jellyfin_ai_recommendations: "python3 /config/jellyfin_ai_recommender.py"
   check_tahoma_external_exec: "python3 /config/scripts/check_tahoma_exec.py {{ entity_id }}"
+  sync_govee_wallpaper_segments: "python3 /config/scripts/govee_wallpaper_sync.py '{{ payload }}'"
+
+input_text:
+  foodsharing_seen_baskets:
+    name: Foodsharing Seen Baskets
+    max: 255
+    initial: ""
+    icon: mdi:basket-check-outline
+  solar_shaded_covers:
+    name: Solar Shaded Covers
+    max: 255
+    initial: ""
+    icon: mdi:weather-sunny-alert
+  covers_morning_opened_date:
+    name: Covers Morning Opened Date
+    max: 32
+    initial: ""
+    icon: mdi:calendar-today
+  tv_screensaver_palette:
+    name: TV Screensaver Palette
+    max: 255
+    initial: ""
+    icon: mdi:palette
+
+input_boolean:
+  tv_screensaver_active:
+    name: TV Screensaver Active
+    initial: false
+    icon: mdi:wallpaper
+  washing_machine_running:
+    name: Waschmaschine Läuft
+    initial: false
+    icon: mdi:washing-machine
+  washing_machine_needs_emptying:
+    name: Waschmaschine Ausleeren
+    initial: false
+    icon: mdi:washing-machine-alert
+
+input_datetime:
+  tv_screensaver_last_sync:
+    name: TV Screensaver Last Sync
+    has_date: true
+    has_time: true
+    icon: mdi:clock-outline
+  washing_machine_started_at:
+    name: Waschmaschine Gestartet
+    has_date: true
+    has_time: true
+    icon: mdi:clock-start
