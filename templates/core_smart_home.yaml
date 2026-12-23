@@ -111,20 +111,40 @@
     - name: "Wohnzimmer Covers Open"
       unique_id: wohnzimmer_covers_open
       device_class: window
+      availability: "{{ has_value('cover.wohnzimmer_links') or has_value('cover.wohnzimmer_rechts') }}"
       state: >
-        {{ has_value('cover.wohnzimmer_links')
-           and has_value('cover.wohnzimmer_rechts')
-           and (state_attr('cover.wohnzimmer_links', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50)))
-           and (state_attr('cover.wohnzimmer_rechts', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50))) }}
+        {% set thr = states('input_number.smart_cover_open_threshold') | int(50) %}
+        {% set wl = state_attr('cover.wohnzimmer_links', 'current_position') %}
+        {% set wr = state_attr('cover.wohnzimmer_rechts', 'current_position') %}
+        {% set vals = [wl, wr] | reject('none') | map('int', 0) | list %}
+        {{ vals | length > 0 and (vals | min) >= thr }}
 
     - name: "Schlafzimmer Covers Open"
       unique_id: schlafzimmer_covers_open
       device_class: window
+      availability: "{{ has_value('cover.schlafzimmer_gross') or has_value('cover.schlafzimmer_klein') }}"
       state: >
-        {{ (has_value('cover.schlafzimmer_gross')
-            and (state_attr('cover.schlafzimmer_gross', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50))))
-           or (has_value('cover.schlafzimmer_klein')
-               and (state_attr('cover.schlafzimmer_klein', 'current_position') | int(0) >= (states('input_number.smart_cover_open_threshold') | int(50)))) }}
+        {% set thr = states('input_number.smart_cover_open_threshold') | int(50) %}
+        {% set sg = state_attr('cover.schlafzimmer_gross', 'current_position') %}
+        {% set sk = state_attr('cover.schlafzimmer_klein', 'current_position') %}
+        {% set vals = [sg, sk] | reject('none') | map('int', 0) | list %}
+        {{ vals | length > 0 and (vals | max) >= thr }}
+
+    - name: "Ambient Daylight Sufficient"
+      unique_id: ambient_daylight_sufficient
+      device_class: light
+      icon: mdi:white-balance-sunny
+      state: >
+        {% set elev = state_attr('sun.sun', 'elevation') | float(-10) %}
+        {% set lux = states('sensor.dwd_illuminance') | float(0) %}
+        {% set has_lux = has_value('sensor.dwd_illuminance') %}
+        {% set wx = states('weather.ebersberg_ebersberg') | lower %}
+        {% set is_gloomy = wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] %}
+        {{ is_state('sun.sun', 'above_horizon')
+           and (
+             (has_lux and elev > 6 and lux >= (2000 if is_gloomy else 2200))
+             or (not has_lux and elev > 10)
+           ) }}
 
     - name: "Daylight Bright Outside"
       unique_id: daylight_bright_outside

@@ -1091,11 +1091,22 @@ apply_smart_lighting_context:
     m: "{{ (mode | default('home', true)) | lower }}"
     tr: "{{ (transition | default(3, true)) | float(3) }}"
     force: "{{ force_override | default(false, true) | bool }}"
+    cov_known: >-
+      {% if r == 'schlafzimmer' %}
+        {{ (state_attr('cover.schlafzimmer_gross', 'current_position') is not none) or (state_attr('cover.schlafzimmer_klein', 'current_position') is not none) }}
+      {% else %}
+        {{ (state_attr('cover.wohnzimmer_links', 'current_position') is not none) or (state_attr('cover.wohnzimmer_rechts', 'current_position') is not none) }}
+      {% endif %}
     cov_pos: >-
       {% if r == 'schlafzimmer' %}
-        {{ ((state_attr('cover.schlafzimmer_gross', 'current_position') | float(0)) + (state_attr('cover.schlafzimmer_klein', 'current_position') | float(0))) / 2 }}
+        {% set vals = [state_attr('cover.schlafzimmer_gross', 'current_position'), state_attr('cover.schlafzimmer_klein', 'current_position')] | reject('none') | map('float', 0) | list %}
       {% else %}
-        {{ ((state_attr('cover.wohnzimmer_links', 'current_position') | float(0)) + (state_attr('cover.wohnzimmer_rechts', 'current_position') | float(0))) / 2 }}
+        {% set vals = [state_attr('cover.wohnzimmer_links', 'current_position'), state_attr('cover.wohnzimmer_rechts', 'current_position')] | reject('none') | map('float', 0) | list %}
+      {% endif %}
+      {% if vals | length > 0 %}
+        {{ (vals | sum) / (vals | length) }}
+      {% else %}
+        {{ 0 if is_state('binary_sensor.dark_outside', 'on') else 100 }}
       {% endif %}
     lux: "{{ states('sensor.dwd_illuminance') | float(0) }}"
     elev: "{{ state_attr('sun.sun', 'elevation') | float(-10) }}"
@@ -1105,7 +1116,13 @@ apply_smart_lighting_context:
     guest: "{{ is_state('input_boolean.gast_modus', 'on') or m == 'guest' }}"
     is_day: "{{ elev > 3 and lux >= 1800 }}"
     is_gloomy: "{{ wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] }}"
-    is_bright_skip: "{{ (not force) and m != 'evening_cover' and cov_pos | float(0) >= 50 and lux | float(0) >= (states('input_number.smart_bright_lux_threshold') | float(4000)) and elev | float(-10) > 3 }}"
+    is_bright_skip: >-
+      {% set daylight_ok = is_state('binary_sensor.ambient_daylight_sufficient', 'on') or (lux | float(0) >= 2000 and elev | float(-10) > 6) %}
+      {{ (not force)
+         and m not in ['evening_cover', 'guest']
+         and is_state('binary_sensor.dark_outside', 'off')
+         and daylight_ok
+         and ((not (cov_known | bool)) or (cov_pos | float(100)) >= 50) }}
     override_ok: >-
       {% set ov_ent = 'input_datetime.manual_override_schlafzimmer' if r == 'schlafzimmer' else 'input_datetime.manual_override_wohnzimmer' %}
       {{ force or ((now().timestamp() - (state_attr(ov_ent, 'timestamp') | float(0))) > ((states('input_number.smart_manual_override_minutes') | float(45)) * 60)) }}
@@ -1278,6 +1295,15 @@ apply_smart_lighting_context:
                 brightness_pct: "{{ tv_bri | int }}"
                 color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
                 transition: "{{ tr | float(3) }}"
+            - action: adaptive_lighting.set_manual_control
+              continue_on_error: true
+              data:
+                entity_id: switch.adaptive_lighting_wohnzimmer
+                lights:
+                  - light.stehlampe
+                  - light.led_stehlampe
+                  - light.fernseher_leds
+                manual_control: true
 
 resolve_telegram_sender:
   alias: "Telegram: Absender auflösen (Owner & Name)"
