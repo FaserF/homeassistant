@@ -1064,40 +1064,38 @@ fabian_pc_graceful_power:
             message: "Nach 3 Min Wartezeit nach {{ mode_val }} liegt der Schreibtisch-Verbrauch noch bei {{ states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) | round(1) }} W (> {{ idle_w | round(0) }} W). Strom bleibt aus Sicherheitsgründen an."
 
 apply_smart_lighting_context:
-  alias: "Smart Lighting: Unified Personalized Context Engine"
+  alias: 'Smart Lighting: Unified Personalized Context Engine'
   description: >
-    Central lighting engine adapting brightness and subtle weather-tinted colors to
-    TV/media mode (cinema, pause, screensaver, tv_idle, music calm-static, gaming,
-    home, guest, evening_cover), cover positions, DWD illuminance, sun elevation,
-    weather.ebersberg_ebersberg, time of day (higher min brightness before 20:00),
-    sleep mode, and guest mode.
+    Central lighting engine with calm evening curves, hybrid Govee H6199 DreamView
+    (cinema/gaming) vs warm bias light (tv_idle/screensaver/pause/home/music),
+    cover/DWD-lux awareness, 60-min manual override respect, and Adaptive Lighting lock.
   mode: queued
   max: 10
   fields:
     room:
-      description: "Target room (wohnzimmer or schlafzimmer)"
-      example: "wohnzimmer"
+      description: Target room (wohnzimmer or schlafzimmer)
+      example: wohnzimmer
     mode:
-      description: "cinema | pause | screensaver | tv_idle | music | gaming | home | guest | evening_cover"
-      example: "cinema"
+      description: cinema | pause | screensaver | tv_idle | music | gaming | home | guest | evening_cover
+      example: cinema
     transition:
-      description: "Transition duration in seconds"
-      example: 3
+      description: Transition duration in seconds
+      example: 4
     force_override:
-      description: "Bypass 45-min manual override check"
+      description: Bypass manual override check
       example: false
   variables:
     r: "{{ (room | default('wohnzimmer', true)) | lower }}"
     m: "{{ (mode | default('home', true)) | lower }}"
-    tr: "{{ (transition | default(3, true)) | float(3) }}"
+    tr: "{{ (transition | default(4, true)) | float(4) }}"
     force: "{{ force_override | default(false, true) | bool }}"
-    cov_known: >-
+    cov_known: >
       {% if r == 'schlafzimmer' %}
         {{ (state_attr('cover.schlafzimmer_gross', 'current_position') is not none) or (state_attr('cover.schlafzimmer_klein', 'current_position') is not none) }}
       {% else %}
         {{ (state_attr('cover.wohnzimmer_links', 'current_position') is not none) or (state_attr('cover.wohnzimmer_rechts', 'current_position') is not none) }}
       {% endif %}
-    cov_pos: >-
+    cov_pos: >
       {% if r == 'schlafzimmer' %}
         {% set vals = [state_attr('cover.schlafzimmer_gross', 'current_position'), state_attr('cover.schlafzimmer_klein', 'current_position')] | reject('none') | map('float', 0) | list %}
       {% else %}
@@ -1114,109 +1112,106 @@ apply_smart_lighting_context:
     h: "{{ now().hour | int }}"
     sleep: "{{ is_state('input_boolean.sleep_mode_active', 'on') }}"
     guest: "{{ is_state('input_boolean.gast_modus', 'on') or m == 'guest' }}"
-    is_day: "{{ elev > 3 and lux >= 1800 }}"
     is_gloomy: "{{ wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] }}"
-    is_bright_skip: >-
+    is_bright_skip: >
       {% set daylight_ok = is_state('binary_sensor.ambient_daylight_sufficient', 'on') or (lux | float(0) >= 2000 and elev | float(-10) > 6) %}
       {{ (not force)
          and m not in ['evening_cover', 'guest']
          and is_state('binary_sensor.dark_outside', 'off')
          and daylight_ok
          and ((not (cov_known | bool)) or (cov_pos | float(100)) >= 50) }}
-    override_ok: >-
+    override_ok: >
       {% set ov_ent = 'input_datetime.manual_override_schlafzimmer' if r == 'schlafzimmer' else 'input_datetime.manual_override_wohnzimmer' %}
-      {{ force or ((now().timestamp() - (state_attr(ov_ent, 'timestamp') | float(0))) > ((states('input_number.smart_manual_override_minutes') | float(45)) * 60)) }}
-    amb_boost: >-
+      {{ force or ((now().timestamp() - (state_attr(ov_ent, 'timestamp') | float(0))) > ((states('input_number.smart_manual_override_minutes') | float(60)) * 60)) }}
+    amb_boost: >
       {% set c = cov_pos | float(0) %}
       {% set lx = lux | float(0) %}
-      {% if lx >= 2500 and c > 20 %}12
-      {% elif lx >= 500 and c > 25 %}8
-      {% elif (elev | float(-10)) > 0 and c > 40 %}5
-      {% elif c > 40 %}3
+      {% if lx >= 2500 and c > 20 %}10
+      {% elif lx >= 500 and c > 25 %}6
+      {% elif (elev | float(-10)) > 0 and c > 40 %}4
+      {% elif c > 40 %}2
       {% else %}0{% endif %}
-    wx_boost: "{{ 5 if (is_gloomy and not (sleep or h >= 22 or h < 6)) else 0 }}"
-    guest_boost: "{{ 12 if guest else 0 }}"
+    wx_boost: "{{ 4 if (is_gloomy and not (sleep or h >= 20 or h < 6)) else 0 }}"
+    guest_boost: "{{ 10 if guest else 0 }}"
     late_dim: "{{ 1 if (sleep or h >= 23 or h < 6) else (2 if h >= 20 else 3) }}"
-    steh_bri: >-
+    steh_bri: >
       {% set base_map = {
-        'cinema': (10 if late_dim == 1 else (18 if late_dim == 2 else 34)),
-        'pause': (26 if late_dim == 1 else (40 if late_dim == 2 else 58)),
-        'screensaver': (25 if late_dim == 1 else (38 if late_dim == 2 else 54)),
-        'tv_idle': (25 if late_dim == 1 else (40 if late_dim == 2 else 56)),
-        'music': (28 if late_dim == 1 else (42 if late_dim == 2 else 58)),
-        'gaming': (14 if late_dim == 1 else (24 if late_dim == 2 else 40)),
-        'evening_cover': (32 if late_dim == 1 else (45 if late_dim == 2 else 60)),
-        'guest': (48 if late_dim == 1 else (62 if late_dim == 2 else 75)),
-        'home': (42 if late_dim == 1 else (58 if late_dim == 2 else 72))
+        'cinema': (10 if late_dim == 1 else (14 if late_dim == 2 else 28)),
+        'pause': (22 if late_dim == 1 else (32 if late_dim == 2 else 48)),
+        'screensaver': (18 if late_dim == 1 else (26 if late_dim == 2 else 42)),
+        'tv_idle': (18 if late_dim == 1 else (26 if late_dim == 2 else 42)),
+        'music': (22 if late_dim == 1 else (30 if late_dim == 2 else 45)),
+        'gaming': (12 if late_dim == 1 else (18 if late_dim == 2 else 34)),
+        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
+        'guest': (38 if late_dim == 1 else (50 if late_dim == 2 else 65)),
+        'home': (30 if late_dim == 1 else (42 if late_dim == 2 else 58))
       } %}
-      {% set raw = (base_map.get(m, 50) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set early_floor = 32 if m == 'cinema' else (38 if m == 'gaming' else 52) %}
-      {% set floor_v = ([early_floor, 55] | max if (late_dim == 3 and m not in ['cinema', 'gaming']) else (early_floor if late_dim == 3 else (25 if guest else (10 if m == 'cinema' else 14)))) %}
-      {% set cap_v = 48 if (m == 'cinema' and late_dim == 3 and not guest) else (28 if (m == 'cinema' and late_dim == 1 and not guest) else 90) %}
+      {% set raw = (base_map.get(m, 34) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (28 if m == 'cinema' else (35 if m == 'gaming' else 42)) if late_dim == 3 else (25 if guest else (10 if m == 'cinema' else 14)) %}
+      {% set cap_v = 40 if (m == 'cinema' and late_dim == 3 and not guest) else (22 if (m == 'cinema' and late_dim == 1 and not guest) else (48 if (m in ['tv_idle', 'screensaver'] and late_dim <= 2 and not guest) else 80)) %}
       {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
-    led_bri: >-
+    led_bri: >
       {% set base_map = {
-        'cinema': (12 if late_dim == 1 else (22 if late_dim == 2 else 36)),
-        'pause': (28 if late_dim == 1 else (42 if late_dim == 2 else 60)),
-        'screensaver': (25 if late_dim == 1 else (40 if late_dim == 2 else 56)),
-        'tv_idle': (25 if late_dim == 1 else (42 if late_dim == 2 else 58)),
-        'music': (30 if late_dim == 1 else (44 if late_dim == 2 else 60)),
-        'gaming': (18 if late_dim == 1 else (28 if late_dim == 2 else 44)),
-        'evening_cover': (30 if late_dim == 1 else (45 if late_dim == 2 else 60)),
-        'guest': (45 if late_dim == 1 else (60 if late_dim == 2 else 74)),
-        'home': (40 if late_dim == 1 else (55 if late_dim == 2 else 70))
+        'cinema': (12 if late_dim == 1 else (16 if late_dim == 2 else 30)),
+        'pause': (24 if late_dim == 1 else (34 if late_dim == 2 else 50)),
+        'screensaver': (20 if late_dim == 1 else (28 if late_dim == 2 else 45)),
+        'tv_idle': (20 if late_dim == 1 else (28 if late_dim == 2 else 45)),
+        'music': (24 if late_dim == 1 else (32 if late_dim == 2 else 48)),
+        'gaming': (14 if late_dim == 1 else (22 if late_dim == 2 else 38)),
+        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
+        'guest': (38 if late_dim == 1 else (50 if late_dim == 2 else 65)),
+        'home': (30 if late_dim == 1 else (42 if late_dim == 2 else 58))
       } %}
-      {% set raw = (base_map.get(m, 50) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set early_floor = 35 if m == 'cinema' else (42 if m == 'gaming' else 55) %}
-      {% set floor_v = early_floor if late_dim == 3 else (25 if guest else (12 if m == 'cinema' else 18)) %}
-      {% set cap_v = 52 if (m == 'cinema' and late_dim == 3 and not guest) else (32 if (m == 'cinema' and late_dim == 1 and not guest) else 90) %}
+      {% set raw = (base_map.get(m, 34) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (28 if m == 'cinema' else (35 if m == 'gaming' else 42)) if late_dim == 3 else (25 if guest else (10 if m == 'cinema' else 14)) %}
+      {% set cap_v = 42 if (m == 'cinema' and late_dim == 3 and not guest) else (24 if (m == 'cinema' and late_dim == 1 and not guest) else (48 if (m in ['tv_idle', 'screensaver'] and late_dim <= 2 and not guest) else 80)) %}
       {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
-    tv_bri: >-
+    tv_bri: >
       {% set base_map = {
-        'cinema': (28 if late_dim == 1 else (40 if late_dim == 2 else 52)),
-        'pause': (38 if late_dim == 1 else (50 if late_dim == 2 else 64)),
-        'screensaver': (32 if late_dim == 1 else (48 if late_dim == 2 else 62)),
-        'tv_idle': (32 if late_dim == 1 else (48 if late_dim == 2 else 62)),
-        'music': (35 if late_dim == 1 else (50 if late_dim == 2 else 65)),
-        'gaming': (45 if late_dim == 1 else (56 if late_dim == 2 else 68)),
-        'evening_cover': (38 if late_dim == 1 else (52 if late_dim == 2 else 64)),
-        'guest': (48 if late_dim == 1 else (62 if late_dim == 2 else 75)),
-        'home': (40 if late_dim == 1 else (55 if late_dim == 2 else 70))
+        'cinema': (25 if late_dim == 1 else (35 if late_dim == 2 else 45)),
+        'pause': (32 if late_dim == 1 else (42 if late_dim == 2 else 52)),
+        'screensaver': (28 if late_dim == 1 else (38 if late_dim == 2 else 50)),
+        'tv_idle': (28 if late_dim == 1 else (38 if late_dim == 2 else 50)),
+        'music': (30 if late_dim == 1 else (40 if late_dim == 2 else 52)),
+        'gaming': (35 if late_dim == 1 else (45 if late_dim == 2 else 55)),
+        'evening_cover': (32 if late_dim == 1 else (42 if late_dim == 2 else 52)),
+        'guest': (40 if late_dim == 1 else (52 if late_dim == 2 else 65)),
+        'home': (35 if late_dim == 1 else (45 if late_dim == 2 else 55))
       } %}
-      {% set raw = (base_map.get(m, 55) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
-      {% set floor_v = 50 if (late_dim == 3 and m == 'cinema') else (60 if late_dim == 3 else 28) %}
-      {{ ([floor_v, ([90, raw] | min)] | max) | int }}
-    sz_bri: >-
+      {% set raw = (base_map.get(m, 38) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = 42 if late_dim == 3 else 20 %}
+      {{ ([floor_v, ([75, raw] | min)] | max) | int }}
+    sz_bri: >
       {% set base_map = {
-        'cinema': (12 if late_dim == 1 else (20 if late_dim == 2 else 35)),
-        'pause': (22 if late_dim == 1 else (34 if late_dim == 2 else 50)),
-        'evening_cover': (28 if late_dim == 1 else (40 if late_dim == 2 else 55)),
-        'guest': (38 if late_dim == 1 else (52 if late_dim == 2 else 68)),
-        'home': (32 if late_dim == 1 else (45 if late_dim == 2 else 60))
+        'cinema': (10 if late_dim == 1 else (16 if late_dim == 2 else 30)),
+        'pause': (20 if late_dim == 1 else (30 if late_dim == 2 else 45)),
+        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
+        'guest': (34 if late_dim == 1 else (46 if late_dim == 2 else 60)),
+        'home': (28 if late_dim == 1 else (38 if late_dim == 2 else 52))
       } %}
-      {% set raw = (base_map.get(m, 40) | int) + ((amb_boost | int) // 2) + (guest_boost | int) %}
-      {% set floor_v = 35 if late_dim == 3 else (25 if guest else 12) %}
-      {{ ([floor_v, ([80, raw] | min)] | max) | int }}
-    target_kelvin: >-
-      {% if m == 'cinema' %}{{ 2200 if late_dim == 1 else (2400 if late_dim == 2 else 2700) }}
-      {% elif m in ['pause', 'evening_cover'] %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else 2900) }}
-      {% elif m == 'music' %}{{ 2300 if late_dim == 1 else (2600 if late_dim == 2 else (3400 if is_gloomy else 3000)) }}
-      {% elif m in ['screensaver', 'tv_idle'] %}{{ 2300 if late_dim == 1 else (2600 if late_dim == 2 else (3600 if is_gloomy else 3100)) }}
-      {% else %}{{ 2400 if late_dim == 1 else (2800 if late_dim == 2 else (4000 if is_gloomy else 3400)) }}{% endif %}
-    accent_hs: >-
-      {% if m == 'cinema' %}[24, {{ 88 if late_dim == 1 else (75 if late_dim == 2 else 58) }}]
-      {% elif m == 'gaming' %}[24, {{ 78 if late_dim == 1 else 55 }}]
+      {% set raw = (base_map.get(m, 32) | int) + ((amb_boost | int) // 2) + (guest_boost | int) %}
+      {% set floor_v = 30 if late_dim == 3 else (22 if guest else 10) %}
+      {{ ([floor_v, ([75, raw] | min)] | max) | int }}
+    target_kelvin: >
+      {% if m == 'cinema' %}{{ 2200 if late_dim == 1 else (2300 if late_dim == 2 else 2600) }}
+      {% elif m in ['pause', 'evening_cover'] %}{{ 2200 if late_dim == 1 else (2400 if late_dim == 2 else 2700) }}
+      {% elif m == 'music' %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else 2900) }}
+      {% elif m in ['screensaver', 'tv_idle'] %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else (3200 if is_gloomy else 2900)) }}
+      {% else %}{{ 2200 if late_dim == 1 else (2600 if late_dim == 2 else (3400 if is_gloomy else 3000)) }}{% endif %}
+    accent_hs: >
+      {% if m == 'cinema' %}[24, {{ 82 if late_dim == 1 else (70 if late_dim == 2 else 55) }}]
+      {% elif m == 'gaming' %}[24, {{ 72 if late_dim == 1 else 52 }}]
       {% elif m == 'music' %}
-        {% if late_dim == 3 and is_gloomy %}[32, 36]
-        {% elif late_dim == 3 %}[34, 34]
-        {% elif is_gloomy %}[24, 68]
-        {% else %}[26, 56]{% endif %}
+        {% if late_dim == 3 %}[30, 34]
+        {% elif is_gloomy %}[24, 60]
+        {% else %}[26, 52]{% endif %}
       {% elif m in ['screensaver', 'tv_idle'] %}
-        {% if late_dim == 3 and is_gloomy %}[34, 30]
-        {% elif is_gloomy %}[24, 64]
-        {% else %}[28, 46]{% endif %}
-      {% elif m in ['pause', 'evening_cover'] %}[28, 42]
-      {% else %}[28, 36]{% endif %}
+        {% if late_dim == 3 %}[30, 32]
+        {% elif is_gloomy %}[25, 58]
+        {% else %}[27, 46]{% endif %}
+      {% elif m in ['pause', 'evening_cover'] %}[27, 44]
+      {% else %}[28, 38]{% endif %}
+    use_dreamview: "{{ r == 'wohnzimmer' and m in ['cinema', 'gaming'] and has_value('switch.fernseher_leds_dreamview') }}"
   sequence:
     - condition: template
       value_template: "{{ override_ok and not is_bright_skip }}"
@@ -1243,7 +1238,7 @@ apply_smart_lighting_context:
               data:
                 brightness_pct: "{{ sz_bri | int }}"
                 color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
-                transition: "{{ tr | float(3) }}"
+                transition: "{{ tr | float(4) }}"
         - conditions:
             - condition: template
               value_template: "{{ r == 'wohnzimmer' }}"
@@ -1278,7 +1273,7 @@ apply_smart_lighting_context:
                   data:
                     brightness_pct: "{{ steh_bri | int }}"
                     hs_color: "{{ accent_hs }}"
-                    transition: "{{ tr | float(3) }}"
+                    transition: "{{ tr | float(4) }}"
             - action: light.turn_on
               continue_on_error: true
               target:
@@ -1286,15 +1281,39 @@ apply_smart_lighting_context:
               data:
                 brightness_pct: "{{ led_bri | int }}"
                 hs_color: "{{ accent_hs }}"
-                transition: "{{ tr | float(3) }}"
-            - action: light.turn_on
-              continue_on_error: true
-              target:
-                entity_id: light.fernseher_leds
-              data:
-                brightness_pct: "{{ tv_bri | int }}"
-                color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
-                transition: "{{ tr | float(3) }}"
+                transition: "{{ tr | float(4) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ use_dreamview | bool }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.fernseher_leds
+                  data:
+                    brightness_pct: "{{ tv_bri | int }}"
+                    transition: "{{ tr | float(4) }}"
+                - action: switch.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: switch.fernseher_leds_dreamview
+              else:
+                - if:
+                    - condition: template
+                      value_template: "{{ is_state('switch.fernseher_leds_dreamview', 'on') }}"
+                  then:
+                    - action: switch.turn_off
+                      continue_on_error: true
+                      target:
+                        entity_id: switch.fernseher_leds_dreamview
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.fernseher_leds
+                  data:
+                    brightness_pct: "{{ tv_bri | int }}"
+                    color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
+                    transition: "{{ tr | float(4) }}"
             - action: adaptive_lighting.set_manual_control
               continue_on_error: true
               data:

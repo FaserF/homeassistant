@@ -1,7 +1,7 @@
 - id: manual_override_tracker
-  alias: 'Smart Lighting: Manuelle Übersteuerung erkennen (45 Min.)'
-  description: Erkennt manuelle Lichtschaltungen über HA UI und physische Wandschalter, um die Lichtautomatik für den konfigurierten
-    Zeitraum zu pausieren.
+  alias: 'Smart Lighting: Manuelle Übersteuerung erkennen (60 Min.)'
+  description: Erkennt manuelle Lichtschaltungen (Ein/Aus, Helligkeit, Farbe) über HA UI und physische Wandschalter und pausiert
+    die Lichtautomatik für den konfigurierten Zeitraum (Standard 60 Min.).
   mode: parallel
   max: 10
   triggers:
@@ -31,10 +31,19 @@
     - unknown
     id: schlafzimmer
   conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
   - condition: template
-    value_template: '{{ trigger.to_state is not none and trigger.from_state is not none and trigger.to_state.state != trigger.from_state.state
-      and trigger.to_state.context.parent_id is none and (trigger.entity_id != ''light.bett_gluhbirne'' or has_value(''light.bett_gluhbirne''))
-      }}'
+    value_template: '{% set fs = trigger.from_state %}{% set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id
+      is not none %}false{% elif trigger.entity_id == ''light.bett_gluhbirne'' and not has_value(''light.bett_gluhbirne'')
+      %}false{% elif ts.state != fs.state %}true{% elif ts.state == ''on'' and fs.state == ''on'' and (  ts.attributes.get(''brightness'')
+      != fs.attributes.get(''brightness'') or  ts.attributes.get(''rgb_color'') != fs.attributes.get(''rgb_color'') or  ts.attributes.get(''hs_color'')
+      != fs.attributes.get(''hs_color'') or  ts.attributes.get(''color_temp_kelvin'') != fs.attributes.get(''color_temp_kelvin''))
+      %}true{% else %}false{% endif %}'
   actions:
   - action: input_datetime.set_datetime
     target:
@@ -56,6 +65,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.nintendo_switch_game_running
     not_from:
@@ -64,6 +74,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.wohnzimmer_covers_open
     not_from:
@@ -72,6 +83,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.dark_outside
     not_from:
@@ -80,6 +92,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.daylight_bright_outside
     not_from:
@@ -88,13 +101,20 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
   - condition: state
     entity_id: binary_sensor.someone_home
     state: 'on'
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0)))
-      > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+      > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
   actions:
   - choose:
     - conditions:
@@ -140,54 +160,6 @@
           mode: gaming
           transition: 2
       - stop: handled_by_context_script
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_wohnzimmer
-          - switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') }}'
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe
-          data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-              ''on'') %}{% set h = now().hour %}{% set amb = 8 if (lux >= 2500 and avg > 20) else (4 if (lux >= 500 and avg
-              > 25) else 0) %}{% set base = 12 if (sleep or h >= 23 or h < 6) else (16 if h >= 21 else 20) %}{{ ([12, ([28,
-              base + amb] | min)] | max) | int }}'
-            hs_color:
-            - 24
-            - 80
-            transition: 2
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.led_stehlampe
-        data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}18{% elif now().hour >= 21 %}26{% else %}35{% endif %}'
-          transition: 2
-      - if: []
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.fernseher_leds
-          data:
-            transition: 2
-        else:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.fernseher_leds
-          data:
-            brightness_pct: 55
-            transition: 2
     - conditions:
       - condition: state
         entity_id: input_boolean.cinema_mode_active
@@ -205,50 +177,6 @@
           mode: tv_idle
           transition: 2
       - stop: handled_by_context_script
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_wohnzimmer
-          - switch.adaptive_lighting_adapt_brightness_wohnzimmer
-          - switch.adaptive_lighting_adapt_color_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
-            }}'
-        then:
-        - action: switch.turn_on
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-        else:
-        - action: switch.turn_off
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id:
-          - light.fernseher_leds
-          - light.led_stehlampe
-        data:
-          transition: 2
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') and not (is_state(''input_boolean.sleep_mode_active'', ''on'')
-            or now().hour >= 22 or now().hour < 6) }}'
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe
-          data:
-            transition: 2
-      - action: adaptive_lighting.apply
-        continue_on_error: true
-        data:
-          entity_id: switch.adaptive_lighting_wohnzimmer
-          adapt_brightness: true
-          adapt_color: true
-          transition: 2
 - id: smart_lighting_schlafzimmer
   alias: 'Smart Lighting: Schlafzimmer (PC, TV, Rollläden, Adaptive Lighting & Lux)'
   description: Steuert Schlafzimmer-Beleuchtung anhand von PC, TV, Rollläden, DWD-Lux und Adaptive Lighting inklusive Abend-/Nachtübergang.
@@ -280,6 +208,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.dark_outside
     not_from:
@@ -288,6 +217,7 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   - trigger: state
     entity_id: binary_sensor.daylight_bright_outside
     not_from:
@@ -296,13 +226,17 @@
     not_to:
     - unavailable
     - unknown
+    for: 00:00:10
   conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
   - condition: state
     entity_id: binary_sensor.someone_home
     state: 'on'
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') |
-      float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+      float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
   actions:
   - choose:
     - conditions:
@@ -458,6 +392,7 @@
     - unknown
     to: playing
     id: wz_media_playing
+    for: 00:00:15
   - trigger: state
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
@@ -467,7 +402,7 @@
     - unavailable
     - unknown
     to: paused
-    for: 00:00:10
+    for: 00:00:25
     id: wz_media_paused
   - trigger: state
     entity_id:
@@ -485,6 +420,7 @@
     - unavailable
     - unknown
     id: wz_tv_screensaver_idle
+    for: 00:00:30
   - trigger: template
     id: wz_credits_restore
     value_template: '{{ is_state(''input_boolean.cinema_mode_active'', ''on'') and is_state(''media_player.jellyha_jellyfin_user_fabian'',
@@ -503,7 +439,7 @@
     to:
     - idle
     - 'off'
-    for: 00:02:00
+    for: 00:03:00
     id: wz_media_stopped
   - trigger: state
     entity_id: media_player.schlafzimmer_schlafzimmer_tv
@@ -546,10 +482,23 @@
   - trigger: time
     at: 06:30:00
     id: sleep_off
-  conditions: []
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: or
+    conditions:
+    - condition: trigger
+      id:
+      - cmd_kino
+      - cmd_matchday
+      - sleep_on
+      - sleep_off
+    - condition: state
+      entity_id: binary_sensor.ha_boot_settled
+      state: 'on'
   actions:
-  - &id001
-    if:
+  - if:
     - condition: template
       value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
         is not none }}'
@@ -567,7 +516,7 @@
         state: 'on'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       - condition: template
         value_template: '{{ trigger.entity_id != ''media_player.jellyha_jellyfin_user_fabian'' or (state_attr(''media_player.jellyha_jellyfin_user_fabian'',
           ''device_name'') | default('''', true)) == ''Wohnzimmer TV'' or is_state(''media_player.smart_tv_pro_beyondtv4'',
@@ -594,75 +543,6 @@
           mode: cinema
           transition: 3
       - stop: handled_by_context_script
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_wohnzimmer
-          - switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') }}'
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe
-          data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'')
-              | float(-10) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour
-              %}{% set amb = 9 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg > 25) else (4 if (elev > 0 and
-              avg > 40) else (2 if avg > 40 else 0))) %}{% set base = 8 if (sleep or h >= 23 or h < 6) else (12 if h >= 21
-              else 16) %}{{ ([8, ([25, base + amb] | min)] | max) | int }}'
-            hs_color:
-            - 24
-            - 88
-            transition: 3
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.led_stehlampe
-        data:
-          brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set wr
-            = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{% set
-            lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set elev = state_attr(''sun.sun'', ''elevation'') | float(-10)
-            %}{% set sleep = is_state(''input_boolean.sleep_mode_active'', ''on'') %}{% set h = now().hour %}{% set amb =
-            12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg > 25) else (5 if (elev > 0 and avg > 40) else
-            (3 if avg > 40 else 0))) %}{% set base = 10 if (sleep or h >= 23 or h < 6) else (14 if h >= 21 else 18) %}{{ ([10,
-            ([30, base + amb] | min)] | max) | int }}'
-          hs_color:
-          - 26
-          - 80
-          transition: 3
-      - if: []
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.fernseher_leds
-          data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-              ''on'') %}{% set h = now().hour %}{% set amb = 12 if (lux >= 2500 and avg > 20) else (8 if (lux >= 500 and avg
-              > 25) else (4 if avg > 40 else 0)) %}{% set base = 25 if (sleep or h >= 23 or h < 6) else (32 if h >= 21 else
-              38) %}{{ ([25, ([50, base + amb] | min)] | max) | int }}'
-            transition: 2
-        else:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.fernseher_leds
-          data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-              ''on'') %}{% set h = now().hour %}{% set amb = 15 if (lux >= 2500 and avg > 20) else (10 if (lux >= 500 and
-              avg > 25) else (5 if avg > 40 else 0)) %}{% set base = 30 if (sleep or h >= 23 or h < 6) else (38 if h >= 21
-              else 45) %}{{ ([30, ([60, base + amb] | min)] | max) | int }}'
-            color_temp_kelvin: 2200
-            transition: 2
     - conditions:
       - condition: trigger
         id: wz_media_playing
@@ -671,7 +551,7 @@
         state: 'on'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       - condition: template
         value_template: '{% set app = ((state_attr(trigger.entity_id, ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(trigger.entity_id,
           ''app_id'') | default('''', true))) | lower %}{% set mtype = (state_attr(trigger.entity_id, ''media_content_type'')
@@ -694,39 +574,6 @@
           mode: tv_idle
           transition: 3
       - stop: handled_by_context_script
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_wohnzimmer
-          - switch.adaptive_lighting_adapt_brightness_wohnzimmer
-          - switch.adaptive_lighting_adapt_color_wohnzimmer
-      - if:
-        - condition: template
-          value_template: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 6
-            }}'
-        then:
-        - action: switch.turn_on
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-        else:
-        - action: switch.turn_off
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id:
-          - light.led_stehlampe
-          - light.fernseher_leds
-        data:
-          transition: 3
-      - action: adaptive_lighting.apply
-        continue_on_error: true
-        data:
-          entity_id: switch.adaptive_lighting_wohnzimmer
-          adapt_brightness: true
-          adapt_color: true
-          transition: 3
     - conditions:
       - condition: trigger
         id: wz_tv_screensaver_idle
@@ -764,7 +611,7 @@
           ''off'') }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -772,45 +619,13 @@
           mode: pause
           transition: 2
       - stop: handled_by_context_script
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.led_stehlampe
-        data:
-          brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set wr
-            = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{% set
-            lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-            ''on'') %}{% set h = now().hour %}{% set amb = 10 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg
-            > 25) else (3 if avg > 40 else 0)) %}{% set base = 22 if (sleep or h >= 23 or h < 6) else (32 if h >= 21 else
-            40) %}{{ ([22, ([50, base + amb] | min)] | max) | int }}'
-          hs_color:
-          - 27
-          - 55
-          transition: 2
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') }}'
-        then:
-        - action: light.turn_on
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe
-          data:
-            brightness_pct: '{% set wl = state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) %}{% set
-              wr = state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) %}{% set avg = (wl + wr) / 2 %}{%
-              set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-              ''on'') %}{% set h = now().hour %}{% set amb = 10 if (lux >= 2500 and avg > 20) else (6 if (lux >= 500 and avg
-              > 25) else (3 if avg > 40 else 0)) %}{% set base = 20 if (sleep or h >= 23 or h < 6) else (28 if h >= 21 else
-              35) %}{{ ([20, ([45, base + amb] | min)] | max) | int }}'
-            color_temp_kelvin: 2700
-            transition: 2
     - conditions:
       - condition: state
         entity_id: binary_sensor.fabian_home
         state: 'on'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       - condition: template
         value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
           ''off'') }}'
@@ -837,26 +652,6 @@
           mode: music
           transition: 3
       - stop: handled_by_context_script
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.fernseher_leds
-        data:
-          effect: Breathe
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}25{% elif now().hour >= 21 %}40{% else %}55{% endif %}'
-          transition: 3
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.led_stehlampe
-        data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}18{% elif now().hour >= 21 %}30{% else %}40{% endif %}'
-          transition: 3
     - conditions:
       - condition: trigger
         id:
@@ -903,7 +698,7 @@
             state: 'off'
           - condition: template
             value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-              | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+              | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
           sequence:
           - action: light.turn_off
             continue_on_error: true
@@ -922,22 +717,12 @@
             state: 'on'
           - condition: template
             value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'')
-              | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+              | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
           sequence:
-          - action: light.turn_on
-            continue_on_error: true
-            target:
-              entity_id:
-              - light.fernseher_leds
-              - light.led_stehlampe
+          - action: script.apply_smart_lighting_context
             data:
-              transition: 5
-          - action: adaptive_lighting.apply
-            continue_on_error: true
-            data:
-              entity_id: switch.adaptive_lighting_wohnzimmer
-              adapt_brightness: true
-              adapt_color: true
+              room: wohnzimmer
+              mode: tv_idle
               transition: 5
     - conditions:
       - condition: trigger
@@ -950,7 +735,7 @@
           ''off'') }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       sequence:
       - action: light.turn_off
         continue_on_error: true
@@ -962,23 +747,6 @@
           mode: cinema
           transition: 3
       - stop: handled_by_context_script
-      - action: switch.turn_on
-        target:
-          entity_id:
-          - switch.adaptive_lighting_schlafzimmer
-          - switch.adaptive_lighting_sleep_mode_schlafzimmer
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.yeelink_bslamp2_22e2_light
-        data:
-          brightness_pct: '{% set sg = state_attr(''cover.schlafzimmer_gross'', ''current_position'') | float(0) %}{% set
-            sk = state_attr(''cover.schlafzimmer_klein'', ''current_position'') | float(0) %}{% set avg = (sg + sk) / 2 %}{%
-            set lux = states(''sensor.dwd_illuminance'') | float(0) %}{% set sleep = is_state(''input_boolean.sleep_mode_active'',
-            ''on'') %}{% set h = now().hour %}{% set amb = 5 if (lux >= 1500 and avg > 25) else (3 if avg > 40 else 0) %}{%
-            set base = 12 if (sleep or h >= 23 or h < 6) else (16 if h >= 21 else 20) %}{{ ([12, ([25, base + amb] | min)]
-            | max) | int }}'
-          transition: 3
     - conditions:
       - condition: trigger
         id: sz_media_paused
@@ -987,7 +755,7 @@
           ''off'') }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -995,22 +763,12 @@
           mode: pause
           transition: 2
       - stop: handled_by_context_script
-      - action: light.turn_on
-        continue_on_error: true
-        target:
-          entity_id: light.yeelink_bslamp2_22e2_light
-        data:
-          brightness_pct: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour <
-            6 %}20{% elif now().hour >= 21 %}32{% else %}45{% endif %}'
-          kelvin: '{% if is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 23 or now().hour < 6 %}2200{%
-            elif now().hour >= 21 %}2500{% else %}2700{% endif %}'
-          transition: 2
     - conditions:
       - condition: trigger
         id: sz_media_stopped
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
-          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       sequence:
       - if:
         - condition: state
@@ -1132,8 +890,7 @@
           topic: smarthome
           tag: cinema_mode
           chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
-          message: '🎬 Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus''
-            }}'
+          message: '🎬 Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus'' }}'
     - conditions:
       - condition: trigger
         id: cmd_matchday
@@ -1197,9 +954,10 @@
           - switch.adaptive_lighting_sleep_mode_wohnzimmer
           - switch.adaptive_lighting_sleep_mode_schlafzimmer
 - id: sync_wohnzimmer_tv_and_media
-  alias: 'Sync: Wohnzimmer TV & Lautsprecher'
-  description: Synchronisiert die Stromversorgung der Wohnzimmer-Lautsprecher automatisch mit dem Fernseher.
-  mode: restart
+  alias: 'Sync: Wohnzimmer TV, Lautsprecher & Schlafzimmer-Weglicht'
+  description: Synchronisiert Lautsprecher mit dem TV, schaltet abends nach 21:00 ein sanftes Bettlicht als Weglicht ein und
+    verhindert Dauerleuchten über 25-Min.-Auto-Aus.
+  mode: queued
   triggers:
   - trigger: state
     entity_id: switch.fernseher
@@ -1209,11 +967,83 @@
     to:
     - 'on'
     - 'off'
+    id: tv_power
+  - trigger: state
+    entity_id: light.yeelink_bslamp2_22e2_light
+    to: 'on'
+    for:
+      minutes: 25
+    id: bedlight_timeout
   conditions: []
   actions:
-  - action: switch.turn_{{ trigger.to_state.state }}
-    target:
-      entity_id: switch.lautsprecher
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: tv_power
+      sequence:
+      - action: switch.turn_{{ trigger.to_state.state }}
+        target:
+          entity_id: switch.lautsprecher
+      - if:
+        - condition: template
+          value_template: '{{ trigger.to_state.state == ''off'' }}'
+        - condition: template
+          value_template: '{{ now().hour >= 21 or now().hour < 4 }}'
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        - condition: state
+          entity_id: input_boolean.gast_modus
+          state: 'off'
+        - condition: state
+          entity_id: input_boolean.sleep_mode_active
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.schlafzimmer_pc_active
+          state: 'off'
+        - condition: state
+          entity_id: binary_sensor.schlafzimmer_tv_active
+          state: 'off'
+        - condition: state
+          entity_id: light.yeelink_bslamp2_22e2_light
+          state: 'off'
+        - condition: template
+          value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
+            | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+        then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: light.yeelink_bslamp2_22e2_light
+          data:
+            brightness_pct: 12
+            color_temp_kelvin: 2200
+            transition: 3
+    - conditions:
+      - condition: trigger
+        id: bedlight_timeout
+      - condition: template
+        value_template: '{{ now().hour >= 22 or now().hour < 5 }}'
+      - condition: state
+        entity_id: binary_sensor.schlafzimmer_pc_active
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.schlafzimmer_tv_active
+        state: 'off'
+      - condition: state
+        entity_id: input_boolean.gast_modus
+        state: 'off'
+      - condition: template
+        value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'')
+          | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+      sequence:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: light.yeelink_bslamp2_22e2_light
+        data:
+          transition: 5
+  max: 5
 - id: turn_off_devices_after_power_loss
   alias: 'Smart Lighting: Bett-Glühbirne nach Stromausfall ausschalten'
   description: Schaltet die Bett-Glühbirne aus, wenn sie nach einem Stromausfall von unavailable auf on springt.
@@ -1305,6 +1135,22 @@
     entity_id: sensor.gemeinde_zorneding_current_warning_level
     above: 2
     id: storm
+  - trigger: state
+    entity_id: binary_sensor.daylight_bright_outside
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    id: pc_glare_bright
+  - trigger: state
+    entity_id: binary_sensor.schlafzimmer_pc_active
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
+    for:
+      minutes: 15
+    id: pc_off_open
   conditions:
   - condition: state
     entity_id: input_boolean.rolladen_ssot_active
@@ -1479,6 +1325,7 @@
         - south_shade
         - solar_high
         - pc_glare
+        - pc_glare_bright
       - condition: state
         entity_id: binary_sensor.sun_hitting_south
         state: 'on'
@@ -1558,6 +1405,37 @@
         data:
           value: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'',
             '''') | reject(''in'', [''cover.schlafzimmer_gross'', ''cover.kuche'']) | list | join('','') }}'
+    - conditions:
+      - condition: trigger
+        id: pc_off_open
+      - condition: sun
+        after: sunrise
+        before: sunset
+      - condition: state
+        entity_id: input_boolean.abwesend_modus
+        state: 'off'
+      - condition: state
+        entity_id: input_boolean.gast_modus
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.fabian_sleeping
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.solar_heat_load_high
+        state: 'off'
+      - condition: template
+        value_template: '{{ ''cover.schlafzimmer_gross'' in (states(''input_text.solar_shaded_covers'') | default('''', true))
+          }}'
+      sequence:
+      - action: cover.open_cover
+        target:
+          entity_id: cover.schlafzimmer_gross
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'',
+            '''') | reject(''equalto'', ''cover.schlafzimmer_gross'') | list | join('','') }}'
 - id: smart_covers_evening_and_sunset
   alias: 'Smart Covers: Sonnenuntergang & Abendschluss (Licht-Übergabe)'
   description: Senkt offene Rollläden (>25%) zum Sonnenuntergang sanft ab und schließt alle verbleibenden Rollläden abends
@@ -1576,6 +1454,10 @@
   - trigger: time
     at: '22:00:00'
     id: evening_close
+  - trigger: sun
+    event: sunset
+    offset: 00:15:00
+    id: winter_insulation
   conditions:
   - condition: state
     entity_id: input_boolean.rolladen_ssot_active
@@ -1619,8 +1501,16 @@
               data:
                 position: 25
     - conditions:
-      - condition: trigger
-        id: evening_close
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: evening_close
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: winter_insulation
+          - condition: template
+            value_template: '{{ (states(''sensor.ebersberg_temperature_2'') | float(10)) <= 2 }}'
       - condition: template
         value_template: '{{ expand(''cover.wohnzimmer_links'',''cover.wohnzimmer_rechts'',''cover.schlafzimmer_gross'',''cover.schlafzimmer_klein'',''cover.kuche'')
           | selectattr(''state'', ''ne'', ''closed'') | list | count > 0 }}'
@@ -1888,11 +1778,16 @@
           parse_mode: HTML
           category: rolladen_ssot
           feedback: true
-          message: "🛡️ <b>Rolladen-Schutz (HA SSOT)</b>\n• <b>Rollladen:</b> {{ trigger.to_state.name }}\n• <b>Erkannt:</b>\
-            \ {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)\n• <b>Aktion:</b> {{ action_text }}"
+          message: '🛡️ <b>Rolladen-Schutz (HA SSOT)</b>
+
+            • <b>Rollladen:</b> {{ trigger.to_state.name }}
+
+            • <b>Erkannt:</b> {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)
+
+            • <b>Aktion:</b> {{ action_text }}'
           inline_keyboard:
           - 🔓 10 Min pausieren:/rolladen_ssot_pause_10m, 🛑 SSOT Aus:/rolladen_ssot_off
-          - "⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all"
+          - ⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all
     - delay: 00:00:45
     - if:
       - condition: template
@@ -1949,7 +1844,16 @@
     id: pause_finished
   conditions: []
   actions:
-  - *id001
+  - &id001
+    if:
+    - condition: template
+      value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
+        is not none }}'
+    then:
+    - action: script.resolve_telegram_sender
+      data:
+        user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      response_variable: tg_sender
   - choose:
     - conditions:
       - condition: trigger
@@ -2150,7 +2054,7 @@
   alias: 'Smart Presence: Gehen, 30-Min PC Auto-Sleep, Pre-Arrival & Heimkommen'
   description: Steuert Abwesend-Modus, Lichter/TV/Ventilator, 5-Min PC-Warnung mit 30-Min Graceful-Auto-Sleep, 72h-James-Reinigung,
     Pre-Arrival-Licht und Heimkommen.
-  mode: restart
+  mode: queued
   triggers:
   - trigger: state
     entity_id: binary_sensor.fabian_home
@@ -2180,6 +2084,21 @@
     event_data:
       data: /keepfpc
     id: keep_fpc
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: KEEP_FPC
+    id: keep_fpc_px
+  - trigger: event
+    event_type: hermes_telegram_callback
+    event_data:
+      data: /cancel_cooking_all
+    id: cancel_cooking_tg
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: CANCEL_COOKING_ALL
+    id: cancel_cooking_px
   conditions: []
   actions:
   - *id001
@@ -2214,12 +2133,25 @@
           - media_player.smart_tv_pro
       - if:
         - condition: template
-          value_template: '{{ has_value(''fan.ventilator'') and is_state(''fan.ventilator'', ''on'') }}'
+          value_template: '{{ (has_value(''fan.dmaker_p18_5e53_fan'') and is_state(''fan.dmaker_p18_5e53_fan'', ''on'')) or
+            (has_value(''fan.ventilator'') and is_state(''fan.ventilator'', ''on'')) }}'
         then:
-        - action: fan.turn_off
-          continue_on_error: true
-          target:
-            entity_id: fan.ventilator
+        - if:
+          - condition: template
+            value_template: '{{ has_value(''fan.dmaker_p18_5e53_fan'') and is_state(''fan.dmaker_p18_5e53_fan'', ''on'') }}'
+          then:
+          - action: fan.turn_off
+            continue_on_error: true
+            target:
+              entity_id: fan.dmaker_p18_5e53_fan
+        - if:
+          - condition: template
+            value_template: '{{ has_value(''fan.ventilator'') and is_state(''fan.ventilator'', ''on'') }}'
+          then:
+          - action: fan.turn_off
+            continue_on_error: true
+            target:
+              entity_id: fan.ventilator
       - choose:
         - conditions:
           - condition: template
@@ -2240,6 +2172,10 @@
             inline_keyboard:
             - 😴 Ruhezustand:/hibernatefpc, ⏻ Herunterfahren:/shutdownfpc
             - ✅ An lassen:/keepfpc
+            pixel_push: true
+            pixel_actions:
+            - action: KEEP_FPC
+              title: ✅ PC an lassen
       - if:
         - condition: state
           entity_id: binary_sensor.quiet_hours_active
@@ -2322,6 +2258,45 @@
                 - cover.kuche
               data:
                 position: 25
+      - if:
+        - condition: template
+          value_template: '{{ (states(''sensor.tado_auto_assist_offene_fenster'') | int(0)) > 0 }}'
+        - condition: template
+          value_template: '{{ is_state(''binary_sensor.smart_dwd_warning_active'', ''on'') or (states(''weather.ebersberg_ebersberg'')
+            | lower) in [''rainy'', ''pouring'', ''lightning-rainy'', ''snowy'', ''snowy-rainy'', ''hail''] or (states(''sensor.ebersberg_temperature_2'')
+            | float(18)) < 16 or (states(''sensor.ebersberg_temperature_2'') | float(18)) > 28 }}'
+        then:
+        - action: script.notify_hermes_smart
+          data:
+            topic: smarthome
+            tag: departure_window
+            title: 🪟 Fenster noch offen beim Gehen!
+            message: Tado meldet <b>{{ states('sensor.tado_auto_assist_offene_fenster') }}</b> offene(s) Fenster bei <b>{{
+              states('sensor.ebersberg_temperature_2') | float(0) | round(1) }} °C</b> ({{ states('weather.ebersberg_ebersberg')
+              }}).
+            parse_mode: HTML
+            urgent: true
+            pixel_push: true
+            dedup_key: departure_window_alert
+            cooldown_minutes: 30
+      - if:
+        - condition: state
+          entity_id: binary_sensor.cooking_appliance_active
+          state: 'on'
+        then:
+        - action: script.notify_hermes_smart
+          data:
+            topic: smarthome
+            tag: departure_cooking
+            title: 🔥 Küchengerät / Kohleanzünder läuft noch!
+            message: Niemand zu Hause, aber Reiskocher, Airfryer oder Shisha-Timer ist aktiv!
+            urgent: true
+            pixel_push: true
+            pixel_actions:
+            - action: CANCEL_COOKING_ALL
+              title: 🛑 Alles aus
+            inline_keyboard:
+            - 🛑 Airfryer/Reiskocher/Timer AUS:/cancel_cooking_all
     - conditions:
       - condition: trigger
         id: away_30m
@@ -2339,39 +2314,55 @@
           | float(15)) }}'
       - condition: template
         value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') }}'
+      - condition: state
+        entity_id: input_boolean.keep_fabian_pc_awake
+        state: 'off'
       sequence:
       - action: script.fabian_pc_graceful_power
         data:
           action_mode: sleep
     - conditions:
-      - condition: trigger
-        id: keep_fpc
-      - condition: template
-        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: keep_fpc_px
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: keep_fpc
+          - condition: template
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.keep_fabian_pc_awake
       - action: script.notify_hermes_smart
         data:
           topic: devices
           tag: fabian_pc_power
           message: ✅ Gaming PC bleibt eingeschaltet (Auto-Sleep pausiert).
     - conditions:
-      - condition: trigger
-        id: approaching
       - condition: state
         entity_id: binary_sensor.fabian_phone_home
         state: 'off'
       - condition: state
-        entity_id: binary_sensor.dark_outside
-        state: 'on'
-      - condition: state
         entity_id: sensor.smart_life_fabian_direction_of_travel
         state: towards
       sequence:
-      - action: script.apply_smart_lighting_context
-        data:
-          room: wohnzimmer
-          mode: home
-          transition: 3
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.tado_auto_assist_jetzt_pra1_4fen
+      - if:
+        - condition: state
+          entity_id: binary_sensor.dark_outside
+          state: 'on'
+        then:
+        - action: script.apply_smart_lighting_context
+          data:
+            room: wohnzimmer
+            mode: home
+            transition: 3
     - conditions:
       - condition: trigger
         id: home
@@ -2379,6 +2370,9 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.abwesend_modus
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.keep_fabian_pc_awake
       - if:
         - condition: state
           entity_id: vacuum.valetudo_dreamez10pro
@@ -2476,6 +2470,68 @@
             feedback: true
             dedup_key: presence_welcome_home
             cooldown_minutes: 120
+      - if:
+        - condition: template
+          value_template: '{{ trigger.from_state is not none and (now().timestamp() - as_timestamp(trigger.from_state.last_changed,
+            now().timestamp())) >= 7200 }}'
+        - condition: template
+          value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set parcels = (states(''sensor.dhl_germany_f7e1fa_abholbereit'')
+            | int(0)) + (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'')
+            | int(0)) %}{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') or parcels > 0 or (now().hour
+            >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and (state_attr(''sensor.nachste_abholungen'',
+            tomorrow) | default('''', true) | length) > 0) }}'
+        then:
+        - action: script.notify_hermes_smart
+          data:
+            topic: smarthome
+            tag: welcome_home
+            title: 🏠 Willkommen daheim — Kurz-Check
+            parse_mode: HTML
+            dedup_key: welcome_home_card
+            cooldown_minutes: 180
+            message: '{% set parts = [] %}{% if is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') %}{% set
+              parts = parts + [''🧺 Waschmaschine ausleeren''] %}{% endif %}{% set parcels = (states(''sensor.dhl_germany_f7e1fa_abholbereit'')
+              | int(0)) + (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'')
+              | int(0)) %}{% if parcels > 0 %}{% set parts = parts + [''📦 '' ~ parcels ~ '' Paket(e) abholbereit''] %}{% endif
+              %}{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set w = state_attr(''sensor.nachste_abholungen'',
+              tomorrow) | default('''', true) %}{% if now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'',
+              ''off'') and w %}{% set parts = parts + [''🗑️ Morgen Müll: '' ~ w] %}{% endif %}{{ parts | join(''
+
+              '') }}'
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: cancel_cooking_px
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: cancel_cooking_tg
+          - condition: template
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      sequence:
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.careli_maf05a_d482_cancel_cooking
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.chunmi_eh1_f9ef_cancel_cooking
+      - if:
+        - condition: state
+          entity_id: timer.kohleanzunder
+          state: active
+        then:
+        - action: timer.cancel
+          target:
+            entity_id: timer.kohleanzunder
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: departure_cooking
+          message: 🛑 Airfryer, Reiskocher & Kohleanzünder-Timer wurden gestoppt.
+  max: 10
 - id: smart_sleep_wake_state_machine
   alias: 'Smart Sleep & Wake: Schlafmodus, Wecker-Lichtrampe, Rollläden & Briefing'
   description: Erkennt Einschlafen (Pixel Laden/DND + Inaktivität) und Aufwachen (Pixel Next-Alarm 5m Vorlauf, Abstecken,
@@ -2591,6 +2647,12 @@
             entity_id:
             - cover.schlafzimmer_gross
             - cover.schlafzimmer_klein
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: light.yeelink_bslamp2_22e2_light
+        data:
+          transition: 5
     - conditions:
       - condition: trigger
         id:
@@ -3370,6 +3432,10 @@
         value_template: '{% set rain = states(''sensor.ebersberg_precipitation_probability_2'') | float(0) %}{% set mins =
           states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_leave_now_alarm'') | float(99) %}{{ (rain > 60 and mins
           <= 15) or mins <= 5 }}'
+      - condition: template
+        value_template: '{{ not (is_state(''input_select.work_mode'', ''Auto'') and is_state(''binary_sensor.home_office_active'',
+          ''on'') and is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') and (now().timestamp() - as_timestamp(states.binary_sensor.schlafzimmer_pc_active.last_changed,
+          now().timestamp())) >= 900) }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
@@ -3981,96 +4047,349 @@
     target:
       entity_id: switch.staubsauger
 - id: rice_cooker_finished_alert
-  alias: 'Küche: Reiskocher fertig'
-  description: Meldet das Kochende des Reiskochers per Telegram, Google Home und HUD (mit Schutz vor Einschalt-Fehlalarm).
-  mode: single
+  alias: 'Küche: Reiskocher fertig (+ Warmhalten aus)'
+  description: Meldet das Kochende des Reiskochers mit 1-Tap-Button zum Ausschalten des Warmhaltens.
+  mode: queued
   triggers:
   - trigger: numeric_state
     entity_id: sensor.chunmi_eh1_f9ef_left_time
     below: 1
     above: -1
-  conditions:
-  - condition: template
-    value_template: '{{ has_value(''sensor.chunmi_eh1_f9ef_cooker'') }}'
-  - condition: template
-    value_template: '{{ trigger.from_state is not none and (trigger.from_state.state | float(0)) >= 1 }}'
+    id: finished
+  - trigger: event
+    event_type: hermes_telegram_callback
+    event_data:
+      data: /rice_cooker_off
+    id: cancel_tg
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: RICE_COOKER_OFF
+    id: cancel_px
+  conditions: []
   actions:
-  - action: script.notify_hermes_smart
-    data:
-      topic: smarthome
-      title: 🍚 Reiskocher fertig
-      message: Der Reis ist fertig und wechselt ins Warmhalten.
-      tag: kitchen_rice
-      dedup_key: rice_done
-      cooldown_minutes: 15
-      category: kitchen
-      pixel_push: true
-      ai_instructions: Melde Fabian kurz und appetitlich, dass der Reiskocher fertig ist.
-  - action: script.announce_google_home_smart
-    data:
-      message: Der Reiskocher ist fertig!
-  - action: script.notify_ambient_hud
-    continue_on_error: true
-    data:
-      title: 🍚 Reiskocher
-      message: Reis ist fertig!
+  - if:
+    - condition: template
+      value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
+        is not none }}'
+    then:
+    - action: script.resolve_telegram_sender
+      data:
+        user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      response_variable: tg_sender
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: finished
+      - condition: template
+        value_template: '{{ has_value(''sensor.chunmi_eh1_f9ef_cooker'') }}'
+      - condition: template
+        value_template: '{{ trigger.from_state is not none and (trigger.from_state.state | float(0)) >= 1 }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          title: 🍚 Reiskocher fertig
+          message: Der Reis ist fertig und wechselt ins Warmhalten.
+          tag: kitchen_rice
+          dedup_key: rice_done
+          cooldown_minutes: 15
+          category: kitchen
+          pixel_push: true
+          pixel_actions:
+          - action: RICE_COOKER_OFF
+            title: ⏹️ Aus
+          inline_keyboard:
+          - ⏹️ Warmhalten beenden:/rice_cooker_off
+          ai_instructions: Melde Fabian kurz und appetitlich, dass der Reiskocher fertig ist.
+      - action: script.announce_google_home_smart
+        data:
+          message: Der Reiskocher ist fertig!
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: 🍚 Reiskocher
+          message: Reis ist fertig!
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: cancel_px
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: cancel_tg
+          - condition: template
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      sequence:
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.chunmi_eh1_f9ef_cancel_cooking
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: kitchen_rice
+          message: ⏹️ Reiskocher ausgeschaltet.
+  max: 5
 - id: remind_for_finished_airfryer
-  alias: 'Küche: Heißluftfritteuse fertig'
-  description: Benachrichtigt einmalig per Telegram, Google Home und HUD, sobald die Heißluftfritteuse unter 5 Minuten Restzeit
-    fällt.
-  mode: single
+  alias: 'Küche: Heißluftfritteuse Assistent (Wenden, Fertig & Fehler)'
+  description: Meldet Wenden/Schütteln (Turn Pot), 2-Min.-HUD-Vorwarnung, echtes Kochende (<1 Min.) und Gerätefehler inkl.
+    1-Tap-Stopp.
+  mode: queued
   triggers:
+  - trigger: state
+    entity_id: select.careli_maf05a_d482_turn_pot
+    to: Turn Pot
+    not_from:
+    - unavailable
+    - unknown
+    id: turn_pot
   - trigger: numeric_state
     entity_id: sensor.careli_maf05a_d482_left_time
-    below: 5
-  conditions:
-  - condition: template
-    value_template: '{{ trigger.from_state is not none and (trigger.from_state.state | float(0)) >= 5 }}'
-  - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 1200 }}'
+    below: 3
+    above: 0
+    id: pre_warn_2m
+  - trigger: numeric_state
+    entity_id: sensor.careli_maf05a_d482_left_time
+    below: 1
+    above: -1
+    id: finished_time
+  - trigger: state
+    entity_id: sensor.careli_maf05a_d482_air_fryer
+    from:
+    - Cooking
+    - cooking
+    to:
+    - Standby
+    - End
+    - Finished
+    - keep_warm
+    id: finished_state
+  - trigger: state
+    entity_id: sensor.careli_maf05a_d482_device_fault
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    - No Faults
+    - '0'
+    - none
+    - ''
+    id: fault
+  - trigger: event
+    event_type: hermes_telegram_callback
+    event_data:
+      data: /airfryer_off
+    id: cancel_tg
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: AIRFRYER_OFF
+    id: cancel_px
+  conditions: []
   actions:
-  - action: script.notify_hermes_smart
-    data:
-      topic: smarthome
-      title: 🍟 Airfryer bald fertig
-      message: Der Airfryer ist in {{ states('sensor.careli_maf05a_d482_left_time') | int(0) }} Minuten fertig.
-      tag: kitchen_airfryer
-      dedup_key: airfryer_done
-      cooldown_minutes: 15
-      category: kitchen
-      pixel_push: true
-      ai_instructions: Melde Fabian kurz und locker, dass die Heißluftfritteuse fertig ist.
   - if:
-    - condition: state
-      entity_id: binary_sensor.fabian_home
-      state: 'on'
+    - condition: template
+      value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
+        is not none }}'
     then:
-    - action: script.announce_google_home_smart
+    - action: script.resolve_telegram_sender
       data:
-        message: Der Airfryer ist in {{ states('sensor.careli_maf05a_d482_left_time') | int(0) }} Minuten fertig.
-    - action: script.notify_ambient_hud
-      continue_on_error: true
-      data:
-        title: 🍟 Airfryer
-        message: Fertig in {{ states('sensor.careli_maf05a_d482_left_time') | int(0) }} Min.
+        user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      response_variable: tg_sender
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: turn_pot
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          title: '🍟 Airfryer: Jetzt wenden!'
+          message: Halbzeit — Korb kurz schütteln oder wenden.
+          tag: kitchen_airfryer
+          dedup_key: airfryer_turn
+          cooldown_minutes: 10
+          pixel_push: true
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: 🍟 Airfryer
+          message: Jetzt wenden / schütteln!
+      - if:
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        then:
+        - action: script.announce_google_home_smart
+          data:
+            message: Bitte das Essen in der Heißluftfritteuse wenden oder schütteln.
+    - conditions:
+      - condition: trigger
+        id: pre_warn_2m
+      - condition: template
+        value_template: '{{ trigger.from_state is not none and (trigger.from_state.state | float(0)) >= 3 }}'
+      sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: 🍟 Airfryer
+          message: In ca. 2 Min. fertig
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: finished_time
+          - condition: template
+            value_template: '{{ has_value(''sensor.careli_maf05a_d482_air_fryer'') and trigger.from_state is not none and
+              (trigger.from_state.state | float(0)) >= 1 }}'
+        - condition: trigger
+          id: finished_state
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          title: 🍟 Heißluftfritteuse fertig!
+          message: Das Essen ist fertig.
+          tag: kitchen_airfryer
+          dedup_key: airfryer_done
+          cooldown_minutes: 10
+          category: kitchen
+          pixel_push: true
+          ai_instructions: Melde Fabian kurz und locker, dass die Heißluftfritteuse fertig ist.
+      - if:
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        then:
+        - action: script.announce_google_home_smart
+          data:
+            message: Die Heißluftfritteuse ist fertig!
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          title: 🍟 Airfryer
+          message: Essen ist fertig!
+    - conditions:
+      - condition: trigger
+        id: fault
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          title: ⚠️ Airfryer Fehler
+          message: 'Gerät meldet Fehler: <b>{{ trigger.to_state.state }}</b>'
+          parse_mode: HTML
+          tag: kitchen_airfryer
+          urgent: true
+          pixel_push: true
+          pixel_actions:
+          - action: AIRFRYER_OFF
+            title: 🛑 Stopp
+          inline_keyboard:
+          - 🛑 Programm stoppen:/airfryer_off
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: cancel_px
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: cancel_tg
+          - condition: template
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      sequence:
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.careli_maf05a_d482_cancel_cooking
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: kitchen_airfryer
+          message: 🛑 Airfryer gestoppt.
+  max: 5
 - id: bedroom_fan_smart_auto_off
-  alias: 'Schlafzimmer: Ventilator automatisch aus bei Kälte'
-  description: Schaltet den Schlafzimmer-Ventilator (fan.ventilator) automatisch aus, wenn es draußen dauerhaft unter 18 °C
-    bleibt.
-  mode: single
+  alias: 'Schlafzimmer: Intelligenter Xiaomi-Ventilator (Kälte-Stopp & Nacht-Ruhe)'
+  description: Schaltet lokalen & Cloud-Ventilator bei dauerhaft <18 °C aus und dimmt/stummschaltet LED & Signalton im Schlafmodus.
+  mode: queued
   triggers:
   - trigger: numeric_state
     entity_id: sensor.ebersberg_temperature_2
     below: 18
     for:
       minutes: 30
-  conditions:
-  - condition: template
-    value_template: '{{ has_value(''fan.ventilator'') and is_state(''fan.ventilator'', ''on'') }}'
+    id: cold_off
+  - trigger: state
+    entity_id: input_boolean.sleep_mode_active
+    to: 'on'
+    id: sleep_on
+  - trigger: state
+    entity_id: input_boolean.sleep_mode_active
+    to: 'off'
+    id: sleep_off
+  conditions: []
   actions:
-  - action: fan.turn_off
-    target:
-      entity_id: fan.ventilator
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: cold_off
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''fan.dmaker_p18_5e53_fan'') and is_state(''fan.dmaker_p18_5e53_fan'', ''on'') }}'
+        then:
+        - action: fan.turn_off
+          continue_on_error: true
+          target:
+            entity_id: fan.dmaker_p18_5e53_fan
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''fan.ventilator'') and is_state(''fan.ventilator'', ''on'') }}'
+        then:
+        - action: fan.turn_off
+          continue_on_error: true
+          target:
+            entity_id: fan.ventilator
+    - conditions:
+      - condition: trigger
+        id: sleep_on
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''switch.dmaker_p18_5e53_brightness'') }}'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.dmaker_p18_5e53_brightness
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''switch.dmaker_p18_5e53_alarm'') }}'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.dmaker_p18_5e53_alarm
+    - conditions:
+      - condition: trigger
+        id: sleep_off
+      sequence:
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''switch.dmaker_p18_5e53_brightness'') }}'
+        then:
+        - action: switch.turn_on
+          continue_on_error: true
+          target:
+            entity_id: switch.dmaker_p18_5e53_brightness
+  max: 5
 - id: shelly_3em_power_anomaly_guard
   alias: 'Energie: Shelly Pro 3EM Leistungs-Anomalie Wächter'
   description: Überwacht Spitzenlast (>3500 W) und ungewöhnliche Abwesend-Grundlast (per UI-Helfer) inkl. Phasen-Aufschlüsselung
@@ -4283,6 +4602,16 @@
     event_data:
       entity_id: timer.printer_idle_off
     id: idle_off
+  - trigger: state
+    entity_id:
+    - binary_sensor.hp_laserjet_mfp_m426fdw_papierstau
+    - binary_sensor.hp_laserjet_mfp_m426fdw_papier_leer
+    - binary_sensor.hp_laserjet_mfp_m426fdw_klappe_offen
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    id: printer_fault
   conditions: []
   actions:
   - *id001
@@ -4349,11 +4678,32 @@
       - action: switch.turn_off
         target:
           entity_id: switch.schlafzimmer_schreibtisch_drucker
+    - conditions:
+      - condition: trigger
+        id: printer_fault
+      - condition: state
+        entity_id: switch.schlafzimmer_schreibtisch_drucker
+        state: 'on'
+      sequence:
+      - action: timer.start
+        target:
+          entity_id: timer.printer_idle_off
+        data:
+          duration: 00:30:00
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: printer_fault
+          title: 🖨️ Drucker benötigt Aufmerksamkeit
+          message: '{{ trigger.to_state.name }} ist aktiv — Auto-Off wurde auf 30 Min. verlängert.'
+          pixel_push: true
+          dedup_key: printer_fault_{{ trigger.entity_id }}
+          cooldown_minutes: 30
 - id: smart_shisha_coal_timer
-  alias: 'Haushalt: Shisha Kohleanzünder-Timer (10 Min.)'
-  description: 'Startet per Button oder /shisha den 10-Minuten-Timer (timer.kohleanzunder) und meldet Fertigstellung per Telegram
-    (tag: shisha), Google Home und HUD.'
-  mode: restart
+  alias: 'Haushalt: Shisha Kohleanzünder-Timer (10 Min., Status & Sicherheit)'
+  description: Startet 10-Min.-Timer (/shisha), beantwortet Restzeit (/shisha_status) und sendet nach Ablauf eine unbestätigte
+    Sicherheits-Erinnerung nach 2 Min.
+  mode: queued
   triggers:
   - trigger: state
     entity_id: input_button.kohleanzunder_timer
@@ -4370,13 +4720,31 @@
       command: /shisha
     id: start_cmd
   - trigger: event
+    event_type: hermes_telegram_command
+    event_data:
+      command: /shisha_status
+    id: status_cmd
+  - trigger: event
+    event_type: hermes_telegram_callback
+    event_data:
+      data: /shisha_off_confirmed
+    id: off_confirmed
+  - trigger: event
     event_type: timer.finished
     event_data:
       entity_id: timer.kohleanzunder
     id: finished
   conditions: []
   actions:
-  - *id001
+  - if:
+    - condition: template
+      value_template: '{{ trigger is defined and trigger.event is defined and trigger.event.data is defined and trigger.event.data.get(''user_id'')
+        is not none }}'
+    then:
+    - action: script.resolve_telegram_sender
+      data:
+        user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
+      response_variable: tg_sender
   - choose:
     - conditions:
       - condition: or
@@ -4400,7 +4768,34 @@
           topic: smarthome
           tag: shisha
           title: 🔥 Kohleanzünder gestartet
-          message: 'Timer läuft: 10 Minuten bis die Shisha-Kohlen glühen.'
+          message: 'Timer läuft: 10 Minuten bis die Shisha-Kohlen glühen (/shisha_status für Restzeit).'
+    - conditions:
+      - condition: trigger
+        id: status_cmd
+      - condition: template
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: shisha
+          title: 🔥 Kohleanzünder Status
+          message: '{% if is_state(''timer.kohleanzunder'', ''active'') %}{% set fin = as_timestamp(state_attr(''timer.kohleanzunder'',
+            ''finishes_at''), 0) %}{% set rem = ([0, fin - now().timestamp()] | max) | int %}Noch <b>{{ rem // 60 }}:{{ ''%02d''
+            % (rem % 60) }}</b> Min. bis die Kohlen fertig sind.{% else %}Aktuell läuft kein Kohleanzünder-Timer.{% endif
+            %}'
+          parse_mode: HTML
+    - conditions:
+      - condition: trigger
+        id: off_confirmed
+      - condition: template
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: shisha
+          message: ✅ Kohleanzünder als ausgeschaltet bestätigt.
     - conditions:
       - condition: trigger
         id: finished
@@ -4410,16 +4805,45 @@
           topic: smarthome
           tag: shisha
           title: 🔥 Shisha-Kohlen fertig!
-          message: Die 10 Minuten sind um — Kohlen sind bereit!
+          message: Die 10 Minuten sind um — bitte Kohleanzünder ausschalten!
           urgent: true
+          pixel_push: true
+          inline_keyboard:
+          - ✅ Kohleanzünder ist aus:/shisha_off_confirmed
       - action: script.announce_google_home_smart
         data:
-          message: Die Shisha Kohlen sind fertig!
+          message: Die Shisha Kohlen sind fertig! Bitte Kohleanzünder ausschalten.
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
           title: 🔥 Shisha
-          message: Kohlen sind fertig!
+          message: Kohlen fertig! Anzünder AUS!
+      - wait_for_trigger:
+        - trigger: event
+          event_type: hermes_telegram_callback
+          event_data:
+            data: /shisha_off_confirmed
+        - trigger: event
+          event_type: timer.started
+          event_data:
+            entity_id: timer.kohleanzunder
+        timeout: 00:02:00
+        continue_on_timeout: true
+      - if:
+        - condition: template
+          value_template: '{{ wait.trigger is none }}'
+        then:
+        - action: script.notify_hermes_smart
+          data:
+            topic: smarthome
+            tag: shisha
+            title: ⚠️ Kohleanzünder noch an?
+            message: Seit 2 Min. unbestätigt — sicher, dass der Kohleanzünder ausgeschaltet ist?
+            urgent: true
+            pixel_push: true
+            inline_keyboard:
+            - ✅ Ja, ist aus:/shisha_off_confirmed
+  max: 5
 - id: smart_zone_shopping_and_coupons
   alias: 'Einkaufen: Coupons, Einkaufsliste, Supermarkt-Deals & Chefkoch (Zone Einkaufen)'
   description: Aktiviert beim Betreten von zone.einkaufen alle Lidl Plus & NORMA Coupons und sendet Einkaufsliste, REWE/Edeka/Lidl/Norma
@@ -4755,6 +5179,18 @@
             topic: devices
             chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
             message: 📱 Such-Signal an Fabians iPad Pro gesendet.
+    default:
+    - condition: template
+      value_template: '{{ trigger is not defined or trigger.id is not defined or trigger.id in [none, ''''] }}'
+    - action: notify.mobile_app_pixel_10_pro
+      data:
+        title: 📱 Gerät suchen
+        message: This phone is marked as lost! Bitte prüfen.
+        data:
+          ttl: 0
+          priority: high
+          channel: alarm_stream
+          media_stream: alarm_stream_max
 - id: telegram_urgent_message
   alias: 'Telegram: Dringende Durchsage (/urgent)'
   description: Spielt eine dringende Sprachdurchsage über alle aktiven Google Home Lautsprecher ab und benachrichtigt das
@@ -4933,12 +5369,14 @@
     continue_on_error: true
     response_variable: ai_loc_poll
     data:
-      instructions: 'Schreibe eine lockere deutsche Umfrage-Frage für die Freundesgruppe "5 Freunde" (max. 250 Zeichen, 1-3 Emojis, nur die Frage).'
-      context: 'Anlass: {{ event_data.summary | default(''Gruppentreffen'') }} am {{ event_weekday }} | Wetter: {{ weather_desc }} | Sonnenuntergang ca. {{ dusk_str }} Uhr'
+      instructions: Schreibe eine lockere deutsche Umfrage-Frage für die Freundesgruppe "5 Freunde" (max. 250 Zeichen, 1-3
+        Emojis, nur die Frage).
+      context: 'Anlass: {{ event_data.summary | default(''Gruppentreffen'') }} am {{ event_weekday }} | Wetter: {{ weather_desc
+        }} | Sonnenuntergang ca. {{ dusk_str }} Uhr'
       tone: friendly_group
       output_format: plain
       max_chars: 280
-      fallback_text: 'Servus Bande! Am {{ event_weekday }} steht unser Gruppentreffen an ({{ weather_desc }}). Wo starten wir?'
+      fallback_text: Servus Bande! Am {{ event_weekday }} steht unser Gruppentreffen an ({{ weather_desc }}). Wo starten wir?
   - choose:
     - conditions:
       - condition: template
@@ -4948,7 +5386,9 @@
       - action: script.notify_hermes_poll
         data:
           chat_id: group:5friends
-          question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and ai_loc_poll is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! ☀️ Am '' ~ event_weekday ~ '' steht unser Gruppentreffen an ('' ~ weather_desc ~ ''). Wo starten wir? 🍻'') }}'
+          question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and
+            ai_loc_poll is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! ☀️ Am '' ~ event_weekday
+            ~ '' steht unser Gruppentreffen an ('' ~ weather_desc ~ ''). Wo starten wir? 🍻'') }}'
           options:
           - See 🌊
           - Weiher
@@ -4964,7 +5404,9 @@
     - action: script.notify_hermes_poll
       data:
         chat_id: group:5friends
-        question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and ai_loc_poll is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! 🤙 Am '' ~ event_weekday ~ '' ist wieder Gruppentreffen ('' ~ weather_desc ~ ''). Wo machen wir es uns gemütlich? 🛋️'') }}'
+        question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and ai_loc_poll
+          is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! 🤙 Am '' ~ event_weekday ~ ''
+          ist wieder Gruppentreffen ('' ~ weather_desc ~ ''). Wo machen wir es uns gemütlich? 🛋️'') }}'
         options:
         - Fabi
         - Kai & Adri
@@ -6389,7 +6831,8 @@
             cooldown_minutes: 720
             category: personal_admin
             ai_tone: friendly_group
-            ai_instructions: 'Schreibe eine kurze, herzliche Geburtstagserinnerung für Fabian mit einem kopierbaren 2-Sätze-Wunsch auf Deutsch.'
+            ai_instructions: Schreibe eine kurze, herzliche Geburtstagserinnerung für Fabian mit einem kopierbaren 2-Sätze-Wunsch
+              auf Deutsch.
             ai_context: 'Geburtstagskinder heute: {{ bdays | join('', '') }}'
     - conditions:
       - condition: trigger
@@ -6724,6 +7167,11 @@
     event: start
   conditions: []
   actions:
+  - action: input_datetime.set_datetime
+    target:
+      entity_id: input_datetime.ha_last_boot_at
+    data:
+      timestamp: '{{ now().timestamp() }}'
   - delay:
       seconds: 35
   - action: script.notify_hermes_smart
@@ -6862,7 +7310,8 @@
   - condition: template
     value_template: '{{ (states(''sensor.gemeinde_zorneding_current_warning_level'') | int(0)) >= 2 }}'
   - condition: template
-    value_template: '{{ (state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_count'') | int(0)) >= 1 }}'
+    value_template: '{{ (state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_count'') | int(0)) >= 1
+      }}'
   actions:
   - variables:
       ent: sensor.gemeinde_zorneding_current_warning_level
@@ -6875,20 +7324,20 @@
       w1_instr: '{{ state_attr(ent, ''warning_1_instruction'') | default('''', true) | replace(''\n'', '' '') | trim }}'
       w1_start_raw: '{{ state_attr(ent, ''warning_1_start'') }}'
       w1_end_raw: '{{ state_attr(ent, ''warning_1_end'') }}'
-      w1_start: '{{ (as_datetime(w1_start_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_start_raw) is not
-        none else ''ab sofort'' }}'
+      w1_start: '{{ (as_datetime(w1_start_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_start_raw) is
+        not none else ''ab sofort'' }}'
       w1_end: '{{ (as_datetime(w1_end_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_end_raw) is not none
         else ''offen'' }}'
       w2_head: '{{ state_attr(ent, ''warning_2_headline'') | default('''', true) }}'
       w3_head: '{{ state_attr(ent, ''warning_3_headline'') | default('''', true) }}'
       cur_temp: '{{ states(''sensor.ebersberg_temperature_2'') | float(0) | round(1) }}'
       cur_wx: '{{ states(''weather.ebersberg_ebersberg'') | default('''', true) }}'
-      fallback_html: '{% set lines = [sev_badge ~ '' <b>(Stufe '' ~ warn_level ~ ''/4 · '' ~ region ~ '')</b>'', '''', ''• <b>''
-        ~ w1_head ~ ''</b>'', ''• <b>Zeitraum:</b> '' ~ w1_start ~ '' – '' ~ w1_end] %}{% if w2_head %}{% set lines = lines
-        + [''• <b>Zusätzlich:</b> '' ~ w2_head] %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b> ''
-        ~ w3_head] %}{% endif %}{% if w1_desc %}{% set lines = lines + ['''', w1_desc] %}{% endif %}{% if w1_instr %}{% set
-        lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines = lines + ['''', ''<i>Aktuell: '' ~
-        cur_temp ~ '' °C ('' ~ cur_wx ~ '')</i>''] %}{{ lines | join(''\n'') }}'
+      fallback_html: '{% set lines = [sev_badge ~ '' <b>(Stufe '' ~ warn_level ~ ''/4 · '' ~ region ~ '')</b>'', '''', ''•
+        <b>'' ~ w1_head ~ ''</b>'', ''• <b>Zeitraum:</b> '' ~ w1_start ~ '' – '' ~ w1_end] %}{% if w2_head %}{% set lines
+        = lines + [''• <b>Zusätzlich:</b> '' ~ w2_head] %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b>
+        '' ~ w3_head] %}{% endif %}{% if w1_desc %}{% set lines = lines + ['''', w1_desc] %}{% endif %}{% if w1_instr %}{%
+        set lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines = lines + ['''', ''<i>Aktuell:
+        '' ~ cur_temp ~ '' °C ('' ~ cur_wx ~ '')</i>''] %}{{ lines | join(''\n'') }}'
   - action: script.notify_hermes_smart
     data:
       topic: commute
@@ -6897,14 +7346,14 @@
       pixel_push: false
       urgent: false
       tag: dwd_warning
-      dedup_key: 'dwd_warn_{{ warn_level }}_{{ warn_count }}_{{ w1_head | slugify }}'
+      dedup_key: dwd_warn_{{ warn_level }}_{{ warn_count }}_{{ w1_head | slugify }}
       cooldown_minutes: 360
       category: weather_warning
       ai_tone: friendly_group
-      ai_instructions: 'Erstelle eine kurze, übersichtliche, freundliche deutsche Telegram-Nachricht (HTML: nur <b>, <i>, Zeilenumbrüche,
-        KEIN Markdown ** oder *) für die Freundesgruppe "5 Freunde" über die aktuelle DWD-Wetterwarnung. Max. 6 Zeilen,
-        sehr gut scannbar: Titel mit passendem Emoji + Stufe, Zeitraum in deutscher Lokalzeit, alle Warnungen kurz genannt,
-        1 knapper Praxis-Tipp (z. B. Balkon/Sachen sichern/Straße glatt). Keine erfundenen Fakten, keine ISO-Zeitstempel.'
+      ai_instructions: 'Erstelle eine kurze, übersichtliche, freundliche deutsche Telegram-Nachricht (HTML: nur <b>, <i>,
+        Zeilenumbrüche, KEIN Markdown ** oder *) für die Freundesgruppe "5 Freunde" über die aktuelle DWD-Wetterwarnung. Max.
+        6 Zeilen, sehr gut scannbar: Titel mit passendem Emoji + Stufe, Zeitraum in deutscher Lokalzeit, alle Warnungen kurz
+        genannt, 1 knapper Praxis-Tipp (z. B. Balkon/Sachen sichern/Straße glatt). Keine erfundenen Fakten, keine ISO-Zeitstempel.'
       ai_context: 'Region: {{ region }} | Stufe: {{ warn_level }}/4 | Anzahl Warnungen: {{ warn_count }} | Warnung 1: {{ w1_head
         }} | Zeitraum: {{ w1_start }} bis {{ w1_end }} | Details: {{ w1_desc }} | DWD-Hinweis: {{ w1_instr }} | Warnung 2:
         {{ w2_head }} | Warnung 3: {{ w3_head }} | Aktuelles Wetter: {{ cur_temp }} °C, {{ cur_wx }}'
@@ -7692,18 +8141,18 @@
       is_gloomy: '{{ wx in [''cloudy'', ''rainy'', ''pouring'', ''snowy'', ''snowy-rainy'', ''fog'', ''hail'', ''lightning'',
         ''lightning-rainy''] }}'
       late_dim: '{{ 1 if (sleep or h >= 23 or h < 6) else (2 if h >= 20 else 3) }}'
-      sat_cap: '{{ 0.55 if late_dim == 1 else (0.72 if late_dim == 2 else 0.85) }}'
+      sat_cap: '{{ 0.45 if late_dim == 1 else (0.60 if late_dim == 2 else 0.75) }}'
       amb_boost: '{{ 12 if (lux >= 2500 and avg_cov > 20) else (8 if (lux >= 500 and avg_cov > 25) else (5 if (elev > 0 and
         avg_cov > 40) else (3 if avg_cov > 40 else 0))) }}'
       wx_boost: '{{ 5 if (is_gloomy and late_dim == 3) else 0 }}'
       guest_boost: '{{ 12 if guest else 0 }}'
-      target_bri: '{% set base = 26 if late_dim == 1 else (40 if late_dim == 2 else 55) %} {% set raw = base + (amb_boost
-        | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 52 if late_dim == 3 else (25 if guest else 25)
-        %} {{ ([floor_v, ([90, raw] | min)] | max) | int }}'
+      target_bri: '{% set base = 20 if late_dim == 1 else (30 if late_dim == 2 else 42) %} {% set raw = base + (amb_boost
+        | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 38 if late_dim == 3 else 18 %} {{ ([floor_v, ([72,
+        raw] | min)] | max) | int }}'
       last_sync_ts: '{{ state_attr(''input_datetime.tv_screensaver_last_sync'', ''timestamp'') | float(0) }}'
-      rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 10 }}'
+      rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 20 }}'
       override_ok: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0)))
-        > ((states(''input_number.smart_manual_override_minutes'') | float(45)) * 60) }}'
+        > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       dark_or_covered: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'',
         ''off'') }}'
       no_media_playing: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'',
@@ -7742,6 +8191,14 @@
         entity_id: input_datetime.tv_screensaver_last_sync
       data:
         timestamp: '{{ now().timestamp() }}'
+    - if:
+      - condition: template
+        value_template: '{{ is_state(''switch.fernseher_leds_dreamview'', ''on'') }}'
+      then:
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: switch.fernseher_leds_dreamview
     - if:
       - condition: template
         value_template: '{{ is_state(''switch.fernseher_leds_music_mode'', ''on'') }}'
@@ -7801,6 +8258,15 @@
           brightness_pct: '{{ target_bri | int }}'
           rgb_color: '{{ avg_rgb }}'
           transition: 5
+    - action: adaptive_lighting.set_manual_control
+      continue_on_error: true
+      data:
+        entity_id: switch.adaptive_lighting_wohnzimmer
+        lights:
+        - light.stehlampe
+        - light.led_stehlampe
+        - light.fernseher_leds
+        manual_control: true
 - id: smart_audio_handoff_clock_to_tv
   alias: 'Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher'
   description: 'Wenn der Fernseher aus/sleep eingeschaltet wird und Musik auf der Wohnzimmer Uhr laeuft, wird die Wiedergabe
@@ -8227,6 +8693,15 @@
     entity_id: sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls
     above: 0
     id: rewe_recall
+  - trigger: state
+    entity_id: binary_sensor.ha_sentinel_security_advisory_alert
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    for:
+      minutes: 5
+    id: sentinel_security
   conditions: []
   actions:
   - choose:
@@ -8310,6 +8785,20 @@
           ai_instructions: Informiere Fabian knapp über aktive Produktrückrufe bei REWE Zorneding.
           message: REWE Zorneding meldet <b>{{ states('sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls')
             }}</b> aktive(n) Produktrückruf(e).
+    - conditions:
+      - condition: trigger
+        id: sentinel_security
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: ha_sentinel_security
+          parse_mode: HTML
+          pixel_push: true
+          dedup_key: ha_sentinel_security_advisory
+          cooldown_minutes: 360
+          title: 🛡️ HA Sentinel Security Advisory
+          message: 'Aktive Sicherheitswarnung erkannt (Findings: <b>{{ states(''sensor.ha_sentinel_security_findings'') }}</b>).'
 - id: smart_boulderwelt_quiet_alert
   alias: 'Sport: 🧗 Boulderwelt gerade ungewöhnlich leer (Pausiert)'
   description: Meldet nachmittags/abends, wenn Boulderwelt Ost oder Süd ≥30 % unter dem Wochentags-2h-Durchschnitt liegt —
@@ -8343,3 +8832,333 @@
 
         • Ost: <b>{{ states(''sensor.boulderwelt_munchen_ost_occupancy'') }}%</b> | Süd: <b>{{ states(''sensor.boulderwelt_munchen_sud_occupancy'')
         }}%</b>'
+- id: agy_headless_fleet_events
+  alias: 'Antigravity: Flotten-Events, ToS/Re-Auth, Quota-Handoff & Resume'
+  description: Leitet Events von ha-agy-headless (ToS/Re-Auth dringend mit Link, Quota-Handoff, Fehlerdiagnose, unterbrochene
+    Tasks mit /agy_resume, Account-Wechsel im Digest) ohne Secret-Tags weiter.
+  mode: queued
+  max: 10
+  triggers:
+  - trigger: event
+    event_type: agy_headless_tos_alert
+    id: tos_alert
+  - trigger: event
+    event_type: agy_headless_reauth_required
+    id: reauth
+  - trigger: event
+    event_type:
+    - agy_headless_quota_exhausted
+    - agy_headless_handoff_triggered
+    id: quota_handoff
+  - trigger: event
+    event_type: agy_headless_failure_diagnosed
+    id: failure_diag
+  - trigger: event
+    event_type: agy_headless_unfinished_task
+    id: unfinished_task
+  - trigger: event
+    event_type:
+    - agy_headless_account_switched
+    - agy_headless_account_reactivated
+    id: account_switched
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id:
+        - tos_alert
+        - reauth
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: agy_auth
+          parse_mode: HTML
+          urgent: true
+          pixel_push: true
+          dedup_key: agy_auth_{{ trigger.id }}_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet'))
+            }}
+          cooldown_minutes: 15
+          title: ⚠️ Antigravity {{ 'ToS / Verification Alert' if trigger.id == 'tos_alert' else 'Re-Auth erforderlich' }}
+          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', trigger.event.data.get(''entry_id'',
+            ''unknown''))) | e }}</b>
+
+            👤 Account: <code>{{ trigger.event.data.get(''email'', trigger.event.data.get(''active_account'', ''unknown''))
+            | e }}</code>
+
+            ❗ Grund: {{ trigger.event.data.get(''reason'', trigger.id) | e }}{% if trigger.event.data.get(''validation_url'')
+            %}
+
+            🔗 Verify: {{ trigger.event.data.get(''validation_url'') | e }}{% endif %}'
+    - conditions:
+      - condition: trigger
+        id: quota_handoff
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: agy_quota
+          parse_mode: HTML
+          priority: normal
+          dedup_key: agy_quota_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
+          cooldown_minutes: 30
+          title: 🔄 Antigravity Quota / Handoff
+          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e
+            }}</b>
+
+            👤 Account: <code>{{ trigger.event.data.get(''active_account'', ''unknown'') | e }}</code>
+
+            📊 Pool: {{ trigger.event.data.get(''healthy_accounts'', ''?'') }}/{{ trigger.event.data.get(''total_accounts'',
+            ''?'') }} gesund{% if trigger.event.data.get(''next_available_account'') %}
+
+            ⏳ Next Ready: {{ trigger.event.data.get(''next_available_account'') | e }}{% endif %}{% if trigger.event.data.get(''target_node'')
+            %}
+
+            🤖 Fallback: {{ trigger.event.data.get(''target_node'') | e }}{% endif %}'
+    - conditions:
+      - condition: trigger
+        id: unfinished_task
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: agy_unfinished
+          parse_mode: HTML
+          priority: normal
+          dedup_key: agy_unfinished_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
+          cooldown_minutes: 60
+          title: ⏸️ Antigravity Task unterbrochen
+          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e
+            }}</b>
+
+            📝 Details: {{ trigger.event.data.get(''reason'', trigger.event.data.get(''summary'', ''Bitte fortsetzen'')) |
+            e }}'
+          inline_keyboard:
+          - ▶️ Task fortsetzen:/agy_resume
+    - conditions:
+      - condition: trigger
+        id: failure_diag
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: agy_diag
+          parse_mode: HTML
+          priority: normal
+          dedup_key: agy_fail_diag
+          cooldown_minutes: 30
+          title: 🩺 Antigravity Fehlerdiagnose
+          message: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''diagnosis'', ''Diagnose verfügbar''))
+            | e }}'
+    - conditions:
+      - condition: trigger
+        id: account_switched
+      - condition: template
+        value_template: '{% set frm = (trigger.event.data.get(''from_email'', '''') | string | trim | lower) %}{% set to_em
+          = (trigger.event.data.get(''to_email'', trigger.event.data.get(''email'', '''')) | string | trim | lower) %}{{ to_em
+          != '''' and frm != to_em }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          priority: digest
+          parse_mode: HTML
+          dedup_key: agy_switch_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
+          cooldown_minutes: 15
+          title: ✅ Antigravity Account gewechselt
+          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e
+            }}</b>
+
+            👤 Neu: <code>{{ trigger.event.data.get(''to_email'', trigger.event.data.get(''email'', ''unknown'')) | e }}</code>'
+- id: omnidesk_peripherals_state_sync
+  alias: 'Smart Desk: OmniDesk Peripherie-Status bei PC-Offline zurücksetzen'
+  description: Setzt beibehaltene MQTT-Zustände (RGB, Ambilight, Standby-Mode, Case Light, Logitech) sauber auf OFF zurück,
+    sobald der Gaming-PC offline ist.
+  mode: restart
+  triggers:
+  - trigger: mqtt
+    topic: omnidesk/gaming_pc/availability
+    payload: offline
+    id: offline
+  - trigger: state
+    entity_id: binary_sensor.schlafzimmer_pc_active
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
+    for:
+      minutes: 3
+    id: pc_off
+  conditions: []
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/main_rgb/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/side_bar/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/alert_overlay/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/screen_power/state
+      payload: 'OFF'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/pc/case_light/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/ambilight/light/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/ambilight/mirror/state
+      payload: 'OFF'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/ambilight/desk_glow/state
+      payload: 'OFF'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/ambilight/standby/state
+      payload: 'off'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/logitech/led/state
+      payload: '{"state": "OFF"}'
+      qos: 1
+      retain: true
+  - action: mqtt.publish
+    data:
+      topic: omnidesk/gaming_pc/logitech/smartshift/state
+      payload: 'OFF'
+      qos: 1
+      retain: true
+- id: smart_kitchen_voice_timer_bridge
+  alias: 'Küche & Wohnen: Google Home Timer Cross-Room & HUD Alarm'
+  description: Überträgt ablaufende Google-Home-Timer (Küche/Wohnzimmer/Schlafzimmer) auf Pixel 10 Pro, GamaKay/Switch HUD
+    und bei Bedarf raumübergreifend per Ansage.
+  mode: parallel
+  max: 5
+  triggers:
+  - trigger: state
+    entity_id:
+    - event.kuche_kuche_lautsprecher_timer_ereignisse
+    - event.wohnzimmer_wohnzimmer_uhr_timer_ereignisse
+    - event.schlafzimmer_schlafzimmer_audio_timer_ereignisse
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.fabian_home
+    state: 'on'
+  - condition: template
+    value_template: '{{ (state_attr(trigger.entity_id, ''event_type'') | default('''', true) | lower) == ''ringing'' }}'
+  actions:
+  - variables:
+      src_name: '{{ ''Küche'' if ''kuche'' in trigger.entity_id else (''Wohnzimmer'' if ''wohnzimmer'' in trigger.entity_id
+        else ''Schlafzimmer'') }}'
+  - action: script.notify_ambient_hud
+    continue_on_error: true
+    data:
+      title: ⏲️ Timer!
+      message: '{{ src_name }} Timer abgelaufen'
+      color:
+      - 255
+      - 140
+      - 0
+  - action: notify.mobile_app_pixel_10_pro
+    continue_on_error: true
+    data:
+      title: ⏲️ Timer abgelaufen ({{ src_name }})
+      message: Dein Google Home Timer in {{ src_name }} klingelt!
+      data:
+        ttl: 0
+        priority: high
+        tag: gh_timer_{{ src_name | lower }}
+  - if:
+    - condition: template
+      value_template: '{{ ''kuche'' in trigger.entity_id }}'
+    - condition: or
+      conditions:
+      - condition: state
+        entity_id: binary_sensor.schlafzimmer_pc_active
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.wohnzimmer_tv_active
+        state: 'on'
+    then:
+    - action: script.announce_google_home_smart
+      data:
+        message: Dein Timer in der Küche ist abgelaufen!
+- id: smart_desk_focus_meeting_hud
+  alias: 'Büro & Gaming: Lautloser Kalender-Countdown auf Tastatur-HUD & Switch'
+  description: Zeigt 5 Minuten vor Terminen (Arbeit, Privat, Volleyball) einen stillen visuellen Hinweis auf GamaKay TFT &
+    Nintendo Switch, ohne Audio/Telegram-Spam.
+  mode: parallel
+  max: 3
+  triggers:
+  - trigger: calendar
+    entity_id: calendar.pari_it_support
+    event: start
+    offset: -00:05:00
+  - trigger: calendar
+    entity_id: calendar.votgaming_kalender
+    event: start
+    offset: -00:05:00
+  - trigger: calendar
+    entity_id: calendar.volleyballtraining
+    event: start
+    offset: -00:05:00
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.fabian_home
+    state: 'on'
+  - condition: template
+    value_template: '{{ not (trigger.calendar_event.all_day | default(false)) }}'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: binary_sensor.schlafzimmer_pc_active
+      state: 'on'
+    - condition: state
+      entity_id: binary_sensor.nintendo_switch_game_running
+      state: 'on'
+  actions:
+  - action: script.notify_ambient_hud
+    continue_on_error: true
+    data:
+      title: 📅 In 5 Min
+      message: '{{ trigger.calendar_event.summary | default(''Termin'', true) | truncate(36) }}'
+      color:
+      - 0
+      - 210
+      - 255

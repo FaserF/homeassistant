@@ -272,6 +272,26 @@
            and ((ost_now > 0 and ost_avg >= 15 and ost_now <= (ost_avg * 0.7))
                 or (sued_now > 0 and sued_avg >= 15 and sued_now <= (sued_avg * 0.7))) }}
 
+    - name: "HA Boot Settled"
+      unique_id: ha_boot_settled
+      icon: mdi:check-circle-outline
+      state: >
+        {% set ts = state_attr('input_datetime.ha_last_boot_at', 'timestamp') | float(0) %}
+        {{ ts > 0 and (now().timestamp() - ts) > 90 }}
+
+    - name: "Cooking Appliance Active"
+      unique_id: cooking_appliance_active
+      device_class: heat
+      icon: mdi:stove
+      state: >
+        {% set rice_left = states('sensor.chunmi_eh1_f9ef_left_time') | float(0) %}
+        {% set rice_st = states('sensor.chunmi_eh1_f9ef_cooker') | lower %}
+        {% set fry_left = states('sensor.careli_maf05a_d482_left_time') | float(0) %}
+        {% set fry_st = states('sensor.careli_maf05a_d482_air_fryer') | lower %}
+        {{ is_state('timer.kohleanzunder', 'active')
+           or (has_value('sensor.chunmi_eh1_f9ef_left_time') and rice_left >= 1 and rice_st not in ['idle', 'off', 'standby', 'keep warm', 'keep_warm'])
+           or (has_value('sensor.careli_maf05a_d482_left_time') and fry_left >= 1 and fry_st not in ['idle', 'off', 'standby', 'shutdown']) }}
+
 - triggers:
     - trigger: time_pattern
       hours: /1

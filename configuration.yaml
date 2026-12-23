@@ -272,9 +272,9 @@ intent_script:
           Leider kann ich das Handy von {{ target_name }} nicht suchen.
         {%- endif -%}
     action:
-      - action: automation.trigger
+      - action: input_button.press
         target:
-          entity_id: automation.find_fabians_phone_by_sound
+          entity_id: input_button.find_fabian_s_phone_by_sound
   vacuum_room_cleaning:
     speech:
       text: Starte manuelle Raumreinigung in {{ Room | default('Wohnzimmer', true) }}.
@@ -342,6 +342,10 @@ input_boolean:
     name: Waschmaschine Ausleeren
     initial: false
     icon: mdi:washing-machine-alert
+  keep_fabian_pc_awake:
+    name: Fabian PC Wach Halten (Einmalig)
+    initial: false
+    icon: mdi:desktop-classic
 
 input_datetime:
   tv_screensaver_last_sync:
@@ -354,3 +358,8 @@ input_datetime:
     has_date: true
     has_time: true
     icon: mdi:clock-start
+  ha_last_boot_at:
+    name: Home Assistant Letzter Start
+    has_date: true
+    has_time: true
+    icon: mdi:restart
