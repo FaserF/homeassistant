@@ -8,9 +8,9 @@
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml)
+[![HA Config Check](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/releases)
-[![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)](#-license)
 [![Hermes Agent](https://img.shields.io/badge/managed_by-Hermes_Fleet_AI-blue.svg)](https://github.com/apps/faserf-hermes-agent)
 [![Documentation](https://img.shields.io/badge/docs-Astro_Starlight-blue.svg?style=flat-square)](https://faserf.github.io/homeassistant/)
 <!-- ha-marketplace:exclude-end -->
@@ -110,5 +110,5 @@ Contributions, issues, and feature requests are welcome via the [issues page](ht
 
 ## 📄 License
 
-Distributed under the [MIT License](LICENSE).
+Distributed under the MIT License.
 <!-- readme:footer-end -->
