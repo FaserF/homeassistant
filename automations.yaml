@@ -4929,15 +4929,16 @@
         is not none and target_forecast.temperature is defined) else ''unbekannt'' }}'
       dusk_str: '{{ as_timestamp(state_attr(''sun.sun'', ''next_dusk''), 0) | timestamp_custom(''%H:%M'', true) if state_attr(''sun.sun'',
         ''next_dusk'') else ''unbekannt'' }}'
-  - action: ai_task.generate_data
+  - action: script.omniroute_smart_text
     continue_on_error: true
     response_variable: ai_loc_poll
     data:
-      entity_id: ai_task.hermes_agent_gateway_task_engine
-      task_name: 5 Freunde Location Poll Frage
-      instructions: 'Schreibe eine lockere deutsche Umfrage-Frage für die Freundesgruppe ''5 Freunde''. Anlass: ''{{ event_data.summary
-        | default(''Gruppentreffen'') }}'' am {{ event_weekday }}. Wetter: {{ weather_desc }}. Sonnenuntergang ca. {{ dusk_str
-        }} Uhr. Max 250 Zeichen, 1-3 Emojis, nur die Frage.'
+      instructions: 'Schreibe eine lockere deutsche Umfrage-Frage für die Freundesgruppe "5 Freunde" (max. 250 Zeichen, 1-3 Emojis, nur die Frage).'
+      context: 'Anlass: {{ event_data.summary | default(''Gruppentreffen'') }} am {{ event_weekday }} | Wetter: {{ weather_desc }} | Sonnenuntergang ca. {{ dusk_str }} Uhr'
+      tone: friendly_group
+      output_format: plain
+      max_chars: 280
+      fallback_text: 'Servus Bande! Am {{ event_weekday }} steht unser Gruppentreffen an ({{ weather_desc }}). Wo starten wir?'
   - choose:
     - conditions:
       - condition: template
@@ -4947,9 +4948,7 @@
       - action: script.notify_hermes_poll
         data:
           chat_id: group:5friends
-          question: '{% set ai_q = (ai_loc_poll.data | default('''', true) | string | trim) if ai_loc_poll is defined and
-            ai_loc_poll else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! ☀️ Am '' ~ event_weekday
-            ~ '' steht unser Gruppentreffen an ('' ~ weather_desc ~ ''). Wo starten wir? 🍻'') }}'
+          question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and ai_loc_poll is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! ☀️ Am '' ~ event_weekday ~ '' steht unser Gruppentreffen an ('' ~ weather_desc ~ ''). Wo starten wir? 🍻'') }}'
           options:
           - See 🌊
           - Weiher
@@ -4965,9 +4964,7 @@
     - action: script.notify_hermes_poll
       data:
         chat_id: group:5friends
-        question: '{% set ai_q = (ai_loc_poll.data | default('''', true) | string | trim) if ai_loc_poll is defined and ai_loc_poll
-          else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! 🤙 Am '' ~ event_weekday ~ '' ist wieder
-          Gruppentreffen ('' ~ weather_desc ~ ''). Wo machen wir es uns gemütlich? 🛋️'') }}'
+        question: '{% set ai_q = (ai_loc_poll.text | default('''', true) | string | trim) if (ai_loc_poll is defined and ai_loc_poll is mapping) else '''' %}{{ ai_q if 10 < (ai_q | length) <= 290 else (''Servus Bande! 🤙 Am '' ~ event_weekday ~ '' ist wieder Gruppentreffen ('' ~ weather_desc ~ ''). Wo machen wir es uns gemütlich? 🛋️'') }}'
         options:
         - Fabi
         - Kai & Adri
@@ -6381,26 +6378,19 @@
         - condition: template
           value_template: '{{ (bdays | length) > 0 }}'
         then:
-        - action: ai_task.generate_data
-          continue_on_error: true
-          response_variable: bday_ai
-          data:
-            entity_id: ai_task.hermes_agent_gateway_task_engine
-            task_name: birthday_wish
-            instructions: 'Schreibe einen kurzen, herzlichen Geburtstagswunsch auf Deutsch (max. 2 Sätze) für: {{ bdays |
-              join('', '') }}'
         - action: script.notify_hermes_smart
           data:
             topic: comms
             title: 🎂 Geburtstag heute!
-            message: '{{ bdays | join('', '') }}
-
-
-              {% if bday_ai is defined and bday_ai.data is defined %}{{ bday_ai.data }}{% endif %}'
+            message: 'Heute hat Geburtstag: <b>{{ bdays | join('', '') }}</b>. Alles Gute! 🎉'
+            parse_mode: HTML
             priority: normal
             dedup_key: birthday_reminder
             cooldown_minutes: 720
             category: personal_admin
+            ai_tone: friendly_group
+            ai_instructions: 'Schreibe eine kurze, herzliche Geburtstagserinnerung für Fabian mit einem kopierbaren 2-Sätze-Wunsch auf Deutsch.'
+            ai_context: 'Geburtstagskinder heute: {{ bdays | join('', '') }}'
     - conditions:
       - condition: trigger
         id: paperless_check
