@@ -1,7 +1,12 @@
 # Public-repo-safe dynamic attribute intelligence template sensors
 # Uses integration_entities(...) lookups with zero private domains, IPs, or IDs.
 
-- sensor:
+- triggers:
+    - trigger: time_pattern
+      minutes: /5
+    - trigger: homeassistant
+      event: start
+  sensor:
     - name: "Smart Unavailable Entities Count"
       unique_id: smart_unavailable_entities_count
       icon: mdi:alert-rhombus-outline
@@ -33,6 +38,7 @@
           {% endfor %}
           {{ ns.counts }}
 
+- sensor:
     - name: "Smart Portfolio Unrealized PnL"
       unique_id: smart_portfolio_unrealized_pnl
       unit_of_measurement: "EUR"
