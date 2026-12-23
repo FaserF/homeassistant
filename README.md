@@ -8,7 +8,7 @@
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/homeassistant/actions/workflows/lint.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/lint.yml)
+[![CI](https://github.com/FaserF/homeassistant/actions/workflows/close-fixed-issues.yaml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/close-fixed-issues.yaml)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/releases)
 ![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)
 [![Hermes Agent](https://img.shields.io/badge/managed_by-Hermes_Fleet_AI-blue.svg)](https://github.com/apps/faserf-hermes-agent)
