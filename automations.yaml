@@ -2509,8 +2509,10 @@
       minutes: 10
   - trigger: template
     id: wake_alarm_pre
-    value_template: '{{ has_value(''sensor.pixel_10_pro_next_alarm'') and as_timestamp(states(''sensor.pixel_10_pro_next_alarm''),
-      0) > 0 and 0 < (as_timestamp(states(''sensor.pixel_10_pro_next_alarm''), 0) - now().timestamp()) <= 300 }}'
+    value_template: '{{ has_value(''sensor.pixel_10_pro_next_alarm'') and (state_attr(''sensor.pixel_10_pro_next_alarm'',
+      ''Package'') | default('''', true)) in [''com.google.android.deskclock'', ''com.android.deskclock'', ''com.urbandroid.sleep'',
+      ''com.sec.android.app.clockpackage''] and as_timestamp(states(''sensor.pixel_10_pro_next_alarm''), 0) > 0 and 0 < (as_timestamp(states(''sensor.pixel_10_pro_next_alarm''),
+      0) - now().timestamp()) <= 300 }}'
   - trigger: state
     entity_id: binary_sensor.pixel_10_pro_is_charging
     from: 'on'
@@ -2596,8 +2598,18 @@
         state: 'off'
       - condition: or
         conditions:
-        - condition: trigger
-          id: wake_alarm_pre
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: wake_alarm_pre
+          - condition: or
+            conditions:
+            - condition: state
+              entity_id: input_boolean.sleep_mode_active
+              state: 'on'
+            - condition: state
+              entity_id: binary_sensor.fabian_sleeping
+              state: 'on'
         - condition: and
           conditions:
           - condition: trigger
@@ -2618,11 +2630,15 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.sleep_mode_active
-      - action: switch.turn_off
-        target:
-          entity_id:
-          - switch.adaptive_lighting_sleep_mode_schlafzimmer
-          - switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - if:
+        - condition: template
+          value_template: '{{ now().hour >= 6 or is_state(''binary_sensor.dark_outside'', ''off'') }}'
+        then:
+        - action: switch.turn_off
+          target:
+            entity_id:
+            - switch.adaptive_lighting_sleep_mode_schlafzimmer
+            - switch.adaptive_lighting_sleep_mode_wohnzimmer
       - if:
         - condition: state
           entity_id: binary_sensor.dark_outside

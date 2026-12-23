@@ -211,7 +211,9 @@
         {% elif is_state('binary_sensor.workday_sensor', 'off') %}
           false
         {% else %}
-          {% set alarm_dt = as_datetime(states('sensor.pixel_10_pro_next_alarm'), none) %}
+          {% set alarm_pkg = state_attr('sensor.pixel_10_pro_next_alarm', 'Package') | default('', true) %}
+          {% set is_real_alarm = alarm_pkg in ['com.google.android.deskclock', 'com.android.deskclock', 'com.urbandroid.sleep', 'com.sec.android.app.clockpackage'] %}
+          {% set alarm_dt = as_datetime(states('sensor.pixel_10_pro_next_alarm'), none) if is_real_alarm else none %}
           {% if alarm_dt is not none %}
             {% set al = alarm_dt | as_local %}
             {% set mins = al.hour * 60 + al.minute %}
