@@ -8,7 +8,7 @@
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml)
+[![CI](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/releases)
 [![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)](LICENSE)
 [![Hermes Agent](https://img.shields.io/badge/managed_by-Hermes_Fleet_AI-blue.svg)](https://github.com/apps/faserf-hermes-agent)
@@ -17,26 +17,26 @@
 
 my personal homeassistant config files.
 
-## 🧭 Quick Links
+## ðŸ§­ Quick Links
 
 | | | | |
 | :--- | :--- | :--- | :--- |
-| [📖 Docs](https://faserf.github.io/homeassistant/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/homeassistant/issues) |
-| [🛡️ Security](SECURITY.md) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
+| [ðŸ“– Docs](https://faserf.github.io/homeassistant/) | [âœ¨ Features](#-features) | [ðŸ“¦ Installation](#-installation) | [ðŸ› Issues](https://github.com/FaserF/homeassistant/issues) |
+| [ðŸ›¡ï¸ Security](SECURITY.md) | [ðŸ¤ Contributing](#-contributing) | [â¤ï¸ Support](#-support-this-project) | [ðŸ“„ License](#-license) |
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## 📖 Documentation & Guides
+## ðŸ“– Documentation & Guides
 
-> Browse the interactive documentation UI at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** — featuring full-text search, dark/light mode, configuration guides, and FAQ.
+> Browse the interactive documentation UI at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** â€” featuring full-text search, dark/light mode, configuration guides, and FAQ.
 
-[🛡️ Security](https://faserf.github.io/homeassistant/security/)
+[ðŸ›¡ï¸ Security](https://faserf.github.io/homeassistant/security/)
 <!-- readme:docs-end -->
 
 <!-- readme:custom-start -->
 This repository contains my personal **Home Assistant** configuration files.
 
-## Custom Integrations 🧩
+## Custom Integrations ðŸ§©
 
 ### Backend (HACS)
 - **[HACS](https://github.com/hacs/integration)**: Home Assistant Community Store.
@@ -57,14 +57,14 @@ This repository contains my personal **Home Assistant** configuration files.
 - **[Animated Background](https://github.com/Villhellm/lovelace-animated-background)**
 - **[Animated Weather Card](https://github.com/bramkragten/weather-card)**
 
-## Licensed 📄
+## Licensed ðŸ“„
 
 MIT License (c) 2025 FaserF.
 Tested on **x64 Server**.
 <!-- readme:custom-end -->
 
 <!-- readme:install-start -->
-## 📦 Installation
+## ðŸ“¦ Installation
 
 ```bash
 git clone https://github.com/FaserF/homeassistant.git
@@ -73,9 +73,9 @@ cd homeassistant
 <!-- readme:install-end -->
 
 <!-- readme:support-start -->
-## ❤️ Support This Project
+## â¤ï¸ Support This Project
 
-> I maintain this project in my **free time** — bug hunting, new features, and testing on real hardware. Every donation helps keep open-source projects independent and 100% free.
+> I maintain this project in my **free time** â€” bug hunting, new features, and testing on real hardware. Every donation helps keep open-source projects independent and 100% free.
 
 <div align="center">
 
@@ -88,19 +88,19 @@ More sponsorship options: [https://github.com/sponsors/FaserF](https://github.co
 <!-- readme:support-end -->
 
 <!-- readme:footer-start -->
-## 🤖 Autonomous Agent Commands
+## ðŸ¤– Autonomous Agent Commands
 
 Interact with `faserf-hermes-agent[bot]` in issues and pull requests:
 
-- `@faserf-hermes-agent review` — Request an on-demand automated code review.
-- `@faserf-hermes-agent resolve` — Request autonomous investigation and bugfix PR generation.
-- `@faserf-hermes-agent help` — Display supported commands and capabilities.
+- `@faserf-hermes-agent review` â€” Request an on-demand automated code review.
+- `@faserf-hermes-agent resolve` â€” Request autonomous investigation and bugfix PR generation.
+- `@faserf-hermes-agent help` â€” Display supported commands and capabilities.
 
-## 🤝 Contributing
+## ðŸ¤ Contributing
 
 Contributions, issues, and feature requests are welcome via the [issues page](https://github.com/FaserF/homeassistant/issues).
 
-## 📄 License
+## ðŸ“„ License
 
 Distributed under the [MIT License](LICENSE).
 <!-- readme:footer-end -->
