@@ -60,7 +60,7 @@ omniroute_smart_text:
         lim: "{{ max_chars | default(1200, true) | int(1200) }}"
         fmt_rule: >-
           {% if fmt == 'html' %}
-            Format: sauberes Telegram-HTML (nur <b>, <i>, <code>; KEIN Markdown ** oder ##; keine eigene Überschrift voranstellen).
+            Format: sauberes Telegram-HTML (nur <b>, <i>, <code>, <blockquote expandable>; KEIN rohes Markdown ** oder ##; keine eigene Überschrift voranstellen).
           {% elif fmt == 'whatsapp' %}
             Format: WhatsApp-Text (nur *fett*, _kursiv_, Emojis; KEIN HTML <b>/<i>).
           {% else %}
@@ -68,16 +68,17 @@ omniroute_smart_text:
           {% endif %}
         tone_rule: >-
           {% if tn == 'polite_external' %}
-            Ton: freundlich, höflich, präzise und zuverlässig auf Deutsch (für Vermieter/externe Gruppen).
+            Ton: freundlich, respektvoll, präzise und zuverlässig auf Deutsch, konsequent per Du, niemals förmlich oder gesiezt (für externe Gruppen/Kontakte).
           {% elif tn == 'friendly_group' %}
-            Ton: locker, motivierend, leicht humorvoll und klar auf Deutsch (für Freunde/Sportgruppen).
+            Ton: locker, motivierend, leicht humorvoll und klar auf Deutsch per Du (für Freunde/Sportgruppen).
           {% elif tn == 'urgent_alert' %}
-            Ton: glasklar, handlungsorientiert, sofort verständlich auf Deutsch (für kritische Alarme).
+            Ton: glasklar, handlungsorientiert, sofort verständlich auf Deutsch per Du (für kritische Alarme).
           {% else %}
-            Ton: persönlich für Fabian, smart, prägnant, hilfreich auf Deutsch (kein unnötiges Geschwafel).
+            Ton: persönlich für Fabian, smart, prägnant, hilfreich auf Deutsch per Du (kein unnötiges Geschwafel).
           {% endif %}
+        identity_rule: "Identität: ausschließlich Hermes (keine erfundenen Personennamen oder fiktiven Team-Rollen). Anrede: 100 % informelles Deutsch in Du-Form."
         full_prompt: >-
-          {{ tone_rule }} {{ fmt_rule }} Maximal {{ lim }} Zeichen.
+          {{ identity_rule }} {{ tone_rule }} {{ fmt_rule }} Maximal {{ lim }} Zeichen.
           Aufgabe: {{ instructions }}
           {% if context is defined and context %}
           Aktuelle Smart-Home-Daten: {{ context }}
@@ -98,6 +99,9 @@ omniroute_smart_text:
         candidate: >-
           {% set raw = (ai_raw.data | default('', true) | string | trim) if (ai_raw is defined and ai_raw is mapping) else '' %}
           {% set cleaned = raw | regex_replace('(?is)^```[a-z]*\\s*', '') | regex_replace('(?is)\\s*```$', '') | trim %}
+          {% if fmt == 'html' %}
+            {% set cleaned = cleaned | regex_replace('\\*\\*([^*\\n]+)\\*\\*', '<b>\\1</b>') | regex_replace('(?m)^#{1,4}\\s+(.+)$', '<b>\\1</b>') %}
+          {% endif %}
           {{ cleaned }}
         bad_markers:
           - "isn't available"
@@ -354,12 +358,16 @@ notify_hermes_smart:
       selector:
         select:
           options:
-            - smarthome
-            - commute
-            - devices
-            - finance
             - infra
+            - code
+            - smarthome
             - comms
+            - qa
+            - finance
+            - devices
+            - commute
+            - janitor
+            - assistant
     chat_id:
       name: Target Chat Alias or ID
       required: false
@@ -367,9 +375,18 @@ notify_hermes_smart:
       selector:
         text: {}
     priority:
-      name: Priority
+      name: Priority (legacy alias for triage_tier)
       required: false
       default: normal
+      selector:
+        select:
+          options:
+            - urgent
+            - normal
+            - digest
+    triage_tier:
+      name: Triage Tier
+      required: false
       selector:
         select:
           options:
@@ -468,7 +485,29 @@ notify_hermes_smart:
           min: 1
           max: 2147483647
     parse_mode:
-      name: Parse Mode (Markdown / HTML / empty)
+      name: Parse Mode (HTML default / Markdown / plain)
+      required: false
+      default: HTML
+      selector:
+        text: {}
+    expandable_details:
+      name: Optional Expandable Blockquote Details
+      required: false
+      selector:
+        text:
+          multiline: true
+    copy_buttons:
+      name: Optional Bot API 9.x Copy Buttons
+      required: false
+      selector:
+        object: {}
+    checklist:
+      name: Optional Bot API 9.x Checklist Items
+      required: false
+      selector:
+        object: {}
+    effect:
+      name: Optional Telegram Message Effect Key
       required: false
       selector:
         text: {}
@@ -483,9 +522,8 @@ notify_hermes_smart:
       selector:
         text: {}
     feedback:
-      name: Append 1-Tap Feedback Row
+      name: Append 1-Tap Feedback Row (defaults to true for normal tier)
       required: false
-      default: false
       selector:
         boolean: {}
   sequence:
@@ -511,22 +549,40 @@ notify_hermes_smart:
             {{ message }}
           {% endif %}
         eff_parse_mode: >-
-          {% if parse_mode is defined and parse_mode is not none and parse_mode != '' %}
-            {{ parse_mode | string }}
-          {% elif ai_instructions is defined and (ai_instructions | default('', true) | string | trim | length) > 5 %}
-            HTML
+          {% if parse_mode is defined and parse_mode is not none and (parse_mode | string | trim) != '' %}
+            {{ parse_mode | string | trim }}
           {% else %}
-            {{ '' }}
+            HTML
           {% endif %}
         topic_map:
-          smarthome: "305748"
-          commute: "312251"
-          devices: "307361"
-          finance: "307357"
           infra: "312249"
+          code: "305746"
+          smarthome: "305748"
           comms: "312250"
-        eff_urgent: "{{ (urgent | default(false)) or ((priority | default('normal', true)) == 'urgent') }}"
-        eff_priority: "{{ 'urgent' if ((urgent | default(false)) or ((priority | default('normal', true)) == 'urgent')) else (priority | default('normal', true)) }}"
+          qa: "305752"
+          finance: "307357"
+          devices: "307361"
+          commute: "312251"
+          janitor: "307363"
+          assistant: "312252"
+        eff_tier: >-
+          {% if urgent | default(false) %}
+            urgent
+          {% elif triage_tier is defined and triage_tier %}
+            {{ triage_tier | string | lower }}
+          {% elif priority is defined and priority %}
+            {{ priority | string | lower }}
+          {% else %}
+            normal
+          {% endif %}
+        eff_urgent: "{{ eff_tier == 'urgent' }}"
+        eff_priority: "{{ eff_tier }}"
+        eff_feedback: >-
+          {% if feedback is defined and feedback is not none %}
+            {{ feedback | bool(false) }}
+          {% else %}
+            {{ eff_tier == 'normal' }}
+          {% endif %}
         target_chat: "{{ (chat_id | default('fabian', true)) | string | trim }}"
         is_fabian_dm: "{{ target_chat in ['fabian', '649657901', ''] }}"
         target_thread: "{{ topic_map.get(topic | default('smarthome', true), '305748') if is_fabian_dm else '' }}"
@@ -542,11 +598,27 @@ notify_hermes_smart:
         extra_payload: >-
           {% set d = {
             'urgent': eff_urgent,
+            'triage_tier': eff_tier,
+            'topic': topic | default('smarthome', true),
+            'parse_mode': eff_parse_mode,
+            'feedback': eff_feedback | bool(false),
             'dedup_key': eff_dedup,
             'cooldown_minutes': eff_cooldown if eff_dedup else 0
           } %}
           {% if tag is defined and tag %}
             {% set d = dict(d, tag=tag | string, replace_tag=replace_tag | default(true)) %}
+          {% endif %}
+          {% if expandable_details is defined and expandable_details %}
+            {% set d = dict(d, expandable_details=expandable_details | string) %}
+          {% endif %}
+          {% if copy_buttons is defined and copy_buttons %}
+            {% set d = dict(d, copy_buttons=copy_buttons) %}
+          {% endif %}
+          {% if checklist is defined and checklist %}
+            {% set d = dict(d, checklist=checklist) %}
+          {% endif %}
+          {% if effect is defined and effect %}
+            {% set d = dict(d, effect=effect | string) %}
           {% endif %}
           {% if photo_ha_path is defined and photo_ha_path %}
             {% set d = dict(d, photo_ha_path=photo_ha_path | string) %}
@@ -554,14 +626,8 @@ notify_hermes_smart:
           {% if edit_message_id is defined and edit_message_id %}
             {% set d = dict(d, edit_message_id=edit_message_id | int) %}
           {% endif %}
-          {% if eff_parse_mode != '' %}
-            {% set d = dict(d, parse_mode=eff_parse_mode) %}
-          {% endif %}
           {% if category is defined and category %}
             {% set d = dict(d, category=category | string) %}
-          {% endif %}
-          {% if feedback is defined and feedback %}
-            {% set d = dict(d, feedback=feedback | bool(false)) %}
           {% endif %}
           {{ d }}
         notify_payload: >-
@@ -569,10 +635,29 @@ notify_hermes_smart:
             'message': eff_message,
             'title': title | default('', true),
             'chat_id': target_chat if target_chat else 'fabian',
+            'topic': topic | default('smarthome', true),
+            'triage_tier': eff_tier,
+            'parse_mode': eff_parse_mode,
+            'feedback': eff_feedback | bool(false),
             'enrich': enrich | default(false),
             'disable_notification': silent_mode,
             'data': extra_payload
           } %}
+          {% if tag is defined and tag %}
+            {% set p = dict(p, tag=tag | string, replace_tag=replace_tag | default(true)) %}
+          {% endif %}
+          {% if expandable_details is defined and expandable_details %}
+            {% set p = dict(p, expandable_details=expandable_details | string) %}
+          {% endif %}
+          {% if copy_buttons is defined and copy_buttons %}
+            {% set p = dict(p, copy_buttons=copy_buttons) %}
+          {% endif %}
+          {% if checklist is defined and checklist %}
+            {% set p = dict(p, checklist=checklist) %}
+          {% endif %}
+          {% if effect is defined and effect %}
+            {% set p = dict(p, effect=effect | string) %}
+          {% endif %}
           {% if is_fabian_dm %}
             {% set p = dict(p, thread_id=target_thread) %}
           {% endif %}
@@ -606,6 +691,8 @@ notify_hermes_smart:
             - event: smart_digest_add
               event_data:
                 topic: "{{ topic | default('smarthome', true) }}"
+                tag: "{{ tag | default('', true) }}"
+                triage_tier: "{{ eff_tier }}"
                 title: "{{ title | default('', true) }}"
                 message: "{{ eff_message }}"
       default:
@@ -620,6 +707,8 @@ notify_hermes_smart:
             - event: smart_digest_add
               event_data:
                 topic: "{{ topic | default('smarthome', true) }}"
+                tag: "{{ tag | default('', true) }}"
+                triage_tier: "{{ eff_tier }}"
                 title: "{{ title | default('', true) }}"
                 message: "{{ eff_message }}"
         - if:
@@ -643,6 +732,8 @@ notify_hermes_smart:
                     - event: smart_digest_add
                       event_data:
                         topic: "{{ topic | default('smarthome', true) }}"
+                        tag: "{{ tag | default('', true) }}"
+                        triage_tier: "{{ eff_tier }}"
                         title: "{{ title | default('', true) }}"
                         message: "{{ eff_message }}"
         - if:
@@ -716,7 +807,9 @@ hermes_voice_dispatch:
             entity_id: tts.google_de_de
     - action: script.notify_hermes_smart
       data:
-        topic: smarthome
+        topic: assistant
+        tag: voice_dispatch
+        triage_tier: normal
         title: "🎤 Google Home Auftrag"
         message: "<b>Frage:</b> {{ prompt | e }}\n\n🤖 <b>Hermes:</b> {{ final_speech | e }}"
         parse_mode: HTML

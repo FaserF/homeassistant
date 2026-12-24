@@ -2895,18 +2895,25 @@
     data:
       topic: commute
       tag: morning_briefing
+      replace_tag: true
+      triage_tier: normal
       title: ☀️ Guten Morgen Briefing
       priority: normal
       parse_mode: HTML
       category: morning_briefing
       feedback: true
       message: '{{ briefing_res.get(''text'', '''') if (briefing_res is defined and briefing_res is mapping) else '''' }}{%
-        if (h_oracle_digest | length) > 0 %}
+        if (h_oracle_digest | length) > 0 or (q_count | int(0)) > 0 %}
 
 
-        • 🛠️ Oracle Digest ({{ h_oracle_digest | length }}): {% for oi in h_oracle_digest[:4] %}{{ oi.get(''source'',''ops'')
-        }}: {{ oi.get(''message'','''') | truncate(60) | e }}{% if (oi.get(''count'', 1) | int(1)) > 1 %} (×{{ oi.get(''count'',
-        1) }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}'
+        <blockquote expandable><b>📋 Details & Digest ({{ q_count }} gesammelt{% if (h_oracle_digest | length) > 0 %}, {{ h_oracle_digest
+        | length }} Oracle{% endif %})</b>{% if (h_oracle_digest | length) > 0 %}{% for oi in h_oracle_digest[:5] %}
+
+        • 🛠️ {{ oi.get(''source'',''ops'') }}: {{ oi.get(''message'','''') | truncate(80) | e }}{% if (oi.get(''count'',
+        1) | int(1)) > 1 %} (×{{ oi.get(''count'', 1) }}){% endif %}{% endfor %}{% endif %}{% for item in q_items[:6] %}
+
+        • {{ item.get(''title'', '''') | e }}{% if (item.get(''count'', 1) | int(1)) > 1 %} (×{{ item.get(''count'', 1) }}){%
+        endif %}{% endfor %}</blockquote>{% endif %}'
       inline_keyboard:
       - 🏠 Homeoffice:/homeoffice, 🚆 Büro:/office
   - if:
@@ -3157,18 +3164,26 @@
     data:
       topic: smarthome
       tag: evening_digest
+      replace_tag: true
+      triage_tier: normal
       title: 🌙 Abend-Digest ({{ q_count }} gesammelt)
       parse_mode: HTML
       category: evening_digest
       feedback: true
       priority: normal
       message: '{{ (evening_res.get(''text'', '''') if (evening_res is defined and evening_res is mapping) else '''') | regex_replace(''(?is)^<b>[^<]*Abend-Digest[^<]*</b>\s*'',
-        '''') | trim }}{% if (h_oracle_digest | length) > 0 %}
+        '''') | trim }}{% if (h_oracle_digest | length) > 0 or (q_count | int(0)) > 0 %}
 
 
-        • 🛠️ Oracle Digest ({{ h_oracle_digest | length }}): {% for oi in h_oracle_digest[:4] %}{{ oi.get(''source'',''ops'')
-        }}: {{ oi.get(''message'','''') | truncate(60) | e }}{% if (oi.get(''count'', 1) | int(1)) > 1 %} (×{{ oi.get(''count'',
-        1) }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}'
+        <blockquote expandable><b>🗂️ Gesammelte Einträge ({{ q_count }}{% if (h_oracle_digest | length) > 0 %}, {{ h_oracle_digest
+        | length }} Oracle{% endif %})</b>{% for item in q_items[:8] %}
+
+        • [{{ item.get(''last_updated'', item.get(''time'', '''')) }}] {{ item.get(''title'', '''') | e }}{% if (item.get(''count'',
+        1) | int(1)) > 1 %} (×{{ item.get(''count'', 1) }}){% endif %}{% endfor %}{% if (h_oracle_digest | length) > 0 %}{%
+        for oi in h_oracle_digest[:5] %}
+
+        • 🛠️ {{ oi.get(''source'',''ops'') }}: {{ oi.get(''message'','''') | truncate(80) | e }}{% if (oi.get(''count'',
+        1) | int(1)) > 1 %} (×{{ oi.get(''count'', 1) }}){% endif %}{% endfor %}{% endif %}</blockquote>{% endif %}'
       inline_keyboard:
       - 🔄 Status:/ha_status
   - event: smart_digest_clear
@@ -6826,6 +6841,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: devices
+          tag: gamesfree_auth
+          replace_tag: true
+          triage_tier: digest
           title: 🎮 GamesFree Auth abgelaufen
           message: '{{ trigger.to_state.name }} muss neu authentifiziert werden.'
           priority: digest
@@ -6836,7 +6854,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: devices
+          topic: finance
+          tag: deals_kfs
+          replace_tag: true
+          triage_tier: digest
           title: 🎮 KeyForSteam Preisalarm
           message: '{{ trigger.to_state.name }} hat dein Budget-Limit erreicht!'
           priority: digest
@@ -6847,7 +6868,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: devices
+          topic: finance
+          tag: deals_mydealz
+          replace_tag: true
+          triage_tier: digest
           title: 🔥 Mydealz Top-Treffer
           message: '{{ trigger.to_state.name }}: {{ states(''sensor.mydealz_germany_freshest_deal'') }}'
           priority: digest
@@ -6914,6 +6938,9 @@
         - action: script.notify_hermes_smart
           data:
             topic: comms
+            tag: birthday_today
+            replace_tag: true
+            triage_tier: normal
             title: 🎂 Geburtstag heute!
             message: 'Heute hat Geburtstag: <b>{{ bdays | join('', '') }}</b>. Alles Gute! 🎉'
             parse_mode: HTML
@@ -6937,7 +6964,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: comms
+          tag: paperless_inbox
+          replace_tag: true
+          triage_tier: digest
           title: 📄 Paperless Posteingang
           message: '{{ states(''sensor.https_docs_fabiseitz_de_dokumente_im_posteingang'') }} Dokumente warten im Posteingang.'
           priority: digest
@@ -6951,6 +6981,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: devices
+          tag: drillisch_throttle
+          replace_tag: true
+          triage_tier: urgent
           title: 📶 Mobilfunk gedrosselt
           message: GMX FreePhone Datenvolumen ist aufgebraucht/gedrosselt.
           urgent: true
@@ -6964,6 +6997,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: comms
+          tag: foodsharing_pickup
+          replace_tag: true
+          triage_tier: digest
           title: 🧺 Foodsharing Abholung in 1h
           message: '{{ trigger.calendar_event.summary | default(''Abholung'', true) }}'
           priority: digest
@@ -6977,6 +7013,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: commute
+          tag: dieliga_matchday
+          replace_tag: true
+          triage_tier: digest
           title: 🏐 Spieltag heute!
           message: '{{ trigger.calendar_event.summary | default(''TSV Zorneding Match'', true) }} in 3 Stunden.'
           priority: digest
@@ -7268,6 +7307,9 @@
   - action: script.notify_hermes_smart
     data:
       topic: infra
+      tag: ha_restart
+      replace_tag: true
+      triage_tier: digest
       title: 🏠 Home Assistant gestartet
       message: Core ist online und alle Automationen sind geladen.
       priority: digest
@@ -7302,6 +7344,8 @@
       title: 🔄 Wöchentliche HA Updates
       message: Core/OS Update verfügbar — Installation (mit Backup) startet in 5 Min.
       tag: ha_updates
+      replace_tag: true
+      triage_tier: digest
       priority: digest
       dedup_key: ha_weekly_updates
       cooldown_minutes: 720
@@ -7364,7 +7408,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: qa
+          tag: unavailable_devices_critical
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           pixel_push: true
           urgent: false
@@ -7380,7 +7427,10 @@
     default:
     - action: script.notify_hermes_smart
       data:
-        topic: infra
+        topic: janitor
+        tag: unavailable_devices_daily
+        replace_tag: true
+        triage_tier: digest
         title: 🔧 Nicht erreichbare Geräte ({{ unavailable_devices | length }})
         message: '{{ unavailable_devices[:20] | join('', '') }}'
         priority: digest
@@ -7479,6 +7529,8 @@
         data:
           topic: infra
           tag: ha_ram_alert
+          replace_tag: true
+          triage_tier: urgent
           dedup_key: ha_ram_crit
           cooldown_minutes: 240
           parse_mode: HTML
@@ -7497,6 +7549,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: infra
+          tag: ha_ram_alert
+          replace_tag: true
+          triage_tier: digest
           dedup_key: ha_ram_warn
           cooldown_minutes: 240
           parse_mode: HTML
@@ -7566,8 +7621,10 @@
         in (raw_m | string) or ''Tool not available'' in (raw_m | string)) else (raw_m | string | truncate(500)) }}'
   - action: script.notify_hermes_smart
     data:
-      topic: devices
+      topic: code
       tag: morphe_builds
+      replace_tag: true
+      triage_tier: normal
       dedup_key: morphe_update
       cooldown_minutes: 60
       parse_mode: HTML
@@ -7614,6 +7671,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: comms
+          tag: dst_change
+          replace_tag: true
+          triage_tier: digest
           title: 🕐 Zeitumstellung morgen
           message: '{{ ''Morgen beginnt die Sommerzeit (Uhr 1h vorstellen).'' if (now() + timedelta(days=1)).strftime(''%Z'')
             == ''CEST'' else ''Morgen beginnt die Winterzeit (Uhr 1h zurückstellen).'' }}'
@@ -7628,6 +7688,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: comms
+          tag: dst_change
+          replace_tag: true
+          triage_tier: normal
           title: 🕐 Zeitumstellung erfolgt
           message: '{{ ''Sommerzeit aktiv (Uhr vorgestellt).'' if now().strftime(''%Z'') == ''CEST'' else ''Winterzeit aktiv
             (Uhr zurückgestellt).'' }}'
@@ -8815,8 +8878,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: qa
           tag: ha_sentinel_sync
+          replace_tag: true
+          triage_tier: urgent
           parse_mode: HTML
           pixel_push: true
           urgent: true
@@ -8849,8 +8914,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: janitor
           tag: oracle_disk
+          replace_tag: true
+          triage_tier: urgent
           parse_mode: HTML
           pixel_push: true
           urgent: true
@@ -8866,8 +8933,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: qa
           tag: hermes_health
+          replace_tag: true
+          triage_tier: urgent
           parse_mode: HTML
           pixel_push: true
           urgent: true
@@ -8883,6 +8952,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: infra
+          tag: ax3600_new_device
+          replace_tag: true
+          triage_tier: digest
           parse_mode: HTML
           priority: digest
           dedup_key: ax3600_new_device
@@ -8898,6 +8970,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: comms
+          tag: rewe_recall
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           pixel_push: true
           dedup_key: rewe_product_recall
@@ -8912,8 +8987,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: qa
           tag: ha_sentinel_security
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           pixel_push: true
           dedup_key: ha_sentinel_security_advisory
@@ -8945,6 +9022,9 @@
   - action: script.notify_hermes_smart
     data:
       topic: commute
+      tag: boulderwelt_quiet
+      replace_tag: true
+      triage_tier: normal
       parse_mode: HTML
       title: 🧗 Boulderwelt gerade ungewöhnlich leer!
       ai_instructions: Schreibe Fabian einen kurzen, motivierenden Hinweis, dass die Boulderwelt gerade deutlich leerer als
@@ -8995,6 +9075,8 @@
         data:
           topic: infra
           tag: agy_auth
+          replace_tag: true
+          triage_tier: urgent
           parse_mode: HTML
           urgent: true
           pixel_push: true
@@ -9020,6 +9102,8 @@
         data:
           topic: infra
           tag: agy_quota
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           priority: normal
           dedup_key: agy_quota_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
@@ -9043,8 +9127,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: code
           tag: agy_unfinished
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           priority: normal
           dedup_key: agy_unfinished_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
@@ -9063,8 +9149,10 @@
       sequence:
       - action: script.notify_hermes_smart
         data:
-          topic: infra
+          topic: qa
           tag: agy_diag
+          replace_tag: true
+          triage_tier: normal
           parse_mode: HTML
           priority: normal
           dedup_key: agy_fail_diag
@@ -9083,6 +9171,9 @@
       - action: script.notify_hermes_smart
         data:
           topic: infra
+          tag: agy_account_switch
+          replace_tag: true
+          triage_tier: digest
           priority: digest
           parse_mode: HTML
           dedup_key: agy_switch_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
