@@ -15,13 +15,20 @@ script:
         name: Chime Volume (%)
         required: false
         selector: { number: { min: 15, max: 80, unit_of_measurement: "%" } }
+      chime_kind:
+        name: Chime Kind (doorbell or call)
+        required: false
+        default: doorbell
+        selector: { select: { options: [doorbell, call] } }
     sequence:
       - variables:
           is_quiet: "{{ is_state('binary_sensor.fabian_sleeping', 'on') or is_state('binary_sensor.quiet_hours_active', 'on') }}"
-          vol_pct: "{{ (volume_pct | int) if (volume_pct is defined and volume_pct is not none) else (30 if is_quiet else 50) }}"
+          kind: "{{ chime_kind | default('doorbell', true) | lower }}"
+          default_vol: "{{ (28 if is_quiet else 42) if kind == 'call' else (30 if is_quiet else 50) }}"
+          vol_pct: "{{ (volume_pct | int) if (volume_pct is defined and volume_pct is not none) else (default_vol | int) }}"
           target_vol: "{{ ([0.15, ([0.75, (vol_pct | float(50)) / 100.0] | min)] | max) | round(2) }}"
           rooms_filter: "{{ target_rooms | default([], true) }}"
-          chime_url: "/local/sounds/modern_doorbell.mp3"
+          chime_url: "{{ '/local/sounds/modern_phone_chime.mp3' if kind == 'call' else '/local/sounds/modern_doorbell.mp3' }}"
           speaker_specs: >-
             {% set rf = [rooms_filter] if rooms_filter is string else (rooms_filter | list) %}
             {% set all_spks = [
@@ -285,8 +292,9 @@ script:
                   - action: script.play_doorbell_chime
                     continue_on_error: true
                     data:
+                      chime_kind: "{{ 'call' if event_kind == 'call' else 'doorbell' }}"
                       target_rooms: "{{ active_rooms }}"
-                      volume_pct: "{{ balanced_vol }}"
+                      volume_pct: "{{ (28 if is_quiet else 42) if event_kind == 'call' else balanced_vol }}"
               - action: script.announce_google_home_smart
                 continue_on_error: true
                 data:
