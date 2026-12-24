@@ -1,98 +1,467 @@
-notify_hermes_smart:
-  alias: Hermes Telegram Smart Notify (+ OmniRoute AI, Smart Silent & Cascade)
+omniroute_smart_text:
+  alias: "OmniRoute AI: Smart Text Generator (with Fallback)"
   description: >
-    Central tiered notification router with Smart Silent detection, Live-Card &
-    Checklist support, optional OmniRoute AI enrichment, and resilient cascade
-    (aegisbot.smart_notify -> ha_sentinel.execute_with_retry -> hermes_agent.notify -> Pixel push).
+    Generates dynamic, context-aware German messages via OmniRoute AI Task Engine
+    with strict output validation and guaranteed deterministic fallback.
+  mode: parallel
+  max: 20
+  fields:
+    instructions:
+      name: AI Instructions
+      required: true
+      selector:
+        text:
+          multiline: true
+    context:
+      name: Live HA Context
+      required: false
+      selector:
+        text:
+          multiline: true
+    tone:
+      name: Tone
+      required: false
+      default: personal_brief
+      selector:
+        select:
+          options:
+            - polite_external
+            - friendly_group
+            - personal_brief
+            - urgent_alert
+    output_format:
+      name: Output Format
+      required: false
+      default: html
+      selector:
+        select:
+          options:
+            - html
+            - whatsapp
+            - plain
+    max_chars:
+      name: Max Length
+      required: false
+      default: 600
+      selector:
+        number:
+          min: 60
+          max: 3500
+    fallback_text:
+      name: Deterministic Fallback Text
+      required: true
+      selector:
+        text:
+          multiline: true
+  sequence:
+    - variables:
+        fmt: "{{ output_format | default('html', true) | lower }}"
+        tn: "{{ tone | default('personal_brief', true) | lower }}"
+        lim: "{{ max_chars | default(600, true) | int(600) }}"
+        fmt_rule: >-
+          {% if fmt == 'html' %}
+            Format: sauberes Telegram-HTML (nur <b>, <i>, <code>, <blockquote expandable>; KEIN rohes Markdown ** oder ##; keine eigene Überschrift voranstellen).
+          {% elif fmt == 'whatsapp' %}
+            Format: WhatsApp-Text (nur *fett*, _kursiv_, Emojis; KEIN HTML <b>/<i>).
+          {% else %}
+            Format: reiner Fließtext ohne HTML oder Markdown (geeignet für Sprachausgabe/HUD).
+          {% endif %}
+        tone_rule: >-
+          {% if tn == 'polite_external' %}
+            Ton: freundlich, respektvoll, klar und knapp auf Deutsch per Du — keine Floskeln.
+          {% elif tn == 'friendly_group' %}
+            Ton: locker, bodenständig und knapp auf Deutsch per Du — kein Pathos, keine Wortspiele, keine Ausrufezeichen-Flut.
+          {% elif tn == 'urgent_alert' %}
+            Ton: sachlich, direkt und faktenbasiert auf Deutsch per Du — keine Großbuchstaben-Überschriften, keine Panikmache.
+          {% else %}
+            Ton: sachlich, prägnant und direkt auf den Punkt auf Deutsch per Du — kein Intro, kein Geschwafel.
+          {% endif %}
+        style_rule: "Stil-Regeln: Direkt mit den Fakten starten (keine Begrüßung wie 'Hey Fabian'). Keine Phrasen, keine Wortspiele, keine Dramatisierung (z. B. kein 'Hammer fällt', keine ALL-CAPS-Überschriften), keine ungefragten Ratschläge oder To-do-Listen, maximal 1–2 dezente Emojis pro Punkt. Alle Zahlen, Namen, Zeiten und Links exakt aus den Basis-Fakten übernehmen."
+        identity_rule: "Identität: ausschließlich Hermes (keine erfundenen Personennamen oder fiktiven Team-Rollen). Anrede: 100 % informelles Deutsch in Du-Form."
+        full_prompt: >-
+          {{ identity_rule }} {{ tone_rule }} {{ style_rule }} {{ fmt_rule }} Maximal {{ lim }} Zeichen.
+          Aufgabe: {{ instructions }}
+          {% if context is defined and context %}
+          Aktuelle Smart-Home-Daten: {{ context }}
+          {% endif %}
+          Basis-Fakten (müssen inhaltlich alle enthalten bleiben): {{ fallback_text }}
+    - if:
+        - condition: template
+          value_template: "{{ has_value('ai_task.omniroute_gateway_task_engine') }}"
+      then:
+        - action: ai_task.generate_data
+          continue_on_error: true
+          data:
+            entity_id: ai_task.omniroute_gateway_task_engine
+            task_name: smart_home_message
+            instructions: "{{ full_prompt }}"
+          response_variable: ai_raw
+    - variables:
+        candidate: >-
+          {% set raw = (ai_raw.data | default('', true) | string | trim) if (ai_raw is defined and ai_raw is mapping) else '' %}
+          {% set cleaned = raw | regex_replace('(?is)^```[a-z]*\\s*', '') | regex_replace('(?is)\\s*```$', '') | trim %}
+          {% if fmt == 'html' %}
+            {% set cleaned = cleaned | regex_replace('\\*\\*([^*\\n]+)\\*\\*', '<b>\\1</b>') | regex_replace('(?m)^#{1,4}\\s+(.+)$', '<b>\\1</b>') %}
+          {% endif %}
+          {{ cleaned }}
+        bad_markers:
+          - "isn't available"
+          - "provider said:"
+          - "pick a different model"
+          - "traceback"
+          - "rate limit"
+          - "http 500"
+          - "http 502"
+          - "http 503"
+          - "bad gateway"
+          - "timed out"
+        has_bad: >-
+          {% set low = candidate | lower %}
+          {% set ns = namespace(bad=false) %}
+          {% for m in bad_markers %}
+            {% if m in low %}{% set ns.bad = true %}{% endif %}
+          {% endfor %}
+          {{ ns.bad }}
+        ai_ok: "{{ (candidate | length >= 15) and (candidate | length <= (lim + 100)) and not has_bad }}"
+        result_payload:
+          text: "{{ candidate if ai_ok else fallback_text }}"
+          used_ai: "{{ ai_ok | bool }}"
+    - stop: "OmniRoute smart text resolved"
+      response_variable: result_payload
+
+notify_whatsapp_alias:
+  alias: WhatsApp Group & Contact Alias Notify (OmniRoute AI + Fallback)
+  description: >
+    Encapsulates WhatsApp !secret group/contact targets outside automations.yaml
+    for 100% HA GUI editability, explicitly targets account 4915902242000, and
+    optionally enriches messages via OmniRoute AI with deterministic fallback.
+  mode: parallel
+  max: 15
+  fields:
+    target_alias:
+      name: Target Alias
+      required: true
+      selector:
+        select:
+          options:
+            - vermieter
+            - volleyball_group
+            - volleyball_tischabwischer
+            - volleyball_zorro_group
+            - volleyball_orga
+            - wurstlrunde
+            - [REDACTED_SECRET]
+            - anton
+    message:
+      name: Message (Deterministic Fallback)
+      required: true
+      selector:
+        text:
+          multiline: true
+    ai_instructions:
+      name: Optional OmniRoute AI Instructions
+      required: false
+      selector:
+        text:
+          multiline: true
+    ai_context:
+      name: Optional Live HA Context for AI
+      required: false
+      selector:
+        text:
+          multiline: true
+    tone:
+      name: AI Tone
+      required: false
+      default: friendly_group
+      selector:
+        select:
+          options:
+            - polite_external
+            - friendly_group
+            - personal_brief
+            - urgent_alert
+  sequence:
+    - variables:
+        eff_tone: >-
+          {% if tone is defined and tone %}
+            {{ tone }}
+          {% elif target_alias in ['vermieter', 'volleyball_orga'] %}
+            polite_external
+          {% else %}
+            friendly_group
+          {% endif %}
+    - if:
+        - condition: template
+          value_template: "{{ ai_instructions is defined and (ai_instructions | default('', true) | string | trim | length) > 5 }}"
+      then:
+        - action: script.omniroute_smart_text
+          continue_on_error: true
+          data:
+            instructions: "{{ ai_instructions }}"
+            context: "{{ ai_context | default('', true) }}"
+            tone: "{{ eff_tone }}"
+            output_format: whatsapp
+            max_chars: 600
+            fallback_text: "{{ message }}"
+          response_variable: ai_msg
+    - variables:
+        final_msg: >-
+          {% if ai_msg is defined and ai_msg is mapping and (ai_msg.get('text', '') | string | trim | length) >= 10 %}
+            {{ ai_msg.get('text') }}
+          {% else %}
+            {{ message }}
+          {% endif %}
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'vermieter' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_vermieter
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'volleyball_group' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_volleyball_group
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'volleyball_tischabwischer' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_volleyball_tischabwischer
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'volleyball_zorro_group' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_volleyball_zorro_group
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'volleyball_orga' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_volleyball_orga
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'wurstlrunde' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_wurstlrunde
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == '[REDACTED_SECRET]' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_fabian
+                message: "{{ final_msg }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ target_alias == 'anton' }}"
+          sequence:
+            - action: whatsapp.send_message
+              data:
+                account: "4915902242000"
+                target: !secret whatsapp_anton
+                message: "{{ final_msg }}"
+
+automation_failure_alert:
+  alias: Automation Failure Alert
+  description: Meldet Automationsfehler über Hermes Telegram (Infra-Topic), Pixel Push und persistente Benachrichtigung.
+  fields:
+    error:
+      name: Error Details
+      required: true
+      selector:
+        text:
+          multiline: true
+    name:
+      name: Automation Name
+      required: true
+      selector:
+        text: {}
+  mode: parallel
+  max: 10
+  sequence:
+    - action: script.notify_hermes_smart
+      data:
+        topic: infra
+        title: "⚠️ Automation Failed: {{ name }}"
+        message: "{{ error }}"
+        urgent: true
+        pixel_push: true
+    - action: persistent_notification.create
+      data:
+        message: "{{ error }}"
+        title: "⚠️ Automation Failed: {{ name }}"
+
+close_bedroom_covers:
+  alias: Schlafzimmer Rollläden schließen
+  description: Schließt beide Schlafzimmer-Rollläden zuverlässig.
+  mode: single
+  sequence:
+    - action: cover.close_cover
+      continue_on_error: true
+      target:
+        entity_id:
+          - cover.schlafzimmer_gross
+          - cover.schlafzimmer_klein
+    - action: persistent_notification.create
+      data:
+        message: Schlafzimmer Rollläden vollständig geschlossen ✓
+        title: Hermes Smart Home
+
+notify_hermes_smart:
+  alias: Hermes Telegram Smart Notify (+ OmniRoute AI & Pixel Action Push)
+  description: >
+    Zentraler Tiered Anti-Spam Router über Hermes Bot (urgent, normal, digest,
+    In-Place Tag-Editing, optionale OmniRoute AI Veredelung mit Fallback, Retry
+    sowie Pixel 10 Pro Actionable Push Mirror für kritische/wichtige Meldungen).
   mode: parallel
   max: 25
   fields:
     message:
       name: Message (or Deterministic Fallback)
       required: true
-      selector: { text: { multiline: true } }
+      selector:
+        text:
+          multiline: true
     title:
       name: Title
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     topic:
       name: Hermes Topic
       required: false
       default: smarthome
       selector:
         select:
-          options: [infra, code, smarthome, comms, qa, finance, devices, commute, janitor, assistant]
+          options:
+            - infra
+            - code
+            - smarthome
+            - comms
+            - qa
+            - finance
+            - devices
+            - commute
+            - janitor
+            - assistant
     chat_id:
       name: Target Chat Alias or ID
       required: false
-      default: fabian
-      selector: { text: {} }
+      default: [REDACTED_SECRET]
+      selector:
+        text: {}
     priority:
       name: Priority (legacy alias for triage_tier)
       required: false
       default: normal
-      selector: { select: { options: [urgent, normal, digest] } }
+      selector:
+        select:
+          options:
+            - urgent
+            - normal
+            - digest
     triage_tier:
       name: Triage Tier
       required: false
-      selector: { select: { options: [urgent, normal, digest] } }
-    silent:
-      name: Silent Delivery (Live-Card / In-Place update without sound)
-      required: false
-      default: false
-      selector: { boolean: {} }
-    live_card:
-      name: Optional Live-Card State Payload
-      required: false
-      selector: { object: {} }
+      selector:
+        select:
+          options:
+            - urgent
+            - normal
+            - digest
     dedup_key:
       name: Dedup Key
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     cooldown_minutes:
       name: Cooldown Minutes
       required: false
-      selector: { number: { min: 0, max: 1440 } }
+      selector:
+        number:
+          min: 0
+          max: 1440
     inline_keyboard:
       name: Inline Keyboard
       required: false
-      selector: { object: {} }
+      selector:
+        object: {}
     urgent:
       name: Urgent (bypass quiet hours & cooldown)
       required: false
       default: false
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
     enrich:
       name: Hermes Gateway AI Enrich
       required: false
       default: false
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
     ai_instructions:
       name: Optional OmniRoute AI Instructions
       required: false
-      selector: { text: { multiline: true } }
+      selector:
+        text:
+          multiline: true
     ai_context:
       name: Optional Live HA Context for AI
       required: false
-      selector: { text: { multiline: true } }
+      selector:
+        text:
+          multiline: true
     ai_tone:
       name: AI Tone
       required: false
       default: personal_brief
-      selector: { select: { options: [polite_external, friendly_group, personal_brief, urgent_alert] } }
+      selector:
+        select:
+          options:
+            - polite_external
+            - friendly_group
+            - personal_brief
+            - urgent_alert
     pixel_push:
       name: Mirror to Pixel 10 Pro Mobile Push
       required: false
       default: false
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
     pixel_actions:
-      name: Pixel Push Action Buttons
+      name: Pixel Push Action Buttons (list of {action, title, uri})
       required: false
-      selector: { object: {} }
+      selector:
+        object: {}
     pixel_url:
-      name: Pixel Push Click URL
+      name: Pixel Push Click URL (/lovelace/...)
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     pixel_group:
       name: Pixel Push Android Group (Clean German Name)
       required: false
@@ -106,53 +475,68 @@ notify_hermes_smart:
     tag:
       name: In-Place Edit Tag
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     replace_tag:
       name: Replace Existing Tag
       required: false
       default: true
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
     photo_ha_path:
-      name: HA Internal Photo Path
+      name: HA Internal Photo Path (/api/camera_proxy/... or /local/...)
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     edit_message_id:
       name: Edit Message ID
       required: false
-      selector: { number: { min: 1, max: 2147483647 } }
+      selector:
+        number:
+          min: 1
+          max: 2147483647
     parse_mode:
-      name: Parse Mode
+      name: Parse Mode (HTML default / Markdown / plain)
       required: false
       default: HTML
-      selector: { text: {} }
+      selector:
+        text: {}
     expandable_details:
       name: Optional Expandable Blockquote Details
       required: false
-      selector: { text: { multiline: true } }
+      selector:
+        text:
+          multiline: true
     copy_buttons:
       name: Optional Bot API 9.x Copy Buttons
       required: false
-      selector: { object: {} }
+      selector:
+        object: {}
     checklist:
       name: Optional Bot API 9.x Checklist Items
       required: false
-      selector: { object: {} }
+      selector:
+        object: {}
     effect:
       name: Optional Telegram Message Effect Key
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     disable_notification:
       name: Force Silent Delivery
       required: false
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
     category:
       name: Feedback/Preference Category
       required: false
-      selector: { text: {} }
+      selector:
+        text: {}
     feedback:
-      name: Append 1-Tap Feedback Row
+      name: Append 1-Tap Feedback Row (defaults to true for normal tier)
       required: false
-      selector: { boolean: {} }
+      selector:
+        boolean: {}
   sequence:
     - if:
         - condition: template
@@ -169,62 +553,56 @@ notify_hermes_smart:
             fallback_text: "{{ message }}"
           response_variable: ai_res
     - variables:
-        owner_chat_id: !secret telegram_chat_fabian
-        topic_infra: !secret telegram_topic_infra
-        topic_code: !secret telegram_topic_code
-        topic_smarthome: !secret telegram_topic_smarthome
-        topic_comms: !secret telegram_topic_comms
-        topic_qa: !secret telegram_topic_qa
-        topic_finance: !secret telegram_topic_finance
-        topic_devices: !secret telegram_topic_devices
-        topic_commute: !secret telegram_topic_commute
-        topic_janitor: !secret telegram_topic_janitor
-        topic_assistant: !secret telegram_topic_assistant
-        topic_map: >-
-          {{ {
-            'infra': topic_infra | string,
-            'code': topic_code | string,
-            'smarthome': topic_smarthome | string,
-            'comms': topic_comms | string,
-            'qa': topic_qa | string,
-            'finance': topic_finance | string,
-            'devices': topic_devices | string,
-            'commute': topic_commute | string,
-            'janitor': topic_janitor | string,
-            'assistant': topic_assistant | string
-          } }}
         eff_message: >-
           {% if ai_res is defined and ai_res is mapping and (ai_res.get('text', '') | string | trim | length) >= 10 %}
             {{ ai_res.get('text') }}
-          {% else %}{{ message }}{% endif %}
+          {% else %}
+            {{ message }}
+          {% endif %}
         eff_parse_mode: >-
           {% if parse_mode is defined and parse_mode is not none and (parse_mode | string | trim) != '' %}
             {{ parse_mode | string | trim }}
-          {% else %}HTML{% endif %}
+          {% else %}
+            HTML
+          {% endif %}
+        topic_map:
+          infra: "312249"
+          code: "305746"
+          smarthome: "305748"
+          comms: "312250"
+          qa: "305752"
+          finance: "307357"
+          devices: "307361"
+          commute: "312251"
+          janitor: "307363"
+          assistant: "312252"
         eff_tier: >-
-          {% if urgent | default(false) %}urgent
-          {% elif triage_tier is defined and triage_tier %}{{ triage_tier | string | lower }}
-          {% elif priority is defined and priority %}{{ priority | string | lower }}
-          {% else %}normal{% endif %}
+          {% if urgent | default(false) %}
+            urgent
+          {% elif triage_tier is defined and triage_tier %}
+            {{ triage_tier | string | lower }}
+          {% elif priority is defined and priority %}
+            {{ priority | string | lower }}
+          {% else %}
+            normal
+          {% endif %}
         eff_urgent: "{{ eff_tier == 'urgent' }}"
         eff_priority: "{{ eff_tier }}"
-        explicit_silent: "{{ (silent | default(false) | bool) or (disable_notification is defined and disable_notification is not none and (disable_notification | bool(false))) }}"
-        screen_or_focus_active: >-
-          {{ is_state('binary_sensor.schlafzimmer_pc_active', 'on')
-             or is_state('binary_sensor.wohnzimmer_tv_active', 'on')
-             or is_state('binary_sensor.pixel_10_pro_bildschirm_aktiv', 'on')
-             or is_state('binary_sensor.meeting_or_call_active', 'on') }}
-        silent_mode: >-
-          {% if explicit_silent %}true
-          {% elif disable_notification is defined and disable_notification is not none %}{{ disable_notification | bool(false) }}
-          {% elif eff_urgent %}false
-          {% else %}{{ eff_tier == 'digest' or is_state('binary_sensor.quiet_hours_active', 'on') or screen_or_focus_active }}{% endif %}
         eff_feedback: >-
-          {% if feedback is defined and feedback is not none %}{{ feedback | bool(false) }}
-          {% else %}{{ eff_tier == 'normal' and not explicit_silent }}{% endif %}
-        target_chat: "{{ (chat_id | default('fabian', true)) | string | trim }}"
-        is_fabian_dm: "{{ target_chat in ['fabian', owner_chat_id | string, ''] }}"
-        target_thread: "{{ topic_map.get(topic | default('smarthome', true), topic_smarthome | string) if is_fabian_dm else '' }}"
+          {% if feedback is defined and feedback is not none %}
+            {{ feedback | bool(false) }}
+          {% else %}
+            {{ eff_tier == 'normal' }}
+          {% endif %}
+        target_chat: "{{ (chat_id | default('[REDACTED_SECRET]', true)) | string | trim }}"
+        is_fabian_dm: "{{ target_chat in ['[REDACTED_SECRET]', '649657901', ''] }}"
+        target_thread: "{{ topic_map.get(topic | default('smarthome', true), '305748') if is_fabian_dm else '' }}"
+        silent_mode: >-
+          {% if disable_notification is defined and disable_notification is not none %}
+            {{ disable_notification | bool(false) }}
+          {% else %}
+            {{ (not eff_urgent) and is_state('binary_sensor.quiet_hours_active', 'on') }}
+          {% endif %}
         eff_dedup: "{{ dedup_key | default('', true) }}"
         eff_cooldown: "{{ cooldown_minutes if (cooldown_minutes is defined and cooldown_minutes is not none) else (states('input_number.smart_notify_cooldown_minutes') | int(30)) }}"
         want_pixel: "{{ is_fabian_dm and (pixel_push | default(false) | bool) and (eff_priority != 'digest') }}"
@@ -235,61 +613,69 @@ notify_hermes_smart:
             'topic': topic | default('smarthome', true),
             'parse_mode': eff_parse_mode,
             'feedback': eff_feedback | bool(false),
-            'silent': silent_mode | bool(false),
             'dedup_key': eff_dedup,
             'cooldown_minutes': eff_cooldown if eff_dedup else 0
           } %}
-          {% if tag is defined and tag %}{% set d = dict(d, tag=tag | string, replace_tag=replace_tag | default(true)) %}{% endif %}
-          {% if live_card is defined and live_card %}{% set d = dict(d, live_card=live_card) %}{% endif %}
-          {% if expandable_details is defined and expandable_details %}{% set d = dict(d, expandable_details=expandable_details | string) %}{% endif %}
-          {% if copy_buttons is defined and copy_buttons %}{% set d = dict(d, copy_buttons=copy_buttons) %}{% endif %}
-          {% if checklist is defined and checklist %}{% set d = dict(d, checklist=checklist) %}{% endif %}
-          {% if effect is defined and effect %}{% set d = dict(d, effect=effect | string) %}{% endif %}
-          {% if photo_ha_path is defined and photo_ha_path %}{% set d = dict(d, photo_ha_path=photo_ha_path | string) %}{% endif %}
-          {% if edit_message_id is defined and edit_message_id %}{% set d = dict(d, edit_message_id=edit_message_id | int) %}{% endif %}
-          {% if category is defined and category %}{% set d = dict(d, category=category | string) %}{% endif %}
+          {% if tag is defined and tag %}
+            {% set d = dict(d, tag=tag | string, replace_tag=replace_tag | default(true)) %}
+          {% endif %}
+          {% if expandable_details is defined and expandable_details %}
+            {% set d = dict(d, expandable_details=expandable_details | string) %}
+          {% endif %}
+          {% if copy_buttons is defined and copy_buttons %}
+            {% set d = dict(d, copy_buttons=copy_buttons) %}
+          {% endif %}
+          {% if checklist is defined and checklist %}
+            {% set d = dict(d, checklist=checklist) %}
+          {% endif %}
+          {% if effect is defined and effect %}
+            {% set d = dict(d, effect=effect | string) %}
+          {% endif %}
+          {% if photo_ha_path is defined and photo_ha_path %}
+            {% set d = dict(d, photo_ha_path=photo_ha_path | string) %}
+          {% endif %}
+          {% if edit_message_id is defined and edit_message_id %}
+            {% set d = dict(d, edit_message_id=edit_message_id | int) %}
+          {% endif %}
+          {% if category is defined and category %}
+            {% set d = dict(d, category=category | string) %}
+          {% endif %}
           {{ d }}
         notify_payload: >-
           {% set p = {
             'message': eff_message,
             'title': title | default('', true),
-            'chat_id': target_chat if target_chat else 'fabian',
+            'chat_id': target_chat if target_chat else '[REDACTED_SECRET]',
             'topic': topic | default('smarthome', true),
             'triage_tier': eff_tier,
             'parse_mode': eff_parse_mode,
             'feedback': eff_feedback | bool(false),
             'enrich': enrich | default(false),
-            'disable_notification': silent_mode | bool(false),
+            'disable_notification': silent_mode,
             'data': extra_payload
           } %}
-          {% if tag is defined and tag %}{% set p = dict(p, tag=tag | string, replace_tag=replace_tag | default(true)) %}{% endif %}
-          {% if live_card is defined and live_card %}{% set p = dict(p, live_card=live_card) %}{% endif %}
-          {% if expandable_details is defined and expandable_details %}{% set p = dict(p, expandable_details=expandable_details | string) %}{% endif %}
-          {% if copy_buttons is defined and copy_buttons %}{% set p = dict(p, copy_buttons=copy_buttons) %}{% endif %}
-          {% if checklist is defined and checklist %}{% set p = dict(p, checklist=checklist) %}{% endif %}
-          {% if effect is defined and effect %}{% set p = dict(p, effect=effect | string) %}{% endif %}
-          {% if is_fabian_dm %}{% set p = dict(p, thread_id=target_thread) %}{% endif %}
-          {% if inline_keyboard is defined and inline_keyboard %}{% set p = dict(p, inline_keyboard=inline_keyboard) %}{% endif %}
+          {% if tag is defined and tag %}
+            {% set p = dict(p, tag=tag | string, replace_tag=replace_tag | default(true)) %}
+          {% endif %}
+          {% if expandable_details is defined and expandable_details %}
+            {% set p = dict(p, expandable_details=expandable_details | string) %}
+          {% endif %}
+          {% if copy_buttons is defined and copy_buttons %}
+            {% set p = dict(p, copy_buttons=copy_buttons) %}
+          {% endif %}
+          {% if checklist is defined and checklist %}
+            {% set p = dict(p, checklist=checklist) %}
+          {% endif %}
+          {% if effect is defined and effect %}
+            {% set p = dict(p, effect=effect | string) %}
+          {% endif %}
+          {% if is_fabian_dm %}
+            {% set p = dict(p, thread_id=target_thread) %}
+          {% endif %}
+          {% if inline_keyboard is defined and inline_keyboard %}
+            {% set p = dict(p, inline_keyboard=inline_keyboard) %}
+          {% endif %}
           {{ p }}
-        hermes_fallback_payload: >-
-          {% set hp = {
-            'message': eff_message,
-            'title': title | default('', true),
-            'topic': topic | default('smarthome', true),
-            'triage_tier': eff_tier,
-            'parse_mode': eff_parse_mode,
-            'feedback': eff_feedback | bool(false),
-            'enrich': enrich | default(false),
-            'disable_notification': silent_mode | bool(false),
-            'data': extra_payload
-          } %}
-          {% if tag is defined and tag %}{% set hp = dict(hp, tag=tag | string, replace_tag=replace_tag | default(true)) %}{% endif %}
-          {% if expandable_details is defined and expandable_details %}{% set hp = dict(hp, expandable_details=expandable_details | string) %}{% endif %}
-          {% if copy_buttons is defined and copy_buttons %}{% set hp = dict(hp, copy_buttons=copy_buttons) %}{% endif %}
-          {% if checklist is defined and checklist %}{% set hp = dict(hp, checklist=checklist) %}{% endif %}
-          {% if effect is defined and effect %}{% set hp = dict(hp, effect=effect | string) %}{% endif %}
-          {% if inline_keyboard is defined and inline_keyboard %}{% set hp = dict(hp, inline_keyboard=inline_keyboard) %}{% endif %}
-          {{ hp }}
         pixel_group_key: >-
           {% set explicit = (pixel_group | default('', true) | string | trim | lower) %}
           {% set tp = (topic | default('smarthome', true) | string | trim | lower) %}
@@ -322,18 +708,23 @@ notify_hermes_smart:
           } %}
           {{ m.get(pixel_group_key, 'mdi:home-assistant') }}
         pixel_payload: >-
-          {% set is_sil = (silent_mode | bool(false)) and not eff_urgent %}
           {% set pd = {
             'group': pixel_group_label,
-            'channel': 'Sicherheit & Alarm' if eff_urgent else ('Silent' if is_sil else pixel_group_label),
+            'channel': 'Sicherheit & Alarm' if eff_urgent else pixel_group_label,
             'notification_icon': pixel_group_icon,
-            'importance': 'high' if eff_urgent else ('low' if is_sil else 'default'),
+            'importance': 'high' if eff_urgent else ('low' if silent_mode else 'default'),
             'ttl': 0 if eff_urgent else 3600,
-            'priority': 'high' if eff_urgent else ('low' if is_sil else 'normal')
+            'priority': 'high' if eff_urgent else 'normal'
           } %}
-          {% if tag is defined and tag %}{% set pd = dict(pd, tag=tag | string) %}{% endif %}
-          {% if pixel_url is defined and pixel_url %}{% set pd = dict(pd, clickAction=pixel_url | string, url=pixel_url | string) %}{% endif %}
-          {% if pixel_actions is defined and pixel_actions %}{% set pd = dict(pd, actions=pixel_actions) %}{% endif %}
+          {% if tag is defined and tag %}
+            {% set pd = dict(pd, tag=tag | string) %}
+          {% endif %}
+          {% if pixel_url is defined and pixel_url %}
+            {% set pd = dict(pd, clickAction=pixel_url | string, url=pixel_url | string) %}
+          {% endif %}
+          {% if pixel_actions is defined and pixel_actions %}
+            {% set pd = dict(pd, actions=pixel_actions) %}
+          {% endif %}
           {{ pd }}
     - choose:
         - conditions:
@@ -363,67 +754,43 @@ notify_hermes_smart:
                 triage_tier: "{{ eff_tier }}"
                 title: "{{ title | default('', true) }}"
                 message: "{{ eff_message }}"
-        - variables:
-            primary_failed: >-
-              {{ notify_res_1 is not defined
-                 or (notify_res_1 is mapping
-                     and not notify_res_1.get('success', true)
-                     and not notify_res_1.get('suppressed', false)
-                     and not notify_res_1.get('skipped')) }}
         - if:
             - condition: template
-              value_template: "{{ primary_failed }}"
+              value_template: "{{ notify_res_1 is not defined or (notify_res_1 is mapping and not notify_res_1.get('success', true) and not notify_res_1.get('suppressed', false) and not notify_res_1.get('skipped')) }}"
           then:
+            - delay:
+                seconds: 3
+            - action: aegisbot.smart_notify
+              continue_on_error: true
+              data: "{{ notify_payload }}"
+              response_variable: notify_res_2
             - if:
                 - condition: template
-                  value_template: "{{ has_value('sensor.ha_sentinel_instance_id') }}"
+                  value_template: "{{ notify_res_2 is not defined or (notify_res_2 is mapping and not notify_res_2.get('success', true) and not notify_res_2.get('suppressed', false) and not notify_res_2.get('skipped')) }}"
               then:
-                - action: ha_sentinel.execute_with_retry
-                  continue_on_error: true
-                  data:
-                    domain: aegisbot
-                    service: smart_notify
-                    service_data: "{{ notify_payload }}"
-                  response_variable: sentinel_retry_res
-            - if:
-                - condition: template
-                  value_template: "{{ is_fabian_dm and has_value('binary_sensor.hermes_agent_gateway_gateway_konnektivitat') }}"
-              then:
-                - action: hermes_agent.notify
-                  continue_on_error: true
-                  data: "{{ hermes_fallback_payload }}"
-                  response_variable: hermes_res
-            - if:
-                - condition: template
-                  value_template: >-
-                    {{ is_fabian_dm
-                       and (hermes_res is not defined or (hermes_res is mapping and not hermes_res.get('success', true))) }}
-              then:
-                - action: notify.mobile_app_pixel_10_pro
-                  continue_on_error: true
-                  data:
-                    title: "{{ title | default('Hermes Smart Home (Fallback)', true) }}"
-                    message: "{{ eff_message | striptags | regex_replace('\\s+', ' ') | trim | truncate(300) }}"
-                    data: "{{ pixel_payload }}"
-                - event: smart_digest_add
-                  event_data:
-                    topic: "{{ topic | default('smarthome', true) }}"
-                    tag: "{{ tag | default('', true) }}"
-                    triage_tier: "{{ eff_tier }}"
-                    title: "{{ title | default('', true) }}"
-                    message: "{{ eff_message }}"
+                - if:
+                    - condition: template
+                      value_template: "{{ is_fabian_dm and not want_pixel }}"
+                  then:
+                    - event: smart_digest_add
+                      event_data:
+                        topic: "{{ topic | default('smarthome', true) }}"
+                        tag: "{{ tag | default('', true) }}"
+                        triage_tier: "{{ eff_tier }}"
+                        title: "{{ title | default('', true) }}"
+                        message: "{{ eff_message }}"
         - if:
             - condition: template
               value_template: >-
                 {% set tg_suppressed = (notify_res_1 is defined and notify_res_1 is mapping and notify_res_1.get('suppressed', false)) %}
-                {{ want_pixel and not primary_failed and not tg_suppressed and (not silent_mode or eff_urgent) }}
+                {{ want_pixel and (not tg_suppressed) and (not silent_mode or eff_urgent) }}
           then:
             - variables:
                 pixel_clean_title: "{{ (title | default('Smart Home', true)) | string | trim }}"
                 pixel_clean_msg: >-
                   {% set raw = eff_message | striptags | regex_replace('\\s+', ' ') | trim %}
                   {% if pixel_clean_title and raw.startswith(pixel_clean_title) %}
-                    {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\\-—·]+\\s*', '') | truncate(280) }}
+                    {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\-—·]+\s*', '') | truncate(280) }}
                   {% else %}
                     {{ raw | truncate(280) }}
                   {% endif %}
@@ -434,43 +801,1576 @@ notify_hermes_smart:
                 message: "{{ pixel_clean_msg if pixel_clean_msg else pixel_clean_title }}"
                 data: "{{ pixel_payload }}"
 
-automation_failure_alert:
-  alias: Automation Failure Alert
-  description: Reports automation failures via Hermes Telegram (Infra topic), Pixel Push, and persistent notification.
+hermes_voice_dispatch:
+  alias: Hermes Voice Dispatch (Google Home)
+  description: Verarbeitet Sprachbefehle über OmniRoute (mit Hermes-Fallback), antwortet per TTS und protokolliert in Telegram.
+  mode: queued
+  max: 5
+  fields:
+    prompt:
+      description: Der Sprachbefehl oder die Frage an Hermes
+      name: Prompt
+      required: true
+      selector:
+        text: {}
+    speaker:
+      default: media_player.kuche_lautsprecher_3
+      description: Der Google Home Lautsprecher für die Sprachausgabe
+      name: Lautsprecher
+      selector:
+        entity:
+          domain: media_player
+  sequence:
+    - action: conversation.process
+      continue_on_error: true
+      data:
+        agent_id: conversation.omniroute_gateway_assist
+        text: "{{ prompt }}"
+      response_variable: omni_res
+    - variables:
+        omni_speech: "{{ omni_res.response.speech.plain.speech if (omni_res is defined and omni_res is mapping and omni_res.response is defined and omni_res.response.speech is defined) else '' }}"
+    - if:
+        - condition: template
+          value_template: "{{ omni_speech | length == 0 }}"
+      then:
+        - action: conversation.process
+          continue_on_error: true
+          data:
+            agent_id: conversation.hermes_agent_gateway_assist
+            text: "{{ prompt }}"
+          response_variable: hermes_res
+    - variables:
+        final_speech: >-
+          {% if omni_speech | length > 0 %}
+            {{ omni_speech }}
+          {% elif hermes_res is defined and hermes_res is mapping and hermes_res.response is defined and hermes_res.response.speech is defined %}
+            {{ hermes_res.response.speech.plain.speech }}
+          {% else %}
+            Auftrag verarbeitet.
+          {% endif %}
+    - if:
+        - condition: template
+          value_template: "{{ has_value(speaker | default('media_player.kuche_lautsprecher_3')) }}"
+      then:
+        - action: tts.speak
+          continue_on_error: true
+          data:
+            media_player_entity_id: "{{ speaker | default('media_player.kuche_lautsprecher_3') }}"
+            message: "{{ final_speech }}"
+          target:
+            entity_id: tts.google_de_de
+    - action: script.notify_hermes_smart
+      data:
+        topic: assistant
+        tag: voice_dispatch
+        triage_tier: normal
+        title: "🎤 Google Home Auftrag"
+        message: "<b>Frage:</b> {{ prompt | e }}\n\n🤖 <b>Hermes:</b> {{ final_speech | e }}"
+        parse_mode: HTML
+
+notify_hermes_poll:
+  alias: Hermes Telegram Poll
+  description: Sendet native Telegram-Umfragen über den Hermes Bot (mit Retry & ohne DM thread_id auf Gruppen).
   mode: parallel
   max: 10
   fields:
-    error:
-      name: Error Details
+    chat_id:
+      name: Target Chat Alias or ID
       required: true
-      selector: { text: { multiline: true } }
-    name:
-      name: Automation Name
+      selector:
+        text: {}
+    question:
+      name: Question
       required: true
-      selector: { text: {} }
+      selector:
+        text: {}
+    options:
+      name: Options (list)
+      required: true
+      selector:
+        object: {}
+    is_anonymous:
+      name: Anonymous
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    allows_multiple_answers:
+      name: Multiple Answers
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    urgent:
+      name: Urgent (bypass quiet hours)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    disable_notification:
+      name: Force Silent Delivery
+      required: false
+      selector:
+        boolean: {}
   sequence:
-    - action: script.notify_hermes_smart
-      data:
-        topic: infra
-        title: "⚠️ Automation Failed: {{ name }}"
-        message: "{{ error }}"
-        urgent: true
-        pixel_push: true
-    - action: persistent_notification.create
-      data:
-        message: "{{ error }}"
-        title: "⚠️ Automation Failed: {{ name }}"
+    - variables:
+        target_chat: "{{ chat_id | string | trim }}"
+        is_fabian_dm: "{{ target_chat in ['[REDACTED_SECRET]', '649657901', ''] }}"
+        silent_mode: >-
+          {% if disable_notification is defined and disable_notification is not none %}
+            {{ disable_notification | bool(false) }}
+          {% else %}
+            {{ (not (urgent | default(false))) and is_state('binary_sensor.quiet_hours_active', 'on') }}
+          {% endif %}
+        poll_payload: >-
+          {% set p = {
+            'chat_id': target_chat,
+            'message': question,
+            'enrich': false,
+            'disable_notification': silent_mode,
+            'data': {
+              'poll': {
+                'question': question,
+                'options': options,
+                'is_anonymous': is_anonymous | default(false),
+                'allows_multiple_answers': allows_multiple_answers | default(true)
+              }
+            }
+          } %}
+          {% if is_fabian_dm %}
+            {% set p = dict(p, thread_id='305748') %}
+          {% endif %}
+          {{ p }}
+    - action: aegisbot.smart_notify
+      continue_on_error: true
+      data: "{{ poll_payload }}"
+      response_variable: poll_res_1
+    - if:
+        - condition: template
+          value_template: "{{ poll_res_1 is not defined or (poll_res_1 is mapping and not poll_res_1.get('success', true)) }}"
+      then:
+        - delay:
+            seconds: 3
+        - action: aegisbot.smart_notify
+          continue_on_error: true
+          data: "{{ poll_payload }}"
 
-close_bedroom_covers:
-  alias: Schlafzimmer Rollladen schließen
-  description: Closes the operational large bedroom shutter (excludes defective cover.schlafzimmer_klein).
+announce_google_home_smart:
+  alias: Google Home Smart Announcement
+  description: Parallele, dezente Sprachausgabe mit Volume-Save/Restore, Nacht-Cap (<=28%), Cinema-Opt-in und Raum-Filter.
+  mode: queued
+  max: 5
+  fields:
+    message:
+      name: Message
+      required: true
+      selector:
+        text: {}
+    urgent:
+      name: Urgent (ignore home/quiet/sleep/guest/cinema/playing)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    allow_during_cinema:
+      name: Allow During Cinema (e.g. incoming calls)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    target_rooms:
+      name: Optional target rooms (wohnzimmer, schlafzimmer, kuche)
+      required: false
+      selector:
+        object: {}
+    volume_pct:
+      name: Optional Announcement Volume (%)
+      required: false
+      selector:
+        number:
+          min: 10
+          max: 80
+          unit_of_measurement: "%"
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ (urgent | default(false))
+           or (is_state('binary_sensor.fabian_home', 'on')
+               and is_state('binary_sensor.quiet_hours_active', 'off')
+               and is_state('binary_sensor.fabian_sleeping', 'off')
+               and is_state('input_boolean.gast_modus', 'off')
+               and ((allow_during_cinema | default(false)) or is_state('input_boolean.cinema_mode_active', 'off'))) }}
+    - variables:
+        raw_vol: >-
+          {% if volume_pct is defined and volume_pct is not none %}
+            {{ volume_pct | int(35) }}
+          {% else %}
+            {{ ((states('input_number.lautstarke_ansagen') | float(4)) * 10) | int }}
+          {% endif %}
+        is_night: "{{ now().hour >= 22 or now().hour < 7 }}"
+        target_vol: "{{ ([28, raw_vol | int] | min) if (is_night and not (urgent | default(false))) else (raw_vol | int) }}"
+        rooms_filter: "{{ target_rooms | default([], true) }}"
+        use_wz: "{{ (rooms_filter | length == 0) or ('wohnzimmer' in rooms_filter) }}"
+        use_sz: "{{ (rooms_filter | length == 0) or ('schlafzimmer' in rooms_filter) }}"
+        use_ku: "{{ (rooms_filter | length == 0) or ('kuche' in rooms_filter) }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+    - parallel:
+        - if:
+            - condition: template
+              value_template: "{{ use_wz and has_value('media_player.wohnzimmer_wohnzimmer_uhr_2') and (is_urg or not is_state('media_player.wohnzimmer_wohnzimmer_uhr_2', 'playing')) }}"
+          then:
+            - variables:
+                prev_wz: "{{ states('number.wohnzimmer_uhr_lautsprecher_lautstarke') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.wohnzimmer_uhr_lautsprecher_lautstarke
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.wohnzimmer_uhr_lautsprecher_lautstarke
+                  data:
+                    value: "{{ prev_wz }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_sz and has_value('media_player.schlafzimmer_schlafzimmer_audio') and (is_urg or not is_state('media_player.schlafzimmer_schlafzimmer_audio', 'playing')) }}"
+          then:
+            - variables:
+                prev_sz: "{{ states('number.schlafzimmer_audio_lautsprecher_lautstarke') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.schlafzimmer_audio_lautsprecher_lautstarke
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.schlafzimmer_schlafzimmer_audio
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.schlafzimmer_audio_lautsprecher_lautstarke
+                  data:
+                    value: "{{ prev_sz }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_ku and has_value('media_player.kuche_lautsprecher_3') and (is_urg or not is_state('media_player.kuche_lautsprecher_3', 'playing')) }}"
+          then:
+            - variables:
+                prev_ku: "{{ states('number.kuche_lautsprecher_lautsprecher_lautstarke_2') | float(-1) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.kuche_lautsprecher_lautsprecher_lautstarke_2
+                  data:
+                    value: "{{ target_vol }}"
+            - action: tts.speak
+              continue_on_error: true
+              target:
+                entity_id: tts.google_de_de
+              data:
+                media_player_entity_id: media_player.kuche_lautsprecher_3
+                message: "{{ message }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
+              then:
+                - delay:
+                    seconds: 5
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: number.kuche_lautsprecher_lautsprecher_lautstarke_2
+                  data:
+                    value: "{{ prev_ku }}"
+
+notify_ambient_hud:
+  alias: Ambient HUD Notify (Android TV, GamaKay TFT & Nintendo Switch)
+  description: Sendet lautlose Status-Karten an Android TVs (MQTT Broadcast), GamaKay TK75 Tastatur (bei aktivem PC) und Nintendo Switch (im Spiel) mit Ruhezeit-/Schlafschutz.
+  mode: parallel
+  max: 10
+  fields:
+    title:
+      name: Title
+      required: false
+      selector:
+        text: {}
+    message:
+      name: Message
+      required: false
+      selector:
+        text: {}
+    value:
+      name: Short Value (for TFT Card)
+      required: false
+      selector:
+        text: {}
+    color:
+      name: Alert LED Color [R,G,B]
+      required: false
+      selector:
+        object: {}
+    badge:
+      name: Source Badge Label (TV Overlay)
+      required: false
+      selector:
+        text: {}
+    accent_hex:
+      name: Accent Hex Color (TV Overlay)
+      required: false
+      selector:
+        text: {}
+    notice_id:
+      name: Stable Notice ID (for updates/dismissal)
+      required: false
+      selector:
+        text: {}
+    dismiss_id:
+      name: Dismiss Existing Notice ID
+      required: false
+      selector:
+        text: {}
+    duration_s:
+      name: Overlay Duration Seconds
+      required: false
+      default: 10
+      selector:
+        number:
+          min: 2
+          max: 60
+    mqtt_tv_broadcast:
+      name: Broadcast to Android TV Overlay via MQTT
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    post_system_notification:
+      name: Post Android System Notification (default false to prevent duplicates)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    urgent:
+      name: Urgent (bypass sleep/silent guard)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ (urgent | default(false))
+           or (dismiss_id is defined and dismiss_id)
+           or (is_state('binary_sensor.fabian_home', 'on')
+               and is_state('binary_sensor.fabian_sleeping', 'off')
+               and is_state('input_boolean.leiser_modus', 'off')) }}
+    - if:
+        - condition: template
+          value_template: "{{ mqtt_tv_broadcast | default(true) | bool }}"
+      then:
+        - action: mqtt.publish
+          continue_on_error: true
+          data:
+            topic: faserf/broadcast/notify/command
+            qos: 1
+            retain: false
+            payload: >-
+              {{ {
+                'id': notice_id | default('', true),
+                'dismiss_id': dismiss_id | default('', true),
+                'title': title | default('', true),
+                'message': message | default('', true),
+                'badge': badge | default('', true),
+                'accent_hex': accent_hex | default('#38BDF8', true),
+                'duration_s': duration_s | default(10, true) | int,
+                'position': 'top_end',
+                'post_system_notification': post_system_notification | default(false) | bool
+              } | tojson }}
+    - condition: template
+      value_template: "{{ (title | default('', true) | length > 0) or (message | default('', true) | length > 0) }}"
+    - if:
+        - condition: template
+          value_template: >-
+            {{ has_value('notify.wohnzimmer_tv_benachrichtigung')
+               and (is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
+                    or is_state('binary_sensor.wohnzimmer_tv_active', 'on')) }}
+      then:
+        - action: notify.send_message
+          continue_on_error: true
+          target:
+            entity_id: notify.wohnzimmer_tv_benachrichtigung
+          data:
+            title: "{{ (title | default('', true)) | truncate(60, true, '') }}"
+            message: "{{ (message | default('', true)) | truncate(240, true, '') }}"
+    - if:
+        - condition: template
+          value_template: >-
+            {{ has_value('notify.pixel_10_pro_benachrichtigung')
+               and is_state('binary_sensor.pixel_10_pro_interactive', 'on') }}
+      then:
+        - action: notify.send_message
+          continue_on_error: true
+          target:
+            entity_id: notify.pixel_10_pro_benachrichtigung
+          data:
+            title: "{{ (title | default('', true)) | truncate(60, true, '') }}"
+            message: "{{ (message | default('', true)) | truncate(240, true, '') }}"
+    - if:
+        - condition: template
+          value_template: >-
+            {{ is_state('binary_sensor.schlafzimmer_pc_active', 'on')
+               and has_value('text.gamakay_tk75_he_v2_iso_tft_screen_notification') }}
+      then:
+        - action: text.set_value
+          continue_on_error: true
+          target:
+            entity_id: text.gamakay_tk75_he_v2_iso_tft_card_title
+          data:
+            value: "{{ (title | default('', true)) | truncate(24, true, '') }}"
+        - action: text.set_value
+          continue_on_error: true
+          target:
+            entity_id: text.gamakay_tk75_he_v2_iso_tft_card_subtitle
+          data:
+            value: "{{ (message | default('', true)) | truncate(32, true, '') }}"
+        - if:
+            - condition: template
+              value_template: "{{ value is defined and value and has_value('text.gamakay_tk75_he_v2_iso_tft_card_value') }}"
+          then:
+            - action: text.set_value
+              continue_on_error: true
+              target:
+                entity_id: text.gamakay_tk75_he_v2_iso_tft_card_value
+              data:
+                value: "{{ value | string | truncate(16, true, '') }}"
+        - action: text.set_value
+          continue_on_error: true
+          target:
+            entity_id: text.gamakay_tk75_he_v2_iso_tft_screen_notification
+          data:
+            value: "{{ ((title | default('', true)) ~ ': ' ~ (message | default('', true))) | truncate(64, true, '') }}"
+        - if:
+            - condition: template
+              value_template: "{{ has_value('light.gamakay_tk75_he_v2_iso_alert_zone_overlay') }}"
+          then:
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: light.gamakay_tk75_he_v2_iso_alert_zone_overlay
+              data:
+                effect: pulse
+                rgb_color: "{{ color | default([0, 170, 255]) }}"
+    - if:
+        - condition: template
+          value_template: >-
+            {{ is_state('binary_sensor.nintendo_switch_game_running', 'on')
+               and has_value('notify.nintendo_switch_popup_notification') }}
+      then:
+        - action: notify.send_message
+          continue_on_error: true
+          target:
+            entity_id: notify.nintendo_switch_popup_notification
+          data:
+            title: "{{ (title | default('', true)) | truncate(40, true, '') }}"
+            message: "{{ (message | default('', true)) | truncate(120, true, '') }}"
+
+fabian_pc_graceful_power:
+  alias: Fabian PC Graceful Sleep / Shutdown & Safe Power Cut
+  description: Sendet sauberes Windows Sleep/Shutdown, wartet bis Schreibtisch-Leistung unter Idle-Schwelle fällt, und trennt erst dann sicher den Strom.
+  mode: single
+  fields:
+    action_mode:
+      name: Power Action (sleep or shutdown)
+      required: false
+      default: sleep
+      selector:
+        select:
+          options:
+            - sleep
+            - shutdown
+  sequence:
+    - variables:
+        mode_val: "{{ action_mode | default('sleep', true) }}"
+        btn_entity: "{{ 'button.fabian_gaming_pc_shutdown' if mode_val == 'shutdown' else 'button.fabian_gaming_pc_sleep' }}"
+        idle_w: "{{ states('input_number.smart_desk_idle_watts') | float(10) }}"
+    - if:
+        - condition: template
+          value_template: "{{ has_value(btn_entity) }}"
+      then:
+        - action: button.press
+          continue_on_error: true
+          target:
+            entity_id: "{{ btn_entity }}"
+    - wait_template: >-
+        {{ has_value('sensor.schlafzimmer_schreibtisch_energy_power')
+           and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(999) < idle_w) }}
+      timeout: "00:03:00"
+      continue_on_timeout: true
+    - if:
+        - condition: template
+          value_template: "{{ wait.completed }}"
+      then:
+        - delay:
+            seconds: 20
+        - if:
+            - condition: template
+              value_template: >-
+                {{ has_value('sensor.schlafzimmer_schreibtisch_energy_power')
+                   and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(999) < idle_w) }}
+          then:
+            - action: input_boolean.turn_off
+              target:
+                entity_id: input_boolean.fabian_pc_strom
+            - action: script.notify_hermes_smart
+              data:
+                topic: devices
+                tag: fabian_pc_power
+                title: "🖥️ Fabian PC sicher getrennt"
+                message: "Graceful {{ mode_val }} abgeschlossen (Verbrauch < {{ idle_w | round(0) }} W). Schreibtisch-Strom wurde ausgeschaltet."
+          else:
+            - action: script.notify_hermes_smart
+              data:
+                topic: devices
+                tag: fabian_pc_power
+                title: "⚠️ Fabian PC noch aktiv"
+                message: "Verbrauch nach Graceful {{ mode_val }} noch bei {{ states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) | round(1) }} W — Strom wurde NICHT hart getrennt."
+      else:
+        - action: script.notify_hermes_smart
+          data:
+            topic: devices
+            tag: fabian_pc_power
+            title: "⚠️ Fabian PC nicht im Idle"
+            message: "Nach 3 Min Wartezeit nach {{ mode_val }} liegt der Schreibtisch-Verbrauch noch bei {{ states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) | round(1) }} W (> {{ idle_w | round(0) }} W). Strom bleibt aus Sicherheitsgründen an."
+
+apply_smart_lighting_context:
+  alias: 'Smart Lighting: Unified Personalized Context Engine'
+  description: >
+    Central lighting engine with calm evening curves, hybrid Govee H6199 DreamView
+    (cinema/gaming) vs warm bias light (tv_idle/screensaver/pause/home/[REDACTED_PATH]
+    cover/DWD-lux awareness, 60-min manual override respect, and Adaptive Lighting lock.
+  mode: queued
+  max: 10
+  fields:
+    room:
+      description: Target room (wohnzimmer or schlafzimmer)
+      example: wohnzimmer
+    mode:
+      description: cinema | pause | call_orient | pc_focus | screensaver | tv_idle | music | gaming | home | guest | evening_cover
+      example: cinema
+    transition:
+      description: Transition duration in seconds
+      example: 4
+    force_override:
+      description: Bypass manual override check
+      example: false
+  variables:
+    r: "{{ (room | default('wohnzimmer', true)) | lower }}"
+    m: "{{ (mode | default('home', true)) | lower }}"
+    tr: "{{ (transition | default(4, true)) | float(4) }}"
+    force: "{{ force_override | default(false, true) | bool }}"
+    cov_known: >
+      {% if r == 'schlafzimmer' %}
+        {{ (state_attr('cover.schlafzimmer_gross', 'current_position') is not none) or (state_attr('cover.schlafzimmer_klein', 'current_position') is not none) }}
+      {% else %}
+        {{ (state_attr('cover.wohnzimmer_links', 'current_position') is not none) or (state_attr('cover.wohnzimmer_rechts', 'current_position') is not none) }}
+      {% endif %}
+    cov_pos: >
+      {% if r == 'schlafzimmer' %}
+        {% set vals = [state_attr('cover.schlafzimmer_gross', 'current_position'), state_attr('cover.schlafzimmer_klein', 'current_position')] | reject('none') | map('float', 0) | list %}
+      {% else %}
+        {% set vals = [state_attr('cover.wohnzimmer_links', 'current_position'), state_attr('cover.wohnzimmer_rechts', 'current_position')] | reject('none') | map('float', 0) | list %}
+      {% endif %}
+      {% if vals | length > 0 %}
+        {{ (vals | sum) / (vals | length) }}
+      {% else %}
+        {{ 0 if is_state('binary_sensor.dark_outside', 'on') else 100 }}
+      {% endif %}
+    lux: "{{ states('sensor.dwd_illuminance') | float(0) }}"
+    elev: "{{ state_attr('sun.sun', 'elevation') | float(-10) }}"
+    wx: "{{ states('weather.ebersberg_ebersberg') | lower }}"
+    h: "{{ now().hour | int }}"
+    sleep: "{{ is_state('input_boolean.sleep_mode_active', 'on') }}"
+    guest: "{{ is_state('input_boolean.gast_modus', 'on') or m == 'guest' }}"
+    is_gloomy: "{{ wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] }}"
+    is_bright_skip: >
+      {% set daylight_ok = is_state('binary_sensor.ambient_daylight_sufficient', 'on') or (lux | float(0) >= 2000 and elev | float(-10) > 6) %}
+      {{ (not force)
+         and m not in ['evening_cover', 'guest']
+         and is_state('binary_sensor.dark_outside', 'off')
+         and daylight_ok
+         and ((not (cov_known | bool)) or (cov_pos | float(100)) >= 50) }}
+    override_ok: >
+      {% set ov_ent = 'input_datetime.manual_override_schlafzimmer' if r == 'schlafzimmer' else 'input_datetime.manual_override_wohnzimmer' %}
+      {{ force or ((now().timestamp() - (state_attr(ov_ent, 'timestamp') | float(0))) > ((states('input_number.smart_manual_override_minutes') | float(60)) * 60)) }}
+    amb_boost: >
+      {% set c = cov_pos | float(0) %}
+      {% set lx = lux | float(0) %}
+      {% if lx >= 2500 and c > 20 %}10
+      {% elif lx >= 500 and c > 25 %}6
+      {% elif (elev | float(-10)) > 0 and c > 40 %}4
+      {% elif c > 40 %}2
+      {% else %}0{% endif %}
+    wx_boost: "{{ 4 if (is_gloomy and not (sleep or h >= 20 or h < 6)) else 0 }}"
+    guest_boost: "{{ 10 if guest else 0 }}"
+    late_dim: "{{ 1 if (sleep or h >= 23 or h < 6) else (2 if h >= 20 else 3) }}"
+    steh_bri: >
+      {% set base_map = {
+        'cinema': (28 if late_dim == 1 else (34 if late_dim == 2 else 44)),
+        'call_orient': (38 if late_dim == 1 else (44 if late_dim == 2 else 52)),
+        'pause': (42 if late_dim == 1 else (50 if late_dim == 2 else 62)),
+        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
+        'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
+        'evening_cover': (42 if late_dim == 1 else (50 if late_dim == 2 else 62)),
+        'guest': (52 if late_dim == 1 else (64 if late_dim == 2 else 76)),
+        'home': (45 if late_dim == 1 else (58 if late_dim == 2 else 72))
+      } %}
+      {% set raw = (base_map.get(m, 44) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (44 if m == 'cinema' else 48) if late_dim == 3 else (36 if guest else 28) %}
+      {% set cap_v = 58 if (m == 'cinema' and late_dim == 2 and not guest) else (44 if (m == 'cinema' and late_dim == 1 and not guest) else 85) %}
+      {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
+    led_bri: >
+      {% set base_map = {
+        'cinema': (26 if late_dim == 1 else (34 if late_dim == 2 else 44)),
+        'call_orient': (36 if late_dim == 1 else (42 if late_dim == 2 else 50)),
+        'pause': (42 if late_dim == 1 else (52 if late_dim == 2 else 64)),
+        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
+        'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
+        'evening_cover': (42 if late_dim == 1 else (52 if late_dim == 2 else 64)),
+        'guest': (50 if late_dim == 1 else (62 if late_dim == 2 else 75)),
+        'home': (45 if late_dim == 1 else (58 if late_dim == 2 else 72))
+      } %}
+      {% set raw = (base_map.get(m, 44) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = (44 if m == 'cinema' else 48) if late_dim == 3 else (34 if guest else 26) %}
+      {% set cap_v = 58 if (m == 'cinema' and late_dim == 2 and not guest) else (44 if (m == 'cinema' and late_dim == 1 and not guest) else 85) %}
+      {{ ([floor_v, ([cap_v, raw] | min)] | max) | int }}
+    tv_bri: >
+      {% set base_map = {
+        'cinema': (48 if late_dim == 1 else (58 if late_dim == 2 else 68)),
+        'call_orient': (52 if late_dim == 1 else (60 if late_dim == 2 else 68)),
+        'pause': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'screensaver': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
+        'tv_idle': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
+        'music': (52 if late_dim == 1 else (62 if late_dim == 2 else 72)),
+        'gaming': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'evening_cover': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
+        'guest': (60 if late_dim == 1 else (70 if late_dim == 2 else 82)),
+        'home': (55 if late_dim == 1 else (65 if late_dim == 2 else 75))
+      } %}
+      {% set raw = (base_map.get(m, 55) | int) + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %}
+      {% set floor_v = 58 if late_dim == 3 else 48 %}
+      {{ ([floor_v, ([90, raw] | min)] | max) | int }}
+    sz_bri: >
+      {% set base_map = {
+        'cinema': (10 if late_dim == 1 else (16 if late_dim == 2 else 30)),
+        'call_orient': (22 if late_dim == 1 else (26 if late_dim == 2 else 34)),
+        'pc_focus': (18 if late_dim == 1 else (36 if late_dim == 2 else 55)),
+        'pause': (20 if late_dim == 1 else (30 if late_dim == 2 else 45)),
+        'music': (18 if late_dim == 1 else (26 if late_dim == 2 else 40)),
+        'evening_cover': (24 if late_dim == 1 else (34 if late_dim == 2 else 48)),
+        'guest': (34 if late_dim == 1 else (46 if late_dim == 2 else 60)),
+        'home': (28 if late_dim == 1 else (38 if late_dim == 2 else 52))
+      } %}
+      {% set raw = (base_map.get(m, 32) | int) + ((amb_boost | int) // 2) + (guest_boost | int) %}
+      {% set floor_v = 30 if late_dim == 3 else (22 if guest else 10) %}
+      {{ ([floor_v, ([75, raw] | min)] | max) | int }}
+    target_kelvin: >
+      {% if m in ['cinema', 'call_orient'] %}{{ 2200 if m == 'call_orient' or late_dim == 1 else (2300 if late_dim == 2 else 2600) }}
+      {% elif m == 'pc_focus' %}{{ 2200 if late_dim == 1 else (3000 if late_dim == 2 else 4000) }}
+      {% elif m in ['pause', 'evening_cover'] %}{{ 2200 if late_dim == 1 else (2400 if late_dim == 2 else 2700) }}
+      {% elif m == 'music' %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else 2900) }}
+      {% elif m in ['screensaver', 'tv_idle'] %}{{ 2200 if late_dim == 1 else (2500 if late_dim == 2 else (3200 if is_gloomy else 2900)) }}
+      {% else %}{{ 2200 if late_dim == 1 else (2600 if late_dim == 2 else (3400 if is_gloomy else 3000)) }}{% endif %}
+    accent_hs: >
+      {% if m == 'cinema' %}[{{ 28 if late_dim == 1 else (29 if late_dim == 2 else 30) }}, {{ 52 if late_dim == 1 else (44 if late_dim == 2 else 36) }}]
+      {% elif m == 'gaming' %}[{{ 28 if late_dim == 1 else 29 }}, {{ 48 if late_dim == 1 else 38 }}]
+      {% elif m == 'call_orient' %}[29, 42]
+      {% elif m == 'music' %}
+        {% if late_dim == 3 %}[30, 34]
+        {% elif is_gloomy %}[26, 48]
+        {% else %}[28, 42]{% endif %}
+      {% elif m in ['screensaver', 'tv_idle'] %}
+        {% if late_dim == 3 %}[30, 32]
+        {% elif is_gloomy %}[27, 46]
+        {% else %}[28, 40]{% endif %}
+      {% elif m in ['pause', 'evening_cover'] %}[29, 38]
+      {% else %}[29, 34]{% endif %}
+    ambilight_active: "{{ is_state('input_boolean.launcher_ambilight_active', 'on') }}"
+  sequence:
+    - condition: template
+      value_template: "{{ override_ok and not is_bright_skip and (force or not (ambilight_active | bool)) }}"
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ r == 'schlafzimmer' }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ late_dim == 1 or (m == 'cinema' and late_dim <= 2) }}"
+              then:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+              else:
+                - action: switch.turn_off
+                  target:
+                    entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+            - if:
+                - condition: template
+                  value_template: "{{ m == 'pc_focus' and not (sleep or now().hour >= 23 or (now().hour == 22 and now().minute >= 30) or now().hour < 6) }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_schlafzimmer
+                  data:
+                    brightness_pct: "{{ sz_bri | int }}"
+                    transition: "{{ tr | float(4) }}"
+              else:
+                - action: light.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_schlafzimmer
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: light.yeelink_bslamp2_22e2_light
+              data:
+                brightness_pct: "{{ sz_bri | int }}"
+                color_temp_kelvin: "{{ ([2000, ([4800, target_kelvin | int] | min)] | max) | int }}"
+                transition: "{{ tr | float(4) }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ r == 'wohnzimmer' }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('switch.tv_usb_ports') and is_state('binary_sensor.wohnzimmer_tv_active', 'on') and is_state('switch.tv_usb_ports', 'off') }}"
+              then:
+                - action: switch.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: switch.tv_usb_ports
+            - if:
+                - condition: template
+                  value_template: "{{ is_state('switch.fernseher_leds_music_mode', 'on') }}"
+              then:
+                - action: switch.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: switch.fernseher_leds_music_mode
+            - if:
+                - condition: template
+                  value_template: "{{ late_dim == 1 and not is_state('binary_sensor.wohnzimmer_tv_active', 'on') and m not in ['cinema', 'gaming', 'pause', 'call_orient', 'tv_idle', 'screensaver', 'music'] }}"
+              then:
+                - action: switch.turn_on
+                  target:
+                    entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+              else:
+                - action: switch.turn_off
+                  target:
+                    entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.stehlampe') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe
+                  data:
+                    brightness_pct: "{{ steh_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
+                    transition: "{{ tr | float(4) }}"
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: light.led_stehlampe
+              data:
+                brightness_pct: "{{ led_bri | int }}"
+                hs_color: "{{ accent_hs }}"
+                transition: "{{ tr | float(4) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.stehlampe_esstisch') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_esstisch
+                  data:
+                    brightness_pct: "{{ led_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
+                    transition: "{{ tr | float(4) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.wohnzimmer_couch_leds') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.wohnzimmer_couch_leds
+                  data:
+                    brightness_pct: "{{ ([10, (led_bri | int * 0.85) | round(0) | int] | max) | int }}"
+                    hs_color: "{{ accent_hs }}"
+                    transition: "{{ tr | float(4) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.fernseher_leds') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.fernseher_leds
+                  data:
+                    brightness_pct: "{{ tv_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.leds_wohnzimmer_tv') and not has_value('light.fernseher_leds') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.leds_wohnzimmer_tv
+                  data:
+                    brightness_pct: "{{ tv_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
+            - action: adaptive_lighting.set_manual_control
+              continue_on_error: true
+              data:
+                entity_id: switch.adaptive_lighting_wohnzimmer
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.wohnzimmer_couch_leds', 'light.leds_wohnzimmer_tv'] | select('has_value') | list }}"
+                manual_control: true
+
+resolve_telegram_sender:
+  alias: "Telegram: Absender auflösen (Owner & Name)"
+  description: "Prüft eine Telegram user_id gegen !secret-IDs und liefert is_owner sowie Klarnamen zurück (hält automations.yaml secret-frei)."
+  mode: parallel
+  max: 20
+  fields:
+    user_id:
+      name: Telegram User-ID
+      required: true
+      selector:
+        text:
+    fallback_name:
+      name: Fallback-Name
+      required: false
+      default: "Jemand"
+      selector:
+        text:
+  sequence:
+    - variables:
+        uid: "{{ user_id | default('', true) | string | trim }}"
+        owner_id: !secret telegram_chat_fabian
+        kai_id: !secret telegram_chat_kai
+        adrian_id: !secret telegram_chat_adrian
+        flo_id: !secret telegram_chat_flo
+        maxi_id: !secret telegram_chat_maxi
+        sender_name: >-
+          {% if uid == (owner_id | string) %}Fabian
+          {% elif uid == (kai_id | string) %}Kai
+          {% elif uid == (adrian_id | string) %}Adri
+          {% elif uid == (flo_id | string) %}Flo
+          {% elif uid == (maxi_id | string) %}Maxi
+          {% else %}{{ fallback_name | default('Jemand', true) }}{% endif %}
+        result:
+          is_owner: "{{ uid == (owner_id | string) }}"
+          name: "{{ sender_name }}"
+    - stop: "Telegram sender resolved"
+      response_variable: result
+
+ha_sip_voip_call:
+  alias: "HA-SIP: VoIP Assistant Aktion"
+  description: "Kapselt die lokale VoIP-Assistant SIP-URI über !secret ha_sip_voip_uri für dial, bridge_audio und hangup."
+  mode: parallel
+  max: 5
+  fields:
+    command:
+      name: SIP Kommando
+      required: true
+      selector:
+        select:
+          options:
+            - dial
+            - bridge_audio
+            - hangup
+    internal_id:
+      name: Eingehende Call-ID (für bridge_audio)
+      required: false
+      selector:
+        text:
+    ring_timeout:
+      name: Klingel-Timeout (Sekunden)
+      required: false
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 120
+    webhook_call_established:
+      name: Webhook bei Verbindungsaufbau
+      required: false
+      default: "incoming_voip_call_established"
+      selector:
+        text:
+  sequence:
+    - variables:
+        voip_uri: !secret ha_sip_voip_uri
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'dial' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: dial
+                  number: "{{ voip_uri }}"
+                  ring_timeout: "{{ ring_timeout | default(30) | int }}"
+                  webhook_to_call:
+                    call_established: "{{ webhook_call_established | default('incoming_voip_call_established', true) }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'bridge_audio' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: bridge_audio
+                  number: "{{ internal_id }}"
+                  bridge_to: "{{ voip_uri }}"
+        - conditions:
+            - condition: template
+              value_template: "{{ command == 'hangup' }}"
+          sequence:
+            - action: hassio.addon_stdin
+              data:
+                addon: c7744bff_ha-sip
+                input:
+                  command: hangup
+                  number: "{{ voip_uri }}"
+
+turn_off_tv_clean:
+  alias: "TV sauber ausschalten"
+  description: "Legt Android TV schlafen und schaltet anschließend die TV-Steckdose aus (ignoriert switch.leds_wohnzimmer)."
+  mode: parallel
+  max: 4
+  fields:
+    room:
+      name: Raum (wohnzimmer oder schlafzimmer)
+      required: true
+      selector:
+        select:
+          options:
+            - wohnzimmer
+            - schlafzimmer
+  sequence:
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ room == 'wohnzimmer' }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('media_player.smart_tv_pro_beyondtv4') }}"
+              then:
+                - action: media_player.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.smart_tv_pro_beyondtv4
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('media_player.smart_tv_pro') }}"
+              then:
+                - action: media_player.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.smart_tv_pro
+            - delay:
+                seconds: 2
+            - action: switch.turn_off
+              continue_on_error: true
+              target:
+                entity_id:
+                  - switch.fernseher
+                  - switch.lautsprecher
+                  - switch.tv_usb_ports
+        - conditions:
+            - condition: template
+              value_template: "{{ room == 'schlafzimmer' }}"
+          sequence:
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('media_player.schlafzimmer_schlafzimmer_tv') }}"
+              then:
+                - action: media_player.turn_off
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.schlafzimmer_schlafzimmer_tv
+            - delay:
+                seconds: 2
+            - action: switch.turn_off
+              continue_on_error: true
+              target:
+                entity_id: switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer
+
+execute_night_shutdown:
+  alias: "Nacht-Abschaltung ausführen"
+  description: "Schaltet TVs, Lautsprecher, gezielte Lichter, Ventilator, Schreibtisch-Peripherie (wenn PC aus) & Speaker-Streams ab. Ignoriert switch.leds_wohnzimmer und Nintendo Switch."
   mode: single
   sequence:
-    - action: cover.close_cover
+    # 1. TVs zuerst (damit sync_wohnzimmer_tv_and_media das Bettlicht nicht nach Licht-Aus wieder anmacht)
+    - action: script.turn_off_tv_clean
+      continue_on_error: true
+      data:
+        room: wohnzimmer
+    - action: script.turn_off_tv_clean
+      continue_on_error: true
+      data:
+        room: schlafzimmer
+    # 2. Gezielte Raum- & Ambiente-Lichter aus (ohne Uhr-/Router-/Tastatur-LEDs)
+    - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id: cover.schlafzimmer_gross
-    - action: persistent_notification.create
+        entity_id:
+          - light.led_stehlampe
+          - light.stehlampe
+          - light.stehlampe_esstisch
+          - light.fernseher_leds
+          - light.wohnzimmer_couch_leds
+          - light.stehlampe_schlafzimmer
+          - light.yeelink_bslamp2_22e2_light
+          - light.bett_gluhbirne
+          - light.monitor_ambilight_ws2812b_monitor_ambilight
+    # 3. Schreibtisch-Peripherie nur wenn PC aus & kein Drucktimer aktiv
+    - if:
+        - condition: state
+          entity_id: binary_sensor.schlafzimmer_pc_active
+          state: "off"
+        - condition: template
+          value_template: "{{ not is_state('timer.printer_idle_off', 'active') }}"
+      then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id:
+              - switch.schlafzimmer_schreibtisch_drucker
+              - switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports
+    # 4. Schlafzimmer-Ventilator aus
+    - action: fan.turn_off
+      continue_on_error: true
+      target:
+        entity_id:
+          - fan.dmaker_p18_5e53_fan
+          - fan.ventilator
+    # 5. Laufende Musik/Wiedergabe auf Google-Home-Lautsprechern stoppen
+    - repeat:
+        for_each:
+          - media_player.wohnzimmer_wohnzimmer_uhr_2
+          - media_player.wohnzimmer_wohnzimmer_uhr
+          - media_player.kuche_lautsprecher_3
+          - media_player.kuche_kuche_lautsprecher
+          - media_player.schlafzimmer_schlafzimmer_audio
+          - media_player.schlafzimmer
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ states(repeat.item) in ['playing', 'paused', 'buffering'] }}"
+            then:
+              - action: media_player.media_stop
+                continue_on_error: true
+                target:
+                  entity_id: "{{ repeat.item }}"
+
+james_kuche_saugen:
+  alias: "James: Küche saugen"
+  icon: mdi:robot-vacuum
+  mode: single
+  sequence:
+    - action: mqtt.publish
       data:
-        message: Schlafzimmer Rollladen (groß) geschlossen ✓
-        title: Hermes Smart Home
+        topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+        payload: '{"segment_ids": ["1"]}'
+
+james_wohnzimmer_saugen:
+  alias: "James: Wohnzimmer saugen"
+  icon: mdi:robot-vacuum
+  mode: single
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+        payload: '{"segment_ids": ["6"]}'
+
+james_bad_saugen:
+  alias: "James: Bad saugen"
+  icon: mdi:robot-vacuum
+  mode: single
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+        payload: '{"segment_ids": ["3"]}'
+
+james_schlafzimmer_saugen:
+  alias: "James: Schlafzimmer saugen"
+  icon: mdi:robot-vacuum
+  mode: single
+  sequence:
+    - action: mqtt.publish
+      data:
+        topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+        payload: '{"segment_ids": ["5"]}'
+
+fabians_handy_suchen:
+  alias: "Handy suchen"
+  icon: mdi:cellphone-sound
+  mode: single
+  sequence:
+    - action: input_button.press
+      target:
+        entity_id: input_button.find_fabian_s_phone_by_sound
+
+fabians_ipad_suchen:
+  alias: "iPad suchen"
+  icon: mdi:tablet-cellphone
+  mode: single
+  sequence:
+    - action: input_button.press
+      target:
+        entity_id: input_button.find_fabian_s_ipad_by_sound
+
+play_doorbell_chime:
+  alias: Play Modern Doorbell Chime (Google Home)
+  description: >
+    Plays the local modern two-tone chime MP3 on target Google Home speakers
+    with balanced volume save/restore (50% day, 30% night/sleep).
+  mode: queued
+  max: 3
+  fields:
+    target_rooms:
+      name: Target rooms (wohnzimmer, schlafzimmer, kuche)
+      required: false
+      selector: { object: {} }
+    volume_pct:
+      name: Chime Volume (%)
+      required: false
+      selector: { number: { min: 15, max: 80, unit_of_measurement: "%" } }
+    chime_kind:
+      name: Chime Kind (doorbell or call)
+      required: false
+      default: doorbell
+      selector: { select: { options: [doorbell, call] } }
+  sequence:
+    - variables:
+        is_quiet: "{{ is_state('binary_sensor.fabian_sleeping', 'on') or is_state('binary_sensor.quiet_hours_active', 'on') }}"
+        kind: "{{ chime_kind | default('doorbell', true) | lower }}"
+        default_vol: "{{ (28 if is_quiet else 42) if kind == 'call' else (30 if is_quiet else 50) }}"
+        vol_pct: "{{ (volume_pct | int) if (volume_pct is defined and volume_pct is not none) else (default_vol | int) }}"
+        target_vol: "{{ ([0.15, ([0.75, (vol_pct | float(50)) / 100.0] | min)] | max) | round(2) }}"
+        rooms_filter: "{{ target_rooms | default([], true) }}"
+        chime_url: "{{ '/local/sounds/modern_phone_chime.mp3' if kind == 'call' else '/local/sounds/modern_doorbell.mp3' }}"
+        speaker_specs: >-
+          {% set rf = [rooms_filter] if rooms_filter is string else (rooms_filter | list) %}
+          {% set all_spks = [
+            {'room': 'wohnzimmer', 'entity': 'media_player.wohnzimmer_wohnzimmer_uhr'},
+            {'room': 'schlafzimmer', 'entity': 'media_player.schlafzimmer'},
+            {'room': 'kuche', 'entity': 'media_player.kuche_kuche_lautsprecher'}
+          ] %}
+          {% set ns = namespace(out=[]) %}
+          {% for s in all_spks %}
+            {% if (rf | length == 0 or s.room in rf) and has_value(s.entity) %}
+              {% set ns.out = ns.out + [s.entity] %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.out }}
+    - repeat:
+        for_each: "{{ speaker_specs }}"
+        sequence:
+          - variables:
+              spk: "{{ repeat.item }}"
+              prev_vol_raw: "{{ state_attr(spk, 'volume_level') }}"
+              has_prev_vol: "{{ prev_vol_raw is not none }}"
+              prev_vol: "{{ (prev_vol_raw | float(target_vol)) | round(2) }}"
+          - action: media_player.volume_set
+            continue_on_error: true
+            target:
+              entity_id: "{{ spk }}"
+            data:
+              volume_level: "{{ target_vol }}"
+          - action: media_player.play_media
+            continue_on_error: true
+            target:
+              entity_id: "{{ spk }}"
+            data:
+              media_content_id: "{{ chime_url }}"
+              media_content_type: music
+          - wait_template: "{{ states(spk) in ['playing', 'buffering'] }}"
+            timeout: "00:00:03"
+            continue_on_timeout: true
+          - wait_template: "{{ states(spk) in ['idle', 'off', 'paused', 'standby'] }}"
+            timeout: "00:00:05"
+            continue_on_timeout: true
+          - if:
+              - condition: template
+                value_template: "{{ has_prev_vol }}"
+            then:
+              - action: media_player.volume_set
+                continue_on_error: true
+                target:
+                  entity_id: "{{ spk }}"
+                data:
+                  volume_level: "{{ prev_vol }}"
+
+smart_urgent_alert:
+  alias: "Unified Alert: Smart Doorbell & Call Router"
+  description: >
+    Central presence- & room-aware alert router for physical doorbell,
+    Telegram /klingel, and incoming calls (TV/Launcher HUD, GamaKay TFT,
+    Switch, Google Home chime+TTS, media pause/music auto-resume,
+    cinema call_orient lighting, Telegram, and Pixel 10 Pro alarm_stream).
+  mode: parallel
+  max: 5
+  fields:
+    event_kind:
+      name: Event Kind
+      required: true
+      default: doorbell_physical
+      selector: { select: { options: [doorbell_physical, doorbell_virtual, call] } }
+    title:
+      name: Title
+      required: true
+      selector: { text: {} }
+    message:
+      name: Message
+      required: true
+      selector: { text: {} }
+    tts_message:
+      name: TTS Message
+      required: false
+      selector: { text: {} }
+    badge:
+      name: HUD Badge
+      required: false
+      default: Klingel
+      selector: { text: {} }
+    accent_hex:
+      name: Accent Hex
+      required: false
+      default: "#F59E0B"
+      selector: { text: {} }
+    color:
+      name: RGB Color
+      required: false
+      selector: { object: {} }
+    notice_id:
+      name: Notice ID
+      required: false
+      default: active_doorbell_hud
+      selector: { text: {} }
+    chat_id:
+      name: Telegram Chat ID
+      required: false
+      default: [REDACTED_SECRET]
+      selector: { text: {} }
+    pause_media:
+      name: Pause Active Media
+      required: false
+      default: true
+      selector: { boolean: {} }
+    auto_resume_s:
+      name: Auto-Resume Music After Seconds (0 = manual)
+      required: false
+      default: 45
+      selector: { number: { min: 0, max: 300 } }
+    ring_pixel:
+      name: Urgent Ring on Pixel 10 Pro (DND Bypass)
+      required: false
+      default: true
+      selector: { boolean: {} }
+    play_chime:
+      name: Play Modern Doorbell Chime Before TTS
+      required: false
+      default: true
+      selector: { boolean: {} }
+    send_telegram:
+      name: Send Telegram Notification
+      required: false
+      default: true
+      selector: { boolean: {} }
+  sequence:
+    - variables:
+        is_doorbell: "{{ event_kind in ['doorbell_physical', 'doorbell_virtual'] }}"
+        is_home: "{{ is_state('binary_sensor.fabian_home', 'on') }}"
+        is_guest: "{{ is_state('input_boolean.gast_modus', 'on') }}"
+        home_or_guest: "{{ is_home or is_guest }}"
+        is_sleeping: "{{ is_state('binary_sensor.fabian_sleeping', 'on') }}"
+        is_quiet: "{{ is_sleeping or is_state('binary_sensor.quiet_hours_active', 'on') }}"
+        balanced_vol: "{{ 30 if is_quiet else 50 }}"
+        wz_active: >-
+          {{ is_state('binary_sensor.wohnzimmer_tv_active', 'on')
+             or is_state('media_player.smart_tv_pro', 'playing')
+             or is_state('media_player.media_hub_127_0_0_1_player', 'playing') }}
+        sz_active: >-
+          {{ is_state('binary_sensor.schlafzimmer_tv_active', 'on')
+             or is_state('binary_sensor.schlafzimmer_pc_active', 'on')
+             or is_state('media_player.schlafzimmer_schlafzimmer_tv', 'playing') }}
+        active_rooms: >-
+          {% set rooms = [] %}
+          {% if wz_active %}{% set rooms = rooms + ['wohnzimmer'] %}{% endif %}
+          {% if sz_active %}{% set rooms = rooms + ['schlafzimmer'] %}{% endif %}
+          {% if (rooms | length) > 0 %}
+            {{ rooms }}
+          {% elif is_sleeping and not is_guest %}
+            {{ ['schlafzimmer'] }}
+          {% else %}
+            {{ ['wohnzimmer', 'kuche'] }}
+          {% endif %}
+        spoken_text: "{{ tts_message | default(message, true) }}"
+        hud_id: "{{ notice_id | default('active_doorbell_hud', true) }}"
+        resume_delay: "{{ auto_resume_s | default(45, true) | int }}"
+    - if:
+        - condition: template
+          value_template: "{{ ring_pixel | default(true) | bool }}"
+      then:
+        - action: notify.mobile_app_pixel_10_pro
+          continue_on_error: true
+          data:
+            title: "{{ title }}"
+            message: "{{ message }}"
+            data:
+              tag: active_urgent_alert
+              ttl: 0
+              priority: high
+              channel: alarm_stream
+              media_stream: "{{ 'alarm_stream' if is_quiet else 'alarm_stream_max' }}"
+              actions:
+                - action: DOORBELL_ACK
+                  title: "✅ Gesehen"
+                - action: DOORBELL_MUTE
+                  title: "🔇 Stumm"
+    - if:
+        - condition: template
+          value_template: "{{ send_telegram | default(true) | bool }}"
+      then:
+        - action: script.notify_hermes_smart
+          continue_on_error: true
+          data:
+            topic: comms
+            chat_id: "{{ chat_id | default('[REDACTED_SECRET]', true) }}"
+            urgent: true
+            pixel_push: false
+            title: "{{ title }}"
+            message: "{{ message }}"
+            inline_keyboard:
+              - "✅ Gesehen:/klingel_ack, 🔇 Stumm:/klingel_mute"
+    - if:
+        - condition: template
+          value_template: "{{ home_or_guest }}"
+      then:
+        - if:
+            - condition: template
+              value_template: "{{ pause_media | default(true) | bool }}"
+          then:
+            - if:
+                - condition: state
+                  entity_id: media_player.smart_tv_pro
+                  state: playing
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.smart_tv_pro }
+            - if:
+                - condition: state
+                  entity_id: media_player.schlafzimmer_schlafzimmer_tv
+                  state: playing
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }
+            - if:
+                - condition: state
+                  entity_id: media_player.media_hub_127_0_0_1_player
+                  state: playing
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.media_hub_127_0_0_1_player }
+        - if:
+            - condition: state
+              entity_id: input_boolean.cinema_mode_active
+              state: "on"
+            - condition: state
+              entity_id: binary_sensor.dark_outside
+              state: "on"
+          then:
+            - action: script.apply_smart_lighting_context
+              continue_on_error: true
+              data:
+                room: wohnzimmer
+                mode: call_orient
+                transition: 2
+        - action: script.notify_ambient_hud
+          continue_on_error: true
+          data:
+            notice_id: "{{ hud_id }}"
+            badge: "{{ badge | default('Klingel', true) }}"
+            accent_hex: "{{ accent_hex | default('#F59E0B', true) }}"
+            color: "{{ color | default([245, 158, 11]) }}"
+            title: "{{ title }}"
+            message: "{{ message }}"
+            duration_s: "{{ 60 if event_kind == 'call' else 45 }}"
+            mqtt_tv_broadcast: true
+            urgent: "{{ is_doorbell }}"
+        - if:
+            - condition: template
+              value_template: "{{ is_doorbell or (is_state('input_boolean.leiser_modus', 'off') and is_state('input_boolean.gast_modus', 'off')) }}"
+          then:
+            - if:
+                - condition: template
+                  value_template: "{{ play_chime | default(true) | bool }}"
+              then:
+                - action: script.play_doorbell_chime
+                  continue_on_error: true
+                  data:
+                    chime_kind: "{{ 'call' if event_kind == 'call' else 'doorbell' }}"
+                    target_rooms: "{{ active_rooms }}"
+                    volume_pct: "{{ (28 if is_quiet else 42) if event_kind == 'call' else balanced_vol }}"
+            - action: script.announce_google_home_smart
+              continue_on_error: true
+              data:
+                message: "{{ spoken_text }}"
+                urgent: "{{ is_doorbell }}"
+                allow_during_cinema: true
+                target_rooms: "{{ active_rooms }}"
+                volume_pct: "{{ balanced_vol }}"
+        - if:
+            - condition: template
+              value_template: "{{ resume_delay > 0 }}"
+          then:
+            - delay:
+                seconds: "{{ resume_delay }}"
+            - action: script.smart_urgent_alert_end
+              continue_on_error: true
+              data:
+                notice_id: "{{ hud_id }}"
+                resume_music: true
+                clear_pixel: false
+
+smart_urgent_alert_end:
+  alias: "Unified Alert: Dismiss HUD & Resume Music"
+  description: Dismisses active doorbell/call HUD overlay and resumes paused music players only.
+  mode: parallel
+  max: 5
+  fields:
+    notice_id:
+      name: Notice ID
+      required: false
+      default: active_doorbell_hud
+      selector: { text: {} }
+    resume_music:
+      name: Resume Paused Music
+      required: false
+      default: true
+      selector: { boolean: {} }
+    clear_pixel:
+      name: Clear Pixel Notification
+      required: false
+      default: true
+      selector: { boolean: {} }
+  sequence:
+    - action: script.notify_ambient_hud
+      continue_on_error: true
+      data:
+        dismiss_id: "{{ notice_id | default('active_doorbell_hud', true) }}"
+        mqtt_tv_broadcast: true
+    - if:
+        - condition: template
+          value_template: "{{ clear_pixel | default(true) | bool }}"
+      then:
+        - action: notify.mobile_app_pixel_10_pro
+          continue_on_error: true
+          data:
+            message: clear_notification
+            data:
+              tag: active_urgent_alert
+    - if:
+        - condition: template
+          value_template: "{{ resume_music | default(true) | bool }}"
+      then:
+        - if:
+            - condition: state
+              entity_id: media_player.media_hub_127_0_0_1_player
+              state: paused
+          then:
+            - action: media_player.media_play
+              continue_on_error: true
+              target: { entity_id: media_player.media_hub_127_0_0_1_player }
+        - if:
+            - condition: state
+              entity_id: media_player.smart_tv_pro
+              state: paused
+            - condition: template
+              value_template: >-
+                {% set app = ((state_attr('media_player.smart_tv_pro', 'app_name') | default('', true)) ~ ' ' ~ (state_attr('media_player.smart_tv_pro', 'media_content_type') | default('', true))) | lower %}
+                {{ 'spotify' in app or 'soundcloud' in app or 'youtube music' in app or 'deezer' in app or 'tidal' in app or 'mediahub' in app or 'music' in app }}
+          then:
+            - action: media_player.media_play
+              continue_on_error: true
+              target: { entity_id: media_player.smart_tv_pro }
+        - if:
+            - condition: state
+              entity_id: media_player.schlafzimmer_schlafzimmer_tv
+              state: paused
+            - condition: template
+              value_template: >-
+                {% set app = ((state_attr('media_player.schlafzimmer_schlafzimmer_tv', 'app_name') | default('', true)) ~ ' ' ~ (state_attr('media_player.schlafzimmer_schlafzimmer_tv', 'media_content_type') | default('', true))) | lower %}
+                {{ 'spotify' in app or 'soundcloud' in app or 'youtube music' in app or 'deezer' in app or 'tidal' in app or 'mediahub' in app or 'music' in app }}
+          then:
+            - action: media_player.media_play
+              continue_on_error: true
+              target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }

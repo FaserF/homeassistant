@@ -1,13 +1,12 @@
 ---
 homeassistant:
-  packages: !include_dir_named packages
   auth_providers:
     - type: homeassistant
     - type: trusted_networks
       trusted_networks:
-        - 127.0.0.1
+        - [REDACTED_IP]
         - ::1
-        - 172.30.33.0/24
+        - [REDACTED_IP]/24
       allow_bypass_login: false
 
 default_config:
@@ -128,9 +127,6 @@ google_assistant:
     cover.schlafzimmer_gross:
       expose: true
       aliases:
-        - Rollo Schlafzimmer
-        - Rolladen Schlafzimmer
-        - Jalousie Schlafzimmer
         - Rollo Schlafzimmer groß
         - Rollo Schlafzimmer Bett
         - Rolladen Schlafzimmer groß
@@ -139,7 +135,15 @@ google_assistant:
         - Jalousie Schlafzimmer Bett
       room: Schlafzimmer
     cover.schlafzimmer_klein:
-      expose: false
+      expose: true
+      aliases:
+        - Rollo Schlafzimmer klein
+        - Rollo Schlafzimmer Garage
+        - Rolladen Schlafzimmer klein
+        - Rolladen Schlafzimmer Garage
+        - Jalousie Schlafzimmer klein
+        - Jalousie Schlafzimmer Garage
+      room: Schlafzimmer
     ## Wohnzimmer
     light.led_stehlampe:
       expose: true
@@ -218,7 +222,6 @@ alexa:
         - weather
         - update
       exclude_entities:
-        - cover.schlafzimmer_klein
         - light.stehlampe_oben
         - light.stehlampe_unten
         - input_boolean.abwesend_modus
@@ -265,7 +268,7 @@ intent_script:
     speech:
       text: >
         {%- set target_name = (given_name | default(name | default('Fabian', true), true)) | string | lower -%}
-        {%- if target_name in ['fabian', 'fabi'] -%}
+        {%- if target_name in ['[REDACTED_SECRET]', 'fabi'] -%}
           Ich lasse jetzt das Handy von Fabian klingeln.
         {%- else -%}
           Leider kann ich das Handy von {{ target_name }} nicht suchen.
@@ -278,9 +281,23 @@ intent_script:
     speech:
       text: Starte manuelle Raumreinigung in {{ Room | default('Wohnzimmer', true) }}.
     action:
-      - action: script.james_clean_segments
-        data:
-          rooms: "{{ Room | default('Wohnzimmer', true) }}"
+      - variables:
+          seg_map:
+            "Küche": "1"
+            "WC": "2"
+            "Bad": "3"
+            "Flur": "4"
+            "Schlafzimmer": "5"
+            "Wohnzimmer": "6"
+          seg_id: "{{ seg_map.get(Room | default('', true), '') }}"
+      - if:
+          - condition: template
+            value_template: "{{ seg_id != '' }}"
+        then:
+          - action: mqtt.publish
+            data:
+              topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+              payload: '{"segment_ids": ["{{ seg_id }}"]}'
 
 frontend:
   themes: !include_dir_merge_named themes
@@ -336,46 +353,6 @@ input_boolean:
     name: Fabian PC Wach Halten (Einmalig)
     initial: false
     icon: mdi:desktop-classic
-  gaming_pc:
-    name: Gaming PC
-    initial: false
-    icon: mdi:desktop-tower-monitor
-  rice_cooker_session_active:
-    name: Reiskocher Koch-Session Aktiv
-    initial: false
-    icon: mdi:rice
-  airfryer_session_active:
-    name: Airfryer Koch-Session Aktiv
-    initial: false
-    icon: mdi:french-fries
-  night_sweep_keep_on_tonight:
-    name: Nacht-Sweep Heute Anlassen
-    initial: false
-    icon: mdi:lightbulb-night
-  hermes_native_schedules_active:
-    name: Hermes Native Schedules Active (Sanfter Cut)
-    initial: false
-    icon: mdi:swap-horizontal-bold
-
-input_number:
-  rice_cooker_last_left_time:
-    name: Reiskocher Letzte Restzeit
-    min: 0
-    max: 600
-    step: 1
-    initial: 0
-    unit_of_measurement: min
-    mode: box
-    icon: mdi:timer-sand
-  airfryer_last_left_time:
-    name: Airfryer Letzte Restzeit
-    min: 0
-    max: 600
-    step: 1
-    initial: 0
-    unit_of_measurement: min
-    mode: box
-    icon: mdi:timer-sand
 
 input_datetime:
   tv_screensaver_last_sync:
@@ -393,13 +370,3 @@ input_datetime:
     has_date: true
     has_time: true
     icon: mdi:restart
-  night_sweep_snooze_until:
-    name: Nacht-Sweep Snooze Bis
-    has_date: true
-    has_time: true
-    icon: mdi:alarm-snooze
-  rice_cooker_keep_warm_since:
-    name: Reiskocher Warmhalten Seit
-    has_date: true
-    has_time: true
-    icon: mdi:pot-steam

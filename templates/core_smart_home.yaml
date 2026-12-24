@@ -75,19 +75,7 @@
            and is_state('binary_sensor.fabian_home', 'on')
            and (is_state('input_select.work_mode', 'Homeoffice')
                 or is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
-                or is_state('binary_sensor.pari_jktf37px4y_iphone_default_focus', 'on')
                 or is_state('binary_sensor.schlafzimmer_pc_active', 'on')) }}
-
-    - name: "Meeting Or Call Active"
-      unique_id: meeting_or_call_active
-      device_class: running
-      icon: mdi:phone-in-talk
-      state: >
-        {{ states('sensor.pixel_10_pro_phone_state') in ['ringing', 'offhook']
-           or states('sensor.pixel_10_pro_audio_mode') in ['in_call', 'in_communication', 'ringtone']
-           or is_state('binary_sensor.pari_jktf37px4y_iphone_default_focus', 'on')
-           or (is_state('calendar.pari_it_support', 'on')
-               and not (state_attr('calendar.pari_it_support', 'all_day') | default(false))) }}
 
     - name: "Wohnzimmer TV Active"
       unique_id: wohnzimmer_tv_active
@@ -134,11 +122,13 @@
     - name: "Schlafzimmer Covers Open"
       unique_id: schlafzimmer_covers_open
       device_class: window
-      availability: "{{ has_value('cover.schlafzimmer_gross') }}"
+      availability: "{{ has_value('cover.schlafzimmer_gross') or has_value('cover.schlafzimmer_klein') }}"
       state: >
         {% set thr = states('input_number.smart_cover_open_threshold') | int(50) %}
         {% set sg = state_attr('cover.schlafzimmer_gross', 'current_position') %}
-        {{ sg is not none and (sg | int(0)) >= thr }}
+        {% set sk = state_attr('cover.schlafzimmer_klein', 'current_position') %}
+        {% set vals = [sg, sk] | reject('none') | map('int', 0) | list %}
+        {{ vals | length > 0 and (vals | max) >= thr }}
 
     - name: "Ambient Daylight Sufficient"
       unique_id: ambient_daylight_sufficient
@@ -208,20 +198,18 @@
       state: >
         {% set h = now().hour %}
         {% set night_win = (h >= 22 or h < 9) %}
-        {% set sleep_seg_ms = states('sensor.pixel_10_pro_sleep_segment') | float(0) %}
+        {% set sleep_seg = states('sensor.pixel_10_pro_sleep_segment') | default('', true) | lower %}
         {% set sleep_conf = states('sensor.pixel_10_pro_sleep_confidence') | float(0) %}
-        {% set phone_idle = not is_state('binary_sensor.pixel_10_pro_bildschirm_aktiv', 'on') %}
-        {% set dnd_on = has_value('sensor.pixel_10_pro_do_not_disturb_sensor')
-                        and states('sensor.pixel_10_pro_do_not_disturb_sensor') not in ['off', 'unknown', 'unavailable'] %}
         {{ is_state('input_boolean.sleep_mode_active', 'on')
            or (is_state('binary_sensor.fabian_home', 'on')
                and night_win
-               and phone_idle
-               and is_state('binary_sensor.schlafzimmer_pc_active', 'off')
-               and is_state('binary_sensor.wohnzimmer_tv_active', 'off')
-               and (sleep_conf >= 75
-                    or (sleep_conf >= 65 and sleep_seg_ms >= 1800000)
-                    or (is_state('binary_sensor.pixel_10_pro_is_charging', 'on') and dnd_on))) }}
+               and (sleep_conf >= 80
+                    or sleep_seg in ['sleeping', 'deep', 'light', 'rem']
+                    or (is_state('binary_sensor.pixel_10_pro_is_charging', 'on')
+                        and has_value('sensor.pixel_10_pro_do_not_disturb_sensor')
+                        and states('sensor.pixel_10_pro_do_not_disturb_sensor') not in ['off', 'unknown', 'unavailable']
+                        and is_state('binary_sensor.schlafzimmer_pc_active', 'off')
+                        and is_state('binary_sensor.wohnzimmer_tv_active', 'off')))) }}
 
     - name: "Quiet Hours Active"
       unique_id: quiet_hours_active
