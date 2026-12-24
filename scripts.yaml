@@ -696,7 +696,7 @@ notify_hermes_smart:
                 title: "{{ title | default('', true) }}"
                 message: "{{ eff_message }}"
       default:
-        - action: hermes_agent.notify
+        - action: aegisbot.smart_notify
           continue_on_error: true
           data: "{{ notify_payload }}"
           response_variable: notify_res_1
@@ -717,7 +717,7 @@ notify_hermes_smart:
           then:
             - delay:
                 seconds: 3
-            - action: hermes_agent.notify
+            - action: aegisbot.smart_notify
               continue_on_error: true
               data: "{{ notify_payload }}"
               response_variable: notify_res_2
@@ -887,7 +887,7 @@ notify_hermes_poll:
             {% set p = dict(p, thread_id='305748') %}
           {% endif %}
           {{ p }}
-    - action: hermes_agent.notify
+    - action: aegisbot.smart_notify
       continue_on_error: true
       data: "{{ poll_payload }}"
       response_variable: poll_res_1
@@ -897,7 +897,7 @@ notify_hermes_poll:
       then:
         - delay:
             seconds: 3
-        - action: hermes_agent.notify
+        - action: aegisbot.smart_notify
           continue_on_error: true
           data: "{{ poll_payload }}"
 
