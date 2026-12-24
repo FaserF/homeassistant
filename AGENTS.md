@@ -38,6 +38,24 @@ Mandatory operational guidelines and standards for AI coding agents (Antigravity
   [Hermes Agent GitHub App](https://github.com/apps/faserf-hermes-agent)
 ---
 
+## 5. Fast Access, HA Operations & Verification
+
+Privacy-safe access patterns for fast live Home Assistant configuration checks and safe deployments (no personal domains, private/Tailscale IPs, user-home paths, or secrets).
+
+| Target / Tool | Access Pattern | Best Used For |
+|---|---|---|
+| **SSH: `ha`** | `ssh ha` | Live HA OS `/config` inspection, `ha core check`, `ha core logs`, add-on/Supervisor CLI |
+| **HA CLI (`ha-api`)** | `ha-api states --compact <filter>` / `ha-api logs --tail 30 --level error` | Fast entity state checks, automation debugging, and error triage |
+| **HA Dev Instance** | Isolated dev add-on / `ha-dev` (`:8124`) | Dry-run YAML/integration testing before applying changes to production HA |
+| **SSH: `dell-worker`** | `ssh dell-worker` (often already local) | Bulk YAML/Python validation, `pytest`, and heavy checks |
+| **SSH: `oracle-vm`** | `ssh oracle-vm` | Fleet container logs, Komodo stacks, and companion services |
+| **MCPHub Gateway** | `$MCPHUB_URL` (`Authorization: Bearer $MCPHUB_TOKEN`) | Unified MCP access for Home Assistant, GitHub, and docs without local secrets |
+| **Infisical** | `$INFISICAL_HOST` / `infisical run -- ...` | Inject runtime secrets for scripts/tests; never commit tokens or `secrets.yaml` values |
+
+- **Pre-deploy check:** Always run `ha core check` (or YAML syntax validation) before restarting Home Assistant Core, and never commit `secrets.yaml`, OAuth tokens, or `.storage/` files.
+
+---
+
 <!-- faserf-agents-tooling-v10 -->
 
 ## Tooling, MCPHub & Template-First Centralization (`v10`)
