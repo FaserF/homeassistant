@@ -1,0 +1,53 @@
+theme: Backend-selected
+icon: mdi:table-furniture
+path: samuel
+title: Samuel's Zimmer
+badges: []
+cards:
+  - type: area
+    area: b67ac5462e454381aa87f812161d8578
+  - entities:
+      - entity: light.samuels_lichtschalter
+      - entity: light.deckenlampe_samuel
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.lampe_samuel
+      - entity: light.samuel_leds
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+    show_header_toggle: true
+    title: Licht
+    type: entities
+  - entities:
+      - entity: switch.fernseher_samuel
+      - entity: input_boolean.samuel_pc_strom
+      - entity: device_tracker.md3f9bmc
+      - entity: sensor.steckerleiste_samuel_energy_power
+      - entity: sensor.steckerleiste_samuel_energy_today
+      - entity: switch.gastezimmer_usb_ports
+    show_header_toggle: false
+    title: Geräte
+    type: entities
+  - entity: climate.samuel_s_zimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.samuel_s_zimmer_heating
+        name: Heizleistung
+    step_size: '1'
+  - artwork: cover
+    entity: media_player.samuels_lautsprecher
+    type: custom:mini-media-player
+  - type: grid
+    square: false
+    columns: 1
+    cards:
+      - type: entities
+        entities:
+          - remote.samuel_s_fernseher
+      - type: media-control
+        entity: media_player.samuel_s_fernseher

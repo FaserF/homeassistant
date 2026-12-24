@@ -1,0 +1,70 @@
+theme: Backend-selected
+icon: mdi:desktop-classic
+path: fabian
+title: fabian_s_zimmer
+badges: []
+cards:
+  - type: area
+    area: 33e9a108bf1948e5848f156e0851d50c
+  - entities:
+      - entity: switch.adaptive_lighting_schlafzimmer
+        name: Adaptives Licht
+      - entity: light.lichtschalter
+      - entity: light.yeelink_bslamp2_22e2_light
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.leds_tisch
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.bett_gluhbirne
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.regal
+      - entity: switch.bett_usb_ports
+      - entity: light.steckerleiste_bett_bett_steckdose
+    show_header_toggle: true
+    title: Licht & Strom
+    type: entities
+  - entities:
+      - entity: input_boolean.fabian_pc_strom
+      - entity: button.fabian_pc_shutdown
+      - entity: light.prismatik
+      - entity: device_tracker.fabian_pc
+        secondary_info: last-changed
+      - entity: device_tracker.c_pf38fwqx_pari
+        secondary_info: last-changed
+      - entity: sensor.fabian_schreibtisch_power
+      - entity: sensor.fabian_pc_cpu_load
+      - entity: sensor.fabian_pc_gpu_load
+      - entity: sensor.fabian_pc_gpu_temperature
+      - entity: automation.turn_on_lights_in_sleeping_room_when_sun_set
+    show_header_toggle: true
+    title: Fabian PC
+    type: entities
+  - entity: climate.fabian_s_zimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.fabian_s_zimmer_heating
+        name: Heizleistung
+    step_size: '1'
+  - artwork: cover
+    entity: media_player.fabians_lautsprecher
+    type: custom:mini-media-player
+  - artwork: cover
+    entity: media_player.ytube_music_player
+    type: custom:mini-media-player
+  - features:
+      - type: cover-open-close
+    type: tile
+    entity: cover.fabians_zimmer_rollo
+  - type: entities
+    entities:
+      - sensor.hp_laserjet_mfp_m426fdw
+      - sensor.hp_laserjet_mfp_m426fdw_black_cartridge_hp_cf226x
+    title: HP Drucker & Scanner

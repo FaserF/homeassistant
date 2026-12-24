@@ -1,0 +1,82 @@
+theme: Backend-selected
+path: netzwerk
+title: Netzwerk
+icon: mdi:router-wireless
+visible:
+  - user: b3f36b2d84254a458f3e592a2eb7b130
+  - user: 427eee202b4c4ffbad381db4991972dc
+badges: []
+cards:
+  - entity: switch.adguard_protection
+    hold_action:
+      action: more-info
+    show_icon: true
+    show_name: true
+    tap_action:
+      action: toggle
+    type: button
+  - entity: switch.adguard_filtering
+    hold_action:
+      action: more-info
+    show_icon: true
+    show_name: true
+    tap_action:
+      action: toggle
+    type: button
+  - entity: sensor.adguard_dns_queries
+    max: 100
+    min: 0
+    type: gauge
+  - entities:
+      - entity: binary_sensor.openwrt_ax3600
+      - entity: sensor.openwrt_ax3600_wireless_total_clients
+      - entity: sensor.openwrt_ax3600_wireless_phy2_ap0_clients
+      - entity: sensor.openwrt_ax3600_wireless_phy2_ap1_clients
+      - entity: sensor.openwrt_ax3600_wireless_phy1_ap0_clients
+      - entity: sensor.openwrt_ax3600_mesh_phy2_mesh0_signal
+    title: Xiaomi AX3600 Verwaltung
+    type: entities
+    show_header_toggle: false
+    state_color: true
+  - entities:
+      - entity: binary_sensor.openwrt_ax3000t
+      - entity: sensor.openwrt_ax3000t_wireless_total_clients
+    title: Xiaomi AX3000T Verwaltung
+    type: entities
+    show_header_toggle: false
+    state_color: true
+  - entities:
+      - entity: button.fritz_box_7490_restart
+      - entity: button.fritz_box_7490_reconnect
+      - entity: switch.fritz_box_7490_wi_fi_smartlife_fb_2_4ghz
+      - entity: switch.fritz_box_7490_wi_fi_smartlife_fb_5ghz
+      - entity: sensor.fritz_box_7490_last_restart
+      - entity: sensor.fritz_box_7490_connection_uptime
+      - entity: sensor.fritz_box_7490_download_throughput
+      - entity: sensor.fritz_box_7490_upload_throughput
+    title: FritzBox 3490 Verwaltung
+    type: entities
+    show_header_toggle: false
+    state_color: false
+  - type: entities
+    entities:
+      - entity: person.adri
+      - entity: person.kai
+      - entity: person.flo
+      - entity: person.maxi
+      - entity: person.samuel
+      - entity: person.janina
+      - entity: person.papa
+    title: Freunde & Bekannte
+  - type: map
+    entities:
+      - entity: person.fabian
+      - entity: person.nessie
+      - entity: person.kai
+      - entity: device_tracker.google_maps_103127589611220223167
+      - entity: device_tracker.google_maps_114935414809961191566
+      - entity: person.samuel
+    hours_to_show: 24
+    dark_mode: true
+    default_zoom: 11
+    title: Location History (24h)

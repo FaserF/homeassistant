@@ -1,0 +1,149 @@
+icon: mdi:television
+path: wohnzimmer
+title: Wohnzimmer
+badges: []
+cards:
+  - type: area
+    area: 7c05afe47efd44f5a0a064769ad6e105
+  - entities:
+      - entity: switch.adaptive_lighting_wohnzimmer
+        name: Adaptives Licht
+      - entity: light.deckenlampe
+      - entity: light.leds_wohnzimmer_tv
+      - entity: light.leds_wohnzimmer
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.stehlampe
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+    show_header_toggle: false
+    title: Licht
+    type: entities
+  - entities:
+      - entity: switch.fernseher
+      - entity: switch.staubsauger
+      - entity: automation.restart_bluetooth_on_tv
+      - entity: device_tracker.wohnzimmer_tv
+      - entity: sensor.wohnzimmer_uhr_timers
+    show_header_toggle: true
+    title: Weiteres
+    type: entities
+  - entity: climate.wohnzimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.wohnzimmer_heating
+        name: Heizleistung
+    step_layout: column
+    step_size: '1'
+  - type: grid
+    square: false
+    columns: 1
+    cards:
+      - type: entities
+        entities:
+          - entity: vacuum.valetudo_dreamez10pro
+          - entity: input_select.vacuum_cleaning_location
+          - entity: input_button.james_room_cleaning
+          - entity: select.valetudo_dreamez10pro_water_grade
+          - entity: select.valetudo_dreamez10pro_operation_mode
+          - entity: counter.vacuum_water_level
+          - entity: counter.vacuum_runs
+          - entity: sensor.valetudo_dreamez10pro_error_description
+          - entity: schedule.reinigung
+          - entity: sensor.valetudo_dreamez10pro_current_statistics_area
+          - entity: sensor.valetudo_dreamez10pro_current_statistics_time
+          - entity: sensor.valetudo_dreamez10pro_main_brush
+          - entity: sensor.valetudo_dreamez10pro_main_filter
+          - entity: sensor.valetudo_dreamez10pro_right_brush
+          - entity: sensor.valetudo_dreamez10pro_sensor_cleaning
+      - type: custom:valetudo-map-card
+        vacuum: valetudo_dreamez10pro
+  - artwork: cover
+    entity: media_player.wohnzimmer_tv
+    type: custom:mini-media-player
+  - artwork: cover
+    entity: media_player.wohnzimmer_uhr
+    type: custom:mini-media-player
+  - type: entities
+    entities:
+      - cover.wohnzimmer_rollo_fenster
+      - cover.wohnzimmer_rollo_tur
+  - buttons:
+      top:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: DPAD_UP
+      bottom:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: DPAD_DOWN
+      ok:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: DPAD_CENTER
+      lefttt:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: DPAD_LEFT
+      rightttt:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: DPAD_RIGHT
+      volumedown:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: VOLUME_DOWN
+      volumeup:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: VOLUME_UP
+      back:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: BACK
+      assistant:
+        call: remote.turn_on
+        data:
+          entity_id: remote.wohnzimmer_tv
+          activity: com.google.android.apps.tv.launcherx
+      mute:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: MUTE
+      youtube:
+        call: remote.turn_on
+        data:
+          entity_id: remote.wohnzimmer_tv
+          activity: com.google.android.youtube.tvunplugged
+      netflix:
+        call: remote.turn_on
+        data:
+          entity_id: remote.wohnzimmer_tv
+          activity: com.netflix.ninja
+      home:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: HOME
+      power:
+        call: remote.send_command
+        data:
+          entity_id: remote.wohnzimmer_tv
+          command: POWER
+    name: Wohnzimmer TV
+    remote_template: ccwgtv
+    type: custom:generic-remote-control-card

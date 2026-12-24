@@ -1,0 +1,258 @@
+theme: Backend-selected
+icon: mdi:home-variant
+title: Home
+path: home
+badges:
+  - entity: person.fabian
+  - entity: person.samuel
+  - entity: sensor.pixel_8_pro_battery_level
+  - entity: sensor.m2101k6g_battery_level
+  - entity: sensor.washing_machine_finish_duration
+  - entity: sensor.steckerleiste_samuel_energy_power
+  - entity: sensor.fabian_schreibtisch_power
+  - entity: sensor.keller_steckdose_energy_power
+  - entity: sensor.steckerleiste_keller_energy_power
+  - type: entity
+    show_name: false
+    show_state: true
+    show_icon: true
+    entity: sensor.zorneding_departures_via_starnberg_nord
+    color: ''
+  - entity: sensor.fabian_s_zuhause_solar_percentage
+  - entity: sensor.dwd_illuminance
+  - entity: sensor.average_house_humidity
+  - entity: sensor.average_house_temp
+  - entity: sensor.foodsharing_48_082236
+  - entity: sensor.kadermanager_zorro
+  - entity: sensor.kadermanager_tischabwischer
+  - type: entity
+    entity: sensor.boulderwelt_munchen_ost_level
+  - type: entity
+    entity: sensor.boulderwelt_munchen_sud_level
+  - type: entity
+    entity: sensor.chefkoch_daily_recipe
+  - type: entity
+    entity: sensor.chefkoch_random_recipe
+  - type: entity
+    entity: sensor.chefkoch_vegan_recipe
+cards:
+  - entities:
+      - entity: light.deckenlampe
+      - entity: light.leds_wohnzimmer_tv
+      - entity: light.leds_wohnzimmer
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.stehlampe
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.lichtschalter
+      - entity: light.leds_tisch
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.yeelink_bslamp2_22e2_light
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.bett_gluhbirne
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.regal
+      - entity: light.samuels_lichtschalter
+      - entity: light.deckenlampe_samuel
+        group: true
+        toggle: true
+        type: custom:slider-entity-row
+      - entity: light.lampe_samuel
+      - entity: light.samuel_leds
+      - entity: light.deckenlampe_keller
+      - entity: light.flutlicht_keller
+      - entity: light.keller_leds_flaschen
+    show_header_toggle: true
+    title: Licht
+    type: entities
+  - entities:
+      - entity: vacuum.valetudo_dreamez10pro
+      - entity: switch.fernseher
+        secondary_info: last-changed
+      - entity: switch.staubsauger
+      - entity: input_boolean.fabian_pc_strom
+        secondary_info: last-changed
+      - entity: switch.bett_usb_ports
+      - entity: input_boolean.samuel_pc_strom
+        secondary_info: last-changed
+      - entity: switch.fernseher_samuel
+      - entity: switch.gastezimmer_usb_ports
+      - entity: switch.kuchengerate
+      - entity: switch.waschmaschine
+      - entity: switch.kuhlschrank
+      - entity: switch.fernseher_keller
+      - entity: switch.frei_keller
+      - entity: switch.keller_usb_ports
+      - entity: switch.kohleanzunder
+      - entity: input_button.schloss
+    show_header_toggle: true
+    title: Strom
+    type: entities
+  - entities:
+      - entity: input_boolean.leiser_modus
+      - entity: input_boolean.gast_modus
+      - entity: input_boolean.abwesend_modus
+      - entity: input_boolean.thermostate_aus
+    show_header_toggle: false
+    title: Weiteres
+    type: entities
+  - type: vertical-stack
+    cards:
+      - type: custom:mini-media-player
+        entity: media_player.fabians_lautsprecher
+      - type: custom:mini-media-player
+        entity: media_player.kuche_lautsprecher
+      - type: custom:mini-media-player
+        entity: media_player.samuels_lautsprecher
+      - type: custom:mini-media-player
+        source: full
+        entity: media_player.wohnzimmer_tv_group
+      - type: custom:mini-media-player
+        entity: media_player.wohnzimmer_uhr
+      - type: custom:mini-media-player
+        entity: media_player.keller_tv_group
+    title: Lautsprecher
+  - type: entities
+    entities:
+      - entity: cover.fabians_zimmer_rollo
+      - entity: cover.wohnzimmer_rollo_fenster
+      - entity: cover.wohnzimmer_rollo_tur
+    title: Rolladen
+    show_header_toggle: false
+  - type: vertical-stack
+    cards:
+      - type: custom:weather-card
+        entity: weather.ebersberg_ebersberg
+        number_of_forecasts: '5'
+      - type: custom:weather-card
+        entity: sensor.weather_ebersberg_hourly
+        hourly_forecast: true
+        graph: false
+        forecastMaxColumn: '6'
+        number_of_forecasts: '8'
+        current: false
+        details: false
+        forecast: true
+      - type: custom:weather-card
+        entity: sensor.weather_ebersberg_daily
+        number_of_forecasts: '6'
+        hourly_forecast: false
+        current: false
+        details: false
+        forecast: true
+        forecastMaxColumn: '5'
+  - type: vertical-stack
+    cards:
+      - type: entities
+        title: Reiskocher
+        state_color: false
+        entities:
+          - entity: switch.chunmi_eh1_f9ef_auto_keep_warm
+          - entity: input_select.rice_cooker_program
+          - entity: input_datetime.cooker_start_time
+          - entity: button.chunmi_eh1_f9ef_cancel_cooking
+          - entity: sensor.chunmi_eh1_f9ef_cooker
+            secondary_info: last-changed
+          - entity: sensor.chunmi_eh1_f9ef_left_time
+            secondary_info: last-changed
+          - entity: sensor.chunmi_eh1_f9ef_temperature
+          - entity: automation.turn_off_kitchen_devices_after_x_minutes
+        show_header_toggle: false
+  - type: vertical-stack
+    cards:
+      - type: entities
+        title: Heißluftfriteuse
+        state_color: false
+        entities:
+          - entity: button.careli_maf05a_d482_start_cook
+          - entity: sensor.careli_maf05a_d482_left_time
+          - entity: button.careli_maf05a_d482_cancel_cooking
+          - entity: button.careli_maf05a_d482_pause
+          - entity: select.careli_maf05a_d482_turn_pot
+        show_header_toggle: false
+  - type: entities
+    entities:
+      - entity: sensor.bioabfall
+      - entity: sensor.altpapier
+      - entity: sensor.gelber_sack
+      - entity: sensor.restmull
+  - entity: climate.wohnzimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.wohnzimmer_heating
+        name: Heizleistung
+      - entity: binary_sensor.wohnzimmer_open_window
+        name: Fenster
+    step_layout: column
+    step_size: '1'
+  - entity: climate.fabian_s_zimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.fabian_s_zimmer_heating
+        name: Heizleistung
+      - entity: binary_sensor.fabian_s_zimmer_open_window
+        name: Fenster
+    step_size: '1'
+  - entity: climate.bad
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.bad_heating
+        name: Heizleistung
+      - entity: binary_sensor.bad_open_window
+        name: Fenster
+    step_size: '1'
+  - entity: climate.samuel_s_zimmer
+    type: custom:simple-thermostat
+    sensors:
+      - attribute: current_humidity
+        name: Luftfeuchtigkeit
+        unit: '%'
+      - entity: sensor.samuel_s_zimmer_heating
+        name: Heizleistung
+      - entity: binary_sensor.samuel_s_zimmer_open_window
+        name: Fenster
+    step_size: '1'
+  - type: custom:departure-card
+    title: Zorneding Abfahrten
+    entity: sensor.zorneding_departures
+    connections_attribute: next_departures
+    displayed_connections: 4
+    unix_time: false
+    connection_properties:
+      targets: null
+      train: train
+      platform: platform
+      show_platform: true
+      departure: scheduledDeparture
+      delay: delayDeparture
+  - type: custom:departure-card
+    title: Starnberg Nord Abfahrten
+    entity: sensor.starnberg_nord_departures_via_zorneding
+    connections_attribute: next_departures
+    displayed_connections: 4
+    unix_time: false
+    connection_properties:
+      targets: null
+      train: train
+      platform: platform
+      show_platform: true
+      departure: scheduledDeparture
+      delay: delayDeparture
