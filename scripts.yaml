@@ -1448,10 +1448,10 @@ apply_smart_lighting_context:
         {% else %}[28, 40]{% endif %}
       {% elif m in ['pause', 'evening_cover'] %}[29, 38]
       {% else %}[29, 34]{% endif %}
-    use_dreamview: "{{ r == 'wohnzimmer' and m in ['cinema', 'gaming'] and has_value('switch.fernseher_leds_dreamview') }}"
+    ambilight_active: "{{ is_state('input_boolean.launcher_ambilight_active', 'on') }}"
   sequence:
     - condition: template
-      value_template: "{{ override_ok and not is_bright_skip }}"
+      value_template: "{{ override_ok and not is_bright_skip and (force or not (ambilight_active | bool)) }}"
     - choose:
         - conditions:
             - condition: template
@@ -1545,7 +1545,19 @@ apply_smart_lighting_context:
                 transition: "{{ tr | float(4) }}"
             - if:
                 - condition: template
-                  value_template: "{{ use_dreamview | bool }}"
+                  value_template: "{{ has_value('light.stehlampe_esstisch') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.stehlampe_esstisch
+                  data:
+                    brightness_pct: "{{ led_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
+                    transition: "{{ tr | float(4) }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.fernseher_leds') }}"
               then:
                 - action: light.turn_on
                   continue_on_error: true
@@ -1553,54 +1565,23 @@ apply_smart_lighting_context:
                     entity_id: light.fernseher_leds
                   data:
                     brightness_pct: "{{ tv_bri | int }}"
-                - delay:
-                    milliseconds: 400
-                - if:
-                    - condition: template
-                      value_template: "{{ not is_state('switch.fernseher_leds_dreamview', 'on') }}"
-                  then:
-                    - action: switch.turn_on
-                      continue_on_error: true
-                      target:
-                        entity_id: switch.fernseher_leds_dreamview
-              else:
-                - if:
-                    - condition: template
-                      value_template: "{{ is_state('switch.fernseher_leds_dreamview', 'on') }}"
-                  then:
-                    - action: switch.turn_off
-                      continue_on_error: true
-                      target:
-                        entity_id: switch.fernseher_leds_dreamview
-                    - delay:
-                        milliseconds: 350
-                - if:
-                    - condition: template
-                      value_template: "{{ has_value('light.fernseher_leds') }}"
-                  then:
-                    - action: light.turn_on
-                      continue_on_error: true
-                      target:
-                        entity_id: light.fernseher_leds
-                      data:
-                        brightness_pct: "{{ tv_bri | int }}"
-                        hs_color: "{{ accent_hs }}"
-                - if:
-                    - condition: template
-                      value_template: "{{ has_value('light.leds_wohnzimmer_tv') and not has_value('light.fernseher_leds') }}"
-                  then:
-                    - action: light.turn_on
-                      continue_on_error: true
-                      target:
-                        entity_id: light.leds_wohnzimmer_tv
-                      data:
-                        brightness_pct: "{{ tv_bri | int }}"
-                        hs_color: "{{ accent_hs }}"
+                    hs_color: "{{ accent_hs }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.leds_wohnzimmer_tv') and not has_value('light.fernseher_leds') }}"
+              then:
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.leds_wohnzimmer_tv
+                  data:
+                    brightness_pct: "{{ tv_bri | int }}"
+                    hs_color: "{{ accent_hs }}"
             - action: adaptive_lighting.set_manual_control
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.led_stehlampe', 'light.fernseher_leds', 'light.leds_wohnzimmer_tv'] | select('has_value') | list }}"
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.leds_wohnzimmer_tv'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:

@@ -38,12 +38,12 @@
     entity_id: binary_sensor.ha_boot_settled
     state: 'on'
   - condition: template
-    value_template: '{% set fs = trigger.from_state %}{% set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id
+    value_template: '{% if is_state(''input_boolean.launcher_ambilight_active'', ''on'') %}false{% else %}{% set fs = trigger.from_state %}{% set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id
       is not none %}false{% elif trigger.entity_id == ''light.bett_gluhbirne'' and not has_value(''light.bett_gluhbirne'')
       %}false{% elif ts.state != fs.state %}true{% elif ts.state == ''on'' and fs.state == ''on'' and (  ts.attributes.get(''brightness'')
       != fs.attributes.get(''brightness'') or  ts.attributes.get(''rgb_color'') != fs.attributes.get(''rgb_color'') or  ts.attributes.get(''hs_color'')
       != fs.attributes.get(''hs_color'') or  ts.attributes.get(''color_temp_kelvin'') != fs.attributes.get(''color_temp_kelvin''))
-      %}true{% else %}false{% endif %}'
+      %}true{% else %}false{% endif %}{% endif %}'
   actions:
   - action: input_datetime.set_datetime
     target:
@@ -115,6 +115,9 @@
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0)))
       > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+  - condition: state
+    entity_id: input_boolean.launcher_ambilight_active
+    state: 'off'
   actions:
   - choose:
     - conditions:
@@ -237,6 +240,9 @@
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') |
       float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+  - condition: state
+    entity_id: input_boolean.launcher_ambilight_active
+    state: 'off'
   actions:
   - choose:
     - conditions:
