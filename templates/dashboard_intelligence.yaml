@@ -14,8 +14,9 @@
       state: >
         {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
         {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+        {% set standby_re = '^(?:sensor|switch|button|number|select|device_tracker)\\.(?:chunmi_eh1_f9ef|careli_maf05a_d482|careli_fryer_maf05a_mibtd482)' %}
         {% set ns = namespace(items=[]) %}
-        {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+        {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored and not (s.entity_id is search(standby_re)) %}
           {% set ns.items = ns.items + [s.entity_id] %}
         {% endfor %}
         {{ ns.items | count }}
@@ -23,16 +24,18 @@
         sample_entities: >
           {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
           {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+          {% set standby_re = '^(?:sensor|switch|button|number|select|device_tracker)\\.(?:chunmi_eh1_f9ef|careli_maf05a_d482|careli_fryer_maf05a_mibtd482)' %}
           {% set ns = namespace(items=[]) %}
-          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored and not (s.entity_id is search(standby_re)) %}
             {% set ns.items = ns.items + [s.entity_id] %}
           {% endfor %}
           {{ ns.items[:20] }}
         by_domain: >
           {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
           {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+          {% set standby_re = '^(?:sensor|switch|button|number|select|device_tracker)\\.(?:chunmi_eh1_f9ef|careli_maf05a_d482|careli_fryer_maf05a_mibtd482)' %}
           {% set ns = namespace(counts={}) %}
-          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored and not (s.entity_id is search(standby_re)) %}
             {% set prev = ns.counts.get(s.domain, 0) %}
             {% set ns.counts = dict(ns.counts, **{s.domain: prev + 1}) %}
           {% endfor %}

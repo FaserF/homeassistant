@@ -1,0 +1,225 @@
+script:
+  notify_hermes_poll:
+    alias: Hermes Telegram Poll
+    description: Sends native Telegram polls via AegisBot with retry and secret-backed topic routing.
+    mode: parallel
+    max: 10
+    fields:
+      chat_id:
+        name: Target Chat Alias or ID
+        required: true
+        selector: { text: {} }
+      question:
+        name: Question
+        required: true
+        selector: { text: {} }
+      options:
+        name: Options (list)
+        required: true
+        selector: { object: {} }
+      is_anonymous:
+        name: Anonymous
+        required: false
+        default: false
+        selector: { boolean: {} }
+      allows_multiple_answers:
+        name: Multiple Answers
+        required: false
+        default: true
+        selector: { boolean: {} }
+      urgent:
+        name: Urgent (bypass quiet hours)
+        required: false
+        default: false
+        selector: { boolean: {} }
+      disable_notification:
+        name: Force Silent Delivery
+        required: false
+        selector: { boolean: {} }
+    sequence:
+      - variables:
+          owner_chat_id: !secret telegram_chat_fabian
+          topic_smarthome: !secret telegram_topic_smarthome
+          target_chat: "{{ chat_id | string | trim }}"
+          is_fabian_dm: "{{ target_chat in ['fabian', owner_chat_id | string, ''] }}"
+          silent_mode: >-
+            {% if disable_notification is defined and disable_notification is not none %}
+              {{ disable_notification | bool(false) }}
+            {% else %}
+              {{ (not (urgent | default(false))) and is_state('binary_sensor.quiet_hours_active', 'on') }}
+            {% endif %}
+          poll_payload: >-
+            {% set p = {
+              'chat_id': target_chat,
+              'message': question,
+              'enrich': false,
+              'disable_notification': silent_mode,
+              'data': {
+                'poll': {
+                  'question': question,
+                  'options': options,
+                  'is_anonymous': is_anonymous | default(false),
+                  'allows_multiple_answers': allows_multiple_answers | default(true)
+                }
+              }
+            } %}
+            {% if is_fabian_dm %}{% set p = dict(p, thread_id=topic_smarthome | string) %}{% endif %}
+            {{ p }}
+      - action: aegisbot.smart_notify
+        continue_on_error: true
+        data: "{{ poll_payload }}"
+        response_variable: poll_res_1
+      - if:
+          - condition: template
+            value_template: "{{ poll_res_1 is not defined or (poll_res_1 is mapping and not poll_res_1.get('success', true)) }}"
+        then:
+          - delay: { seconds: 3 }
+          - action: aegisbot.smart_notify
+            continue_on_error: true
+            data: "{{ poll_payload }}"
+
+  james_clean_segments:
+    alias: "James: Parameterisierte Raumreinigung (Zonen 1–6)"
+    description: Consolidated Valetudo segment cleaning router accepting room names or segment IDs.
+    icon: mdi:robot-vacuum
+    mode: single
+    fields:
+      rooms:
+        name: Room Name or List (Küche, WC, Bad, Flur, Schlafzimmer, Wohnzimmer)
+        required: false
+        selector: { object: {} }
+      segment_ids:
+        name: Explicit Valetudo Segment IDs
+        required: false
+        selector: { object: {} }
+    sequence:
+      - variables:
+          room_map:
+            "Küche": "1"
+            "Kueche": "1"
+            "WC": "2"
+            "Bad": "3"
+            "Flur": "4"
+            "Schlafzimmer": "5"
+            "Wohnzimmer": "6"
+          raw_rooms: >-
+            {% if rooms is defined and rooms is not none %}
+              {{ [rooms] if rooms is string else (rooms | list) }}
+            {% else %}{{ [] }}{% endif %}
+          raw_segs: >-
+            {% if segment_ids is defined and segment_ids is not none %}
+              {{ [segment_ids | string] if (segment_ids is string or segment_ids is number) else (segment_ids | map('string') | list) }}
+            {% else %}{{ [] }}{% endif %}
+          resolved_segs: >-
+            {% set ns = namespace(ids=(raw_segs | list)) %}
+            {% for r in raw_rooms %}
+              {% set mapped = room_map.get(r | string | trim, '') %}
+              {% if mapped %}{% set ns.ids = ns.ids + [mapped] %}{% endif %}
+            {% endfor %}
+            {{ ns.ids | unique | list }}
+      - if:
+          - condition: template
+            value_template: "{{ (resolved_segs | length) > 0 }}"
+        then:
+          - action: mqtt.publish
+            data:
+              topic: valetudo/dreamez10pro/MapSegmentationCapability/clean/set
+              payload: "{{ {'segment_ids': resolved_segs} | tojson }}"
+        else:
+          - action: vacuum.start
+            target:
+              entity_id: vacuum.valetudo_dreamez10pro
+
+  james_kuche_saugen:
+    alias: "James: Küche saugen"
+    icon: mdi:robot-vacuum
+    mode: single
+    sequence:
+      - action: script.james_clean_segments
+        data: { rooms: "Küche" }
+
+  james_wohnzimmer_saugen:
+    alias: "James: Wohnzimmer saugen"
+    icon: mdi:robot-vacuum
+    mode: single
+    sequence:
+      - action: script.james_clean_segments
+        data: { rooms: "Wohnzimmer" }
+
+  james_bad_saugen:
+    alias: "James: Bad saugen"
+    icon: mdi:robot-vacuum
+    mode: single
+    sequence:
+      - action: script.james_clean_segments
+        data: { rooms: "Bad" }
+
+  james_schlafzimmer_saugen:
+    alias: "James: Schlafzimmer saugen"
+    icon: mdi:robot-vacuum
+    mode: single
+    sequence:
+      - action: script.james_clean_segments
+        data: { rooms: "Schlafzimmer" }
+
+  ring_lost_device_fabian:
+    alias: "Geräte: Verlorenes Pixel oder iPad anklingeln"
+    description: Sends critical alarm_stream / iCloud3 find alert using !secret lost_device_contact_phone.
+    icon: mdi:cellphone-sound
+    mode: parallel
+    max: 5
+    fields:
+      device:
+        name: Target Device (phone or ipad)
+        required: true
+        default: phone
+        selector: { select: { options: [phone, ipad] } }
+    sequence:
+      - variables:
+          contact_phone: !secret lost_device_contact_phone
+          dev: "{{ device | default('phone', true) | lower }}"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ dev == 'ipad' }}"
+            sequence:
+              - action: icloud3.find_iphone_alert
+                continue_on_error: true
+                data:
+                  device_name: fabian_ipad_icloud
+              - action: notify.mobile_app_fabian_ipadpro
+                continue_on_error: true
+                data:
+                  title: "📱 iPad suchen"
+                  message: "This iPad is marked as lost! {{ contact_phone }}"
+                  data:
+                    push:
+                      sound: { name: default, critical: 1, volume: 1.0 }
+        default:
+          - action: notify.mobile_app_pixel_10_pro
+            data:
+              title: "📱 Gerät suchen"
+              message: "This phone is marked as lost! {{ contact_phone }}"
+              data:
+                ttl: 0
+                priority: high
+                channel: alarm_stream
+                media_stream: alarm_stream_max
+
+  fabians_handy_suchen:
+    alias: "Handy suchen"
+    icon: mdi:cellphone-sound
+    mode: single
+    sequence:
+      - action: input_button.press
+        target:
+          entity_id: input_button.find_fabian_s_phone_by_sound
+
+  fabians_ipad_suchen:
+    alias: "iPad suchen"
+    icon: mdi:tablet-cellphone
+    mode: single
+    sequence:
+      - action: input_button.press
+        target:
+          entity_id: input_button.find_fabian_s_ipad_by_sound

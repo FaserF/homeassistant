@@ -1,0 +1,83 @@
+theme: Backend-selected
+title: Hermes Autopilot
+path: hermes-autopilot
+icon: mdi:robot-happy-outline
+type: sections
+max_columns: 3
+badges:
+  - type: entity
+    entity: select.hermes_autopilot_mode
+  - type: entity
+    entity: sensor.ha_sentinel_retry_queue_depth
+  - type: entity
+    entity: sensor.smart_ai_fleet_health
+sections:
+  - type: grid
+    cards:
+      - type: heading
+        heading: Hermes Autopilot Steuerung
+        heading_style: title
+        icon: mdi:Creation
+      - type: tile
+        entity: select.hermes_autopilot_mode
+        name: Autopilot-Modus
+      - type: tile
+        entity: number.hermes_manual_override_cooldown
+        name: Manuelle Übersteuerung (Min.)
+      - type: tile
+        entity: button.hermes_undo_last_action
+        name: Letzte Aktion rückgängig
+      - type: tile
+        entity: sensor.hermes_last_autopilot_decision
+        name: Letzte Autopilot-Entscheidung
+      - type: tile
+        entity: input_boolean.hermes_native_schedules_active
+        name: Hermes Native Schedules (Sanfter Cut)
+  - type: grid
+    cards:
+      - type: heading
+        heading: Autopilot Domänen (6 Bereiche)
+        heading_style: title
+        icon: mdi:tune-variant
+      - type: tile
+        entity: switch.hermes_autopilot_lighting
+        name: Licht & Ambiente
+      - type: tile
+        entity: switch.hermes_autopilot_covers
+        name: Rollläden & Sonnenschutz
+      - type: tile
+        entity: switch.hermes_autopilot_climate
+        name: Klima & Heizung
+      - type: tile
+        entity: switch.hermes_autopilot_media
+        name: Medien, TV & Audio
+      - type: tile
+        entity: switch.hermes_autopilot_cleaning
+        name: Saugroboter & Haushalt
+      - type: tile
+        entity: switch.hermes_autopilot_notifications
+        name: Briefings & Multi-Channel Alerts
+  - type: grid
+    cards:
+      - type: heading
+        heading: Multi-Channel Queue, Küche & Rollladen-Schutz
+        heading_style: title
+        icon: mdi:shield-check-outline
+      - type: tile
+        entity: sensor.ha_sentinel_retry_queue_depth
+        name: HA Sentinel Retry-Queue
+      - type: tile
+        entity: sensor.smart_digest_queue
+        name: Smart Digest Queue
+      - type: tile
+        entity: tts.omniroute_gateway_text_to_speech
+        name: OmniRoute Neural TTS
+      - type: tile
+        entity: input_boolean.rolladen_ssot_active
+        name: Rolladen SSOT Guard
+      - type: tile
+        entity: input_boolean.rice_cooker_session_active
+        name: Reiskocher Live-Session
+      - type: tile
+        entity: input_boolean.airfryer_session_active
+        name: Airfryer Live-Session
