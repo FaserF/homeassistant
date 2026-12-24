@@ -249,6 +249,11 @@ script:
         required: false
         default: true
         selector: { boolean: {} }
+      post_system_notification:
+        name: Post Android System Notification (default false to prevent duplicates)
+        required: false
+        default: false
+        selector: { boolean: {} }
       urgent:
         name: Urgent (bypass sleep/silent guard)
         required: false
@@ -282,10 +287,37 @@ script:
                   'accent_hex': accent_hex | default('#38BDF8', true),
                   'duration_s': duration_s | default(10, true) | int,
                   'position': 'top_end',
-                  'post_system_notification': true
+                  'post_system_notification': post_system_notification | default(false) | bool
                 } | tojson }}
       - condition: template
         value_template: "{{ (title | default('', true) | length > 0) or (message | default('', true) | length > 0) }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ has_value('notify.wohnzimmer_tv_benachrichtigung')
+                 and (is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
+                      or is_state('binary_sensor.wohnzimmer_tv_active', 'on')) }}
+        then:
+          - action: notify.send_message
+            continue_on_error: true
+            target:
+              entity_id: notify.wohnzimmer_tv_benachrichtigung
+            data:
+              title: "{{ (title | default('', true)) | truncate(60, true, '') }}"
+              message: "{{ (message | default('', true)) | truncate(240, true, '') }}"
+      - if:
+          - condition: template
+            value_template: >-
+              {{ has_value('notify.pixel_10_pro_benachrichtigung')
+                 and is_state('binary_sensor.pixel_10_pro_interactive', 'on') }}
+        then:
+          - action: notify.send_message
+            continue_on_error: true
+            target:
+              entity_id: notify.pixel_10_pro_benachrichtigung
+            data:
+              title: "{{ (title | default('', true)) | truncate(60, true, '') }}"
+              message: "{{ (message | default('', true)) | truncate(240, true, '') }}"
       - if:
           - condition: template
             value_template: >-

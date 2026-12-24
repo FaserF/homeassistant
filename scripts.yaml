@@ -93,6 +93,16 @@ notify_hermes_smart:
       name: Pixel Push Click URL
       required: false
       selector: { text: {} }
+    pixel_group:
+      name: Pixel Push Android Group (Clean German Name)
+      required: false
+      selector:
+        select:
+          options:
+            - sicherheit_alarm
+            - haushalt_kueche
+            - pendeln_unterwegs
+            - system_netzwerk
     tag:
       name: In-Place Edit Tag
       required: false
@@ -280,11 +290,43 @@ notify_hermes_smart:
           {% if effect is defined and effect %}{% set hp = dict(hp, effect=effect | string) %}{% endif %}
           {% if inline_keyboard is defined and inline_keyboard %}{% set hp = dict(hp, inline_keyboard=inline_keyboard) %}{% endif %}
           {{ hp }}
+        pixel_group_key: >-
+          {% set explicit = (pixel_group | default('', true) | string | trim | lower) %}
+          {% set tp = (topic | default('smarthome', true) | string | trim | lower) %}
+          {% set tg = (tag | default('', true) | string | trim | lower) %}
+          {% if explicit in ['sicherheit_alarm', 'haushalt_kueche', 'pendeln_unterwegs', 'system_netzwerk'] %}
+            {{ explicit }}
+          {% elif eff_urgent or tg in ['away_security', 'departure_cooking', 'departure_window', 'network_wan', 'hermes_health', 'shielddns', 'doorbell'] %}
+            sicherheit_alarm
+          {% elif tp == 'commute' or tg.startswith('commute_') or 'boulder' in tg %}
+            pendeln_unterwegs
+          {% elif tp in ['infra', 'qa', 'code', 'janitor'] or tg.startswith('agy_') or 'sentinel' in tg or 'printer' in tg %}
+            system_netzwerk
+          {% else %}
+            haushalt_kueche
+          {% endif %}
+        pixel_group_label: >-
+          {% set m = {
+            'sicherheit_alarm': 'Sicherheit & Alarm',
+            'haushalt_kueche': 'Haushalt & Küche',
+            'pendeln_unterwegs': 'Pendeln & Unterwegs',
+            'system_netzwerk': 'System & Netzwerk'
+          } %}
+          {{ m.get(pixel_group_key, 'Haushalt & Küche') }}
+        pixel_group_icon: >-
+          {% set m = {
+            'sicherheit_alarm': 'mdi:shield-alert',
+            'haushalt_kueche': 'mdi:home-assistant',
+            'pendeln_unterwegs': 'mdi:train-variant',
+            'system_netzwerk': 'mdi:server-network'
+          } %}
+          {{ m.get(pixel_group_key, 'mdi:home-assistant') }}
         pixel_payload: >-
           {% set is_sil = (silent_mode | bool(false)) and not eff_urgent %}
           {% set pd = {
-            'group': 'jarvis_' ~ (topic | default('smarthome', true)),
-            'channel': 'jarvis_urgent' if eff_urgent else ('Silent' if is_sil else ('jarvis_' ~ (topic | default('smarthome', true)))),
+            'group': pixel_group_label,
+            'channel': 'Sicherheit & Alarm' if eff_urgent else ('Silent' if is_sil else pixel_group_label),
+            'notification_icon': pixel_group_icon,
             'importance': 'high' if eff_urgent else ('low' if is_sil else 'default'),
             'ttl': 0 if eff_urgent else 3600,
             'priority': 'high' if eff_urgent else ('low' if is_sil else 'normal')
@@ -372,13 +414,24 @@ notify_hermes_smart:
                     message: "{{ eff_message }}"
         - if:
             - condition: template
-              value_template: "{{ want_pixel and not primary_failed }}"
+              value_template: >-
+                {% set tg_suppressed = (notify_res_1 is defined and notify_res_1 is mapping and notify_res_1.get('suppressed', false)) %}
+                {{ want_pixel and not primary_failed and not tg_suppressed and (not silent_mode or eff_urgent) }}
           then:
+            - variables:
+                pixel_clean_title: "{{ (title | default('Smart Home', true)) | string | trim }}"
+                pixel_clean_msg: >-
+                  {% set raw = eff_message | striptags | regex_replace('\\s+', ' ') | trim %}
+                  {% if pixel_clean_title and raw.startswith(pixel_clean_title) %}
+                    {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\\-—·]+\\s*', '') | truncate(280) }}
+                  {% else %}
+                    {{ raw | truncate(280) }}
+                  {% endif %}
             - action: notify.mobile_app_pixel_10_pro
               continue_on_error: true
               data:
-                title: "{{ title | default('Hermes Smart Home', true) }}"
-                message: "{{ eff_message | striptags | regex_replace('\\s+', ' ') | trim | truncate(300) }}"
+                title: "{{ pixel_clean_title }}"
+                message: "{{ pixel_clean_msg if pixel_clean_msg else pixel_clean_title }}"
                 data: "{{ pixel_payload }}"
 
 automation_failure_alert:
