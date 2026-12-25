@@ -2186,10 +2186,13 @@ smart_urgent_alert:
             message: "{{ message }}"
             data:
               tag: active_urgent_alert
+              group: "Sicherheit & Alarm"
+              channel: "Sicherheit & Alarm"
+              importance: high
               ttl: 0
               priority: high
-              channel: alarm_stream
-              media_stream: "{{ 'alarm_stream' if is_quiet else 'alarm_stream_max' }}"
+              timeout: 45
+              vibrationPattern: "100, 100, 100, 100, 300"
               actions:
                 - action: DOORBELL_ACK
                   title: "✅ Gesehen"
@@ -2301,7 +2304,7 @@ smart_urgent_alert:
               data:
                 notice_id: "{{ hud_id }}"
                 resume_music: true
-                clear_pixel: false
+                clear_pixel: true
 
 smart_urgent_alert_end:
   alias: "Unified Alert: Dismiss HUD & Resume Music"
