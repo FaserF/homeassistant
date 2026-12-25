@@ -452,6 +452,17 @@ notify_hermes_smart:
       default: false
       selector:
         boolean: {}
+    send_telegram:
+      name: Send Telegram Notification (set false for Pixel-only push)
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    pixel_icon:
+      name: Optional Android Notification Icon Override (mdi:...)
+      required: false
+      selector:
+        text: {}
     pixel_actions:
       name: Pixel Push Action Buttons (list of {action, title, uri})
       required: false
@@ -825,7 +836,7 @@ notify_hermes_smart:
           {% set pd = {
             'group': pixel_group_label,
             'channel': 'Sicherheit & Alarm' if eff_urgent else pixel_group_label,
-            'notification_icon': pixel_group_icon,
+            'notification_icon': (pixel_icon | default('', true) | string | trim) or pixel_group_icon,
             'color': pixel_group_color,
             'importance': 'high' if eff_urgent else ('low' if silent_mode else 'default'),
             'ttl': 0 if eff_urgent else 3600,
@@ -863,6 +874,10 @@ notify_hermes_smart:
           {% endif %}
           {{ pd }}
     - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ not (send_telegram | default(true) | bool(true)) }}"
+          sequence: []
         - conditions:
             - condition: template
               value_template: "{{ eff_priority == 'digest' and is_state('input_boolean.smart_digest_enabled', 'on') and is_fabian_dm }}"

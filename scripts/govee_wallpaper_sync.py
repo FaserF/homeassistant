@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Hybrid Govee H6199 RGBIC segment sync for tv_screensaver_wallpaper webhook.
 
 Reads the existing Govee OpenAPI key locally from /config/.storage/core.config_entries,

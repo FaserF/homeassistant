@@ -938,6 +938,9 @@
     id: tv_power
   - trigger: state
     entity_id: light.yeelink_bslamp2_22e2_light
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 25
@@ -2989,12 +2992,18 @@
     id: slot_check_late
   - trigger: state
     entity_id: binary_sensor.fabian_sleeping
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 5
     id: sleep_detected
   - trigger: state
     entity_id: binary_sensor.someone_home
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     for:
       minutes: 10
@@ -3003,6 +3012,9 @@
     entity_id:
     - media_player.smart_tv_pro
     - media_player.schlafzimmer_schlafzimmer_tv
+    not_from:
+    - unavailable
+    - unknown
     to:
     - idle
     - paused
@@ -3401,12 +3413,18 @@
     id: gaming_pc_helper_changed
   - trigger: state
     entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
+    not_from:
+    - unavailable
+    - unknown
     to: home
     for:
       seconds: 15
     id: pc_detected_online
   - trigger: state
     entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
+    not_from:
+    - unavailable
+    - unknown
     to: not_home
     for:
       minutes: 2
@@ -4016,7 +4034,7 @@
           message: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set pickup = state_attr(''sensor.nachste_abholungen'',
             tomorrow) | default('''', true) %}{% set weekdays = {''Monday'': ''Montag'', ''Tuesday'': ''Dienstag'', ''Wednesday'': ''Mittwoch'',
             ''Thursday'': ''Donnerstag'', ''Friday'': ''Freitag'', ''Saturday'': ''Samstag'', ''Sunday'': ''Sonntag''} %}{% set day_name = weekdays.get(strptime(tomorrow,
-            ''%Y-%m-%d'').strftime(''%A''), ''Morgen'') %}{% set date_german = as_timestamp(tomorrow) | timestamp_custom(''%d.%m.%Y'') %}{% set
+            ''%Y-%m-%d'', now()).strftime(''%A''), ''Morgen'') %}{% set date_german = as_timestamp(tomorrow) | timestamp_custom(''%d.%m.%Y'') %}{% set
             verb = ''werden'' if ('','' in pickup or '' und '' in pickup) else ''wird'' %}{% set items = pickup | replace(''Restmüll'', ''🗑️ *Restmüll*'')
             | replace(''Biotonne'', ''🌿 *Biotonne*'') | replace(''Gelber Sack'', ''♻️ *Gelber Sack*'') | replace(''Altpapier'', ''📄 *Altpapier*'')
             | replace(''Papiersamml'', ''📄 *Papiersammlung*'') | replace(''Problemmüll'', ''⚠️ *Problemmüll*'') | replace(''Gartenabfall'', ''🍂
@@ -4659,10 +4677,16 @@
     id: cold_off
   - trigger: state
     entity_id: input_boolean.sleep_mode_active
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     id: sleep_on
   - trigger: state
     entity_id: input_boolean.sleep_mode_active
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     id: sleep_off
   conditions: []
@@ -5245,6 +5269,9 @@
     id: mqtt_call
   - trigger: state
     entity_id: sensor.pixel_10_pro_phone_state
+    not_from:
+    - unavailable
+    - unknown
     to: ringing
     id: phone_ringing
   - trigger: state
@@ -5845,8 +5872,13 @@
   - condition: template
     value_template: '{{ trigger.calendar_event.summary | default('''', true) == ''Brettspieltreff'' }}'
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 180000 }}'
+    value_template: '{{ (trigger.calendar_event.start | default('''', true) | string) != states(''input_text.board_game_last_reminder_key'') }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.board_game_last_reminder_key
+    data:
+      value: '{{ (trigger.calendar_event.start | default(now().isoformat(), true) | string) | truncate(96, true, '''') }}'
   - action: script.notify_hermes_poll
     data:
       chat_id: group:spieletreff
@@ -6256,17 +6288,19 @@
         {{ c.get(''text'', '''') }}{% endif %}'
 - id: remind_for_volleyball_by_kadermanager
   alias: 'Volleyball: Erinnerung via Kadermanager (Zorro & Doppelspieltag)'
-  description: Erinnert an Spiele und Trainings der 3. Mannschaft inkl. has_value-geschützter Doppelspieltag-Erkennung mit Mannschaft 2 (Tischabwischer).
+  description: Erinnert 2-stufig an Spiele und Trainings der 3. Mannschaft inkl. has_value-geschützter Doppelspieltag-Erkennung mit Mannschaft 2 (persistent dedupliziert pro Event+Stufe).
   mode: single
   triggers:
-  - trigger: template
+  - id: stage_1
+    trigger: template
     value_template: '{% set events = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) if has_value(''sensor.kadermanager_zorro'')
       else [] %}{% if (events | length) > 0 %}{% set ev = events[0] %}{% set dt = strptime(ev[''date''] ~ '' '' ~ ev[''time''], ''%Y-%m-%d %H:%M'',
       none) %}{% if dt is not none %}{% set rdays = 2 if ev[''type''] != ''Spiel'' else 4 %}{% set rdt = dt - timedelta(days=rdays) %}{% set r_rem
       = rdt.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1 if rdt.minute >= 30 else 0) %}{% set n = now() %}{% set r_now = (n.replace(minute=0,
       second=0, microsecond=0) + timedelta(hours=1 if n.minute >= 30 else 0)).replace(tzinfo=none) %}{{ r_rem == r_now }}{% else %}false{% endif
       %}{% else %}false{% endif %}'
-  - trigger: template
+  - id: stage_2
+    trigger: template
     value_template: '{% set events = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) if has_value(''sensor.kadermanager_zorro'')
       else [] %}{% if (events | length) > 0 %}{% set dt = strptime(events[0][''date''] ~ '' '' ~ events[0][''time''], ''%Y-%m-%d %H:%M'', none)
       %}{% if dt is not none %}{% set rdt = dt - timedelta(days=1, hours=12) %}{% set r_rem = rdt.replace(minute=0, second=0, microsecond=0) +
@@ -6277,11 +6311,13 @@
     value_template: '{{ has_value(''sensor.kadermanager_zorro'') and ((state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))
       | length) > 0 }}'
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(state_attr(''automation.remind_for_volleyball_on_warm_sundays'', ''last_triggered''),
-      0)) > 302400 }}'
-  - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 302400 }}'
+    value_template: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set k = ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''') ~ ''_'' ~ (trigger.id | default(''manual'', true)) %}{{ k != states(''input_text.kadermanager_zorro_last_reminder_key'') }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.kadermanager_zorro_last_reminder_key
+    data:
+      value: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''') ~ ''_'' ~ (trigger.id | default(''manual'', true))) | truncate(96, true, '''') }}'
   - choose:
     - conditions:
       - condition: template
@@ -6295,7 +6331,7 @@
         data:
           target_alias: volleyball_group
           message: '{% set z = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set t = (state_attr(''sensor.kadermanager_tischabwischer'',
-            ''events'') | default([], true))[0] %}{% set zd = strptime(z[''date''], ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][zd.weekday()]
+            ''events'') | default([], true))[0] %}{% set zd = strptime(z[''date''], ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][zd.weekday()]
             %}*🏐 Doppelter Spieltag am {{ wd }}! 🏐*
 
             *Mannschaft 3:* {{ z[''type''] }} "{{ z[''title''] }}" um ⏰ {{ z[''time''] }} Uhr (Zusagen: {{ z[''in_count''] }})
@@ -6320,7 +6356,7 @@
           target_alias: volleyball_zorro_group
           message: '{% set evs = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) %}{% set z = (evs | selectattr(''type'',
             ''eq'', ''Spiel'') | first) if ((evs | length) > 1 and evs[0].get(''date'') == evs[1].get(''date'')) else evs[0] %}{% set d = strptime(z[''date''],
-            ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
+            ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
             %}*🏐 SPIELTAGS-ALARM! 🏐*
 
             *Was:* {{ z[''type''] }} "{{ z[''title''] }}"
@@ -6343,7 +6379,7 @@
         data:
           target_alias: volleyball_group
           message: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set d = strptime(ev[''date''],
-            ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
+            ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()]
             %}*☀️ Beach-Wetter am {{ wd }}! ☀️*
 
             Lust auf Beachen vor dem Training ({{ ev[''time''] }} Uhr)? Bitte trotzdem für die Halle eintragen: {{ ev[''link''] }}'
@@ -6353,7 +6389,7 @@
       data:
         target_alias: volleyball_group
         message: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{% set d = strptime(ev[''date''],
-          ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}👋
+          ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}👋
           *Kurze Erinnerung!*
 
           🏐 {{ ev[''type''] }} "{{ ev[''title''] }}"
@@ -6365,17 +6401,19 @@
           {{ ev[''link''] }}'
 - id: remind_for_volleyball_by_kadermanager_2_mannschaft
   alias: 'Volleyball: Erinnerung via Kadermanager (2. Mannschaft / Tischabwischer)'
-  description: Erinnert an Spiele und Trainings der 2. Mannschaft (vollständig has_value-geschützt bis Rückkehr).
+  description: Erinnert 2-stufig an Spiele und Trainings der 2. Mannschaft (has_value-geschützt & persistent dedupliziert pro Event+Stufe).
   mode: single
   triggers:
-  - trigger: template
+  - id: stage_1
+    trigger: template
     value_template: '{% set events = state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true) if has_value(''sensor.kadermanager_tischabwischer'')
       else [] %}{% if (events | length) > 0 %}{% set ev = events[0] %}{% set dt = strptime(ev[''date''] ~ '' '' ~ ev[''time''], ''%Y-%m-%d %H:%M'',
       none) %}{% if dt is not none %}{% set rdays = 2 if ev[''type''] != ''Spiel'' else 5 %}{% set rdt = dt - timedelta(days=rdays) %}{% set r_rem
       = rdt.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1 if rdt.minute >= 30 else 0) %}{% set n = now() %}{% set r_now = (n.replace(minute=0,
       second=0, microsecond=0) + timedelta(hours=1 if n.minute >= 30 else 0)).replace(tzinfo=none) %}{{ r_rem == r_now }}{% else %}false{% endif
       %}{% else %}false{% endif %}'
-  - trigger: template
+  - id: stage_2
+    trigger: template
     value_template: '{% set events = state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true) if has_value(''sensor.kadermanager_tischabwischer'')
       else [] %}{% if (events | length) > 0 %}{% set ev = events[0] %}{% set dt = strptime(ev[''date''] ~ '' '' ~ ev[''time''], ''%Y-%m-%d %H:%M'',
       none) %}{% if dt is not none %}{% set rdays = 1 if ev[''type''] != ''Spiel'' else 3 %}{% set rdt = dt - timedelta(days=rdays) %}{% set r_rem
@@ -6387,14 +6425,19 @@
     value_template: '{{ has_value(''sensor.kadermanager_tischabwischer'') and ((state_attr(''sensor.kadermanager_tischabwischer'', ''events'')
       | default([], true)) | length) > 0 }}'
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 302400 }}'
+    value_template: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set k = ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''') ~ ''_'' ~ (trigger.id | default(''manual'', true)) %}{{ k != states(''input_text.kadermanager_m2_last_reminder_key'') }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.kadermanager_m2_last_reminder_key
+    data:
+      value: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''') ~ ''_'' ~ (trigger.id | default(''manual'', true))) | truncate(96, true, '''') }}'
   - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
       target_alias: volleyball_tischabwischer
       message: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set d = strptime(ev[''date''],
-        ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}🏐
+        ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}🏐
         *{{ ''SPIELTAGS-ALARM'' if ev[''type''] == ''Spiel'' else ''Erinnerung'' }} (Mannschaft 2)!*
 
         *Was:* {{ ev[''type''] }} "{{ ev[''title''] }}"
@@ -6406,7 +6449,7 @@
         {{ ev[''link''] }}'
 - id: remind_for_volleyball_by_kadermanager_low_participants
   alias: 'Volleyball: Spieler-Alarm Mannschaft 2 (<7 Zusagen)'
-  description: Alarmiert 2 Tage vor einem Ligaspiel der 2. Mannschaft bei weniger als 7 Zusagen (has_value-geschützt).
+  description: Alarmiert 2 Tage vor einem Ligaspiel der 2. Mannschaft bei weniger als 7 Zusagen (has_value-geschützt & persistent dedupliziert pro Event).
   mode: single
   triggers:
   - trigger: template
@@ -6419,13 +6462,20 @@
   - condition: template
     value_template: '{% set ev = state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true) if has_value(''sensor.kadermanager_tischabwischer'')
       else [] %}{{ (ev | length) > 0 and ev[0].get(''type'') == ''Spiel'' and (ev[0].get(''in_count'', 99) | int(99)) < 7 }}'
+  - condition: template
+    value_template: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''')) != states(''input_text.kadermanager_low_participants_last_key'') }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.kadermanager_low_participants_last_key
+    data:
+      value: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''')) | truncate(96, true, '''') }}'
   - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
       target_alias: volleyball_tischabwischer
       message: '{% set ev = (state_attr(''sensor.kadermanager_tischabwischer'', ''events'') | default([], true))[0] %}{% set d = strptime(ev[''date''],
-        ''%Y-%m-%d'') %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}*🚨
+        ''%Y-%m-%d'', now()) %}{% set wd = [''Montag'',''Dienstag'',''Mittwoch'',''Donnerstag'',''Freitag'',''Samstag'',''Sonntag''][d.weekday()] %}*🚨
         Spieler-Alarm für Mannschaft 2! 🚨*
 
         Für das Ligaspiel am {{ wd }} um ⏰ {{ ev[''time''] }} Uhr haben wir erst *{{ ev[''in_count''] }}* Zusagen.
@@ -6433,7 +6483,7 @@
         Bitte dringend eintragen: {{ ev[''link''] }}'
 - id: kadermanager_participant_count_reminder
   alias: 'Volleyball: Teilnehmer-Übersicht für Trainer (3h vorher)'
-  description: Sendet 3 Stunden vor Training/Event eine Teilnehmer-Übersicht an die Trainer (standardmäßig pausiert, im UI umschaltbar).
+  description: Sendet 3 Stunden vor Training/Event eine Teilnehmer-Übersicht an die Trainer (persistent dedupliziert pro Event).
   mode: single
   triggers:
   - trigger: template
@@ -6445,11 +6495,16 @@
   conditions:
   - condition: template
     value_template: '{% set ev = state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true) if has_value(''sensor.kadermanager_zorro'')
-      else [] %}{{ (ev | length) > 0 and (ev[0].get(''type'') == ''Sonstiges'' or (ev[0].get(''type'') == ''Training'' and strptime(ev[0][''date''],
-      ''%Y-%m-%d'').weekday() == 1)) }}'
+      else [] %}{% if (ev | length) > 0 %}{% set d = strptime(ev[0].get(''date'', ''''), ''%Y-%m-%d'', none) %}{{ ev[0].get(''type'') == ''Sonstiges''
+      or (ev[0].get(''type'') == ''Training'' and d is not none and d.weekday() == 1) }}{% else %}false{% endif %}'
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 64800 }}'
+    value_template: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''')) != states(''input_text.kadermanager_trainer_count_last_key'') }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.kadermanager_trainer_count_last_key
+    data:
+      value: '{% set ev = (state_attr(''sensor.kadermanager_zorro'', ''events'') | default([], true))[0] %}{{ (ev.get(''date'', '''') ~ ''_'' ~ ev.get(''time'', '''')) | truncate(96, true, '''') }}'
   - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
@@ -6635,7 +6690,7 @@
             {% set attrs = states.sensor.nachste_abholungen.attributes if has_value(''sensor.nachste_abholungen'') else {} %}{% set dates = attrs.keys()
             | select(''match'', ''^\d{4}-\d{2}-\d{2}$'') | sort | list %}{% set weekdays = {''Monday'':''Montag'',''Tuesday'':''Dienstag'',''Wednesday'':''Mittwoch'',''Thursday'':''Donnerstag'',''Friday'':''Freitag'',''Saturday'':''Samstag'',''Sunday'':''Sonntag''}
             %}{% for date in dates[:5] %}{% set delta = ((as_timestamp(date) - as_timestamp(now().strftime(''%Y-%m-%d''))) / 86400) | int(0) %}{%
-            set dn = weekdays.get(strptime(date, ''%Y-%m-%d'').strftime(''%A''), '''') %}{% set dg = as_timestamp(date) | timestamp_custom(''%d.%m.%Y'')
+            set dn = weekdays.get(strptime(date, ''%Y-%m-%d'', now()).strftime(''%A''), '''') %}{% set dg = as_timestamp(date) | timestamp_custom(''%d.%m.%Y'')
             %}• 📅 *{{ ''Heute'' if delta == 0 else (''Morgen'' if delta == 1 else dn) }} ({{ dg }}):* {{ attrs[date] }}
 
             {% endfor %}'
@@ -7650,17 +7705,29 @@
     & Handlungstipp) ausschließlich an die Gruppe 5 Freunde — ohne HA-/Pixel-Push-Spam oder Doppel-DM.
   mode: queued
   triggers:
-  - trigger: numeric_state
+  - id: level_up
+    trigger: numeric_state
     entity_id: sensor.gemeinde_zorneding_current_warning_level
     above: 1
-  - trigger: state
+  - id: count_change
+    trigger: state
     entity_id: sensor.gemeinde_zorneding_current_warning_level
     attribute: warning_count
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
   conditions:
   - condition: template
     value_template: '{{ (states(''sensor.gemeinde_zorneding_current_warning_level'') | int(0)) >= 2 }}'
   - condition: template
     value_template: '{{ (state_attr(''sensor.gemeinde_zorneding_current_warning_level'', ''warning_count'') | int(0)) >= 1 }}'
+  - condition: template
+    value_template: '{% if trigger.id == ''count_change'' and trigger.from_state is not none and trigger.to_state is not none %}{{ (trigger.to_state.attributes.get(''warning_count'', 0) | int(0)) >= (trigger.from_state.attributes.get(''warning_count'', 0) | int(0)) }}{% else %}true{% endif %}'
+  - condition: template
+    value_template: '{% set ent = ''sensor.gemeinde_zorneding_current_warning_level'' %}{% set sig = (states(ent) | int(0) | string) ~ ''|'' ~ (state_attr(ent, ''warning_1_headline'') | default('''', true) | string) ~ ''|'' ~ (state_attr(ent, ''warning_1_start'') | default('''', true) | string) %}{{ (sig | truncate(128, true, '''')) != states(''input_text.dwd_last_warning_signature'') }}'
   actions:
   - variables:
       ent: sensor.gemeinde_zorneding_current_warning_level
@@ -7673,6 +7740,7 @@
       w1_instr: '{{ state_attr(ent, ''warning_1_instruction'') | default('''', true) | replace(''\n'', '' '') | trim }}'
       w1_start_raw: '{{ state_attr(ent, ''warning_1_start'') }}'
       w1_end_raw: '{{ state_attr(ent, ''warning_1_end'') }}'
+      warn_sig: '{{ ((warn_level | string) ~ ''|'' ~ w1_head ~ ''|'' ~ (w1_start_raw | default('''', true) | string)) | truncate(128, true, '''') }}'
       w1_start: '{{ (as_datetime(w1_start_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_start_raw) is not none else ''ab sofort''
         }}'
       w1_end: '{{ (as_datetime(w1_end_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_end_raw) is not none else ''offen'' }}'
@@ -7685,6 +7753,11 @@
         %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b> '' ~ w3_head] %}{% endif %}{% if w1_desc %}{% set lines = lines
         + ['''', w1_desc] %}{% endif %}{% if w1_instr %}{% set lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines
         = lines + ['''', ''<i>Aktuell: '' ~ cur_temp ~ '' °C ('' ~ cur_wx ~ '')</i>''] %}{{ lines | join(''\n'') }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.dwd_last_warning_signature
+    data:
+      value: '{{ warn_sig }}'
   - action: script.notify_hermes_smart
     data:
       topic: commute
@@ -8928,6 +9001,9 @@
     id: open_window
   - trigger: state
     entity_id: binary_sensor.tado_mfa_pending
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 10
@@ -8996,18 +9072,27 @@
   triggers:
   - trigger: state
     entity_id: sensor.ha_sentinel_config_sync_status
+    not_from:
+    - unavailable
+    - unknown
     to: error
     for:
       minutes: 15
     id: sentinel_sync_err
   - trigger: state
     entity_id: sensor.ha_sentinel_config_sync_status
+    not_from:
+    - unavailable
+    - unknown
     to: rate_limited
     for:
       minutes: 120
     id: sentinel_sync_rl
   - trigger: state
     entity_id: binary_sensor.hermes_agent_gateway_gateway_problem
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 5
@@ -9167,6 +9252,9 @@
   triggers:
   - trigger: state
     entity_id: binary_sensor.boulderwelt_unusually_quiet
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 10
@@ -9463,18 +9551,25 @@
       - 255
       - 140
       - 0
-  - action: notify.mobile_app_pixel_10_pro
+  - action: script.notify_hermes_smart
     continue_on_error: true
     data:
+      topic: smarthome
+      category: kitchen_timer
+      triage_tier: urgent
+      send_telegram: false
+      pixel_push: true
+      pixel_group: haushalt_kueche
+      pixel_icon: mdi:timer-outline
+      pixel_timeout: 120
+      pixel_url: /lovelace/0
+      tag: gh_timer_{{ src_name | lower }}
       title: ⏲️ Timer abgelaufen ({{ src_name }})
       message: Dein Google Home Timer in {{ src_name }} klingelt!
-      data:
-        ttl: 0
-        priority: high
-        tag: gh_timer_{{ src_name | lower }}
-        group: Haushalt & Küche
-        channel: Haushalt & Küche
-        notification_icon: mdi:timer-outline
+      pixel_actions:
+      - action: URI
+        title: Dashboard öffnen
+        uri: /lovelace/0
   - if:
     - condition: template
       value_template: '{{ ''kuche'' in trigger.entity_id }}'
@@ -9600,19 +9695,20 @@
         {% else %}sensor.antigravity_headless_gemini_quota{% endif %}
       quota_val: '{{ states(quota_eid) }}'
       node_tag: 'agy_account_switch_{{ node_label | slugify }}'
-  - action: notify.mobile_app_pixel_10_pro
+  - action: script.notify_hermes_smart
     continue_on_error: true
     data:
+      topic: infra
+      category: agy_headless
+      triage_tier: normal
+      send_telegram: false
+      pixel_push: true
+      pixel_group: system_netzwerk
+      pixel_url: /agy-headless
+      tag: '{{ node_tag }}'
       title: '🔄 AGY Account rotiert: {{ node_label }}'
       message: '{{ trigger.from_state.state }} → {{ trigger.to_state.state }}{% if quota_val not in [''unknown'', ''unavailable'', ''''] %} (Quota: {{ quota_val }}%){% endif %}'
-      data:
-        tag: '{{ node_tag }}'
-        group: System & Netzwerk
-        clickAction: /agy-headless
-        url: /agy-headless
-        priority: normal
-        ttl: 0
-        actions:
-        - action: URI
-          title: AGY Hub öffnen
-          uri: /agy-headless
+      pixel_actions:
+      - action: URI
+        title: AGY Hub öffnen
+        uri: /agy-headless
