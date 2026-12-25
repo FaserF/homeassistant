@@ -269,7 +269,8 @@ intent_script:
     speech:
       text: >
         {%- set target_name = (given_name | default(name | default('Fabian', true), true)) | string | lower -%}
-        {%- if target_name in ['[REDACTED_SECRET]', 'fabi'] -%}
+        {%- set owner_name = (state_attr('person.fabian', 'friendly_name') | default('', true)) | lower -%}
+        {%- if target_name in [owner_name, 'fabi'] and target_name != '' -%}
           Ich lasse jetzt das Handy von Fabian klingeln.
         {%- else -%}
           Leider kann ich das Handy von {{ target_name }} nicht suchen.
@@ -367,6 +368,21 @@ input_text:
     max: 128
     initial: ""
     icon: mdi:weather-lightning-rainy
+  last_suggested_recipe:
+    name: Zuletzt vorgeschlagenes Rezept
+    max: 160
+    initial: ""
+    icon: mdi:silverware-fork-knife
+  gmx_data_last_alert_month:
+    name: GMX Datenwarner Letzter Monat
+    max: 32
+    initial: ""
+    icon: mdi:sim-alert
+  airfryer_last_done_ts:
+    name: Airfryer Letzter Fertig-Zeitstempel
+    max: 32
+    initial: ""
+    icon: mdi:pot-steam
 
 input_boolean:
   launcher_ambilight_active:
@@ -410,3 +426,25 @@ input_datetime:
     has_date: true
     has_time: true
     icon: mdi:restart
+  night_sweep_snooze_until:
+    name: Nacht-Abschaltung Snooze bis
+    has_date: true
+    has_time: true
+    icon: mdi:alarm-snooze
+  doorbell_muted_until:
+    name: Klingel stummgeschaltet bis
+    has_date: true
+    has_time: true
+    icon: mdi:bell-sleep
+
+timer:
+  kohleanzunder_nag:
+    name: Shisha Kohle Nachfass-Timer
+    duration: "00:02:00"
+    restore: true
+    icon: mdi:fire-alert
+  washing_machine_reminder:
+    name: Waschmaschine Ausleer-Erinnerung
+    duration: "00:45:00"
+    restore: true
+    icon: mdi:washing-machine-alert

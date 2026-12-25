@@ -930,27 +930,27 @@ notify_hermes_smart:
                         triage_tier: "{{ eff_tier }}"
                         title: "{{ title | default('', true) }}"
                         message: "{{ eff_message }}"
-        - if:
-            - condition: template
-              value_template: >-
-                {% set tg_suppressed = (notify_res_1 is defined and notify_res_1 is mapping and notify_res_1.get('suppressed', false)) %}
-                {{ want_pixel and (not tg_suppressed) and (not silent_mode or eff_urgent) }}
-          then:
-            - variables:
-                pixel_clean_title: "{{ (title | default('Smart Home', true)) | string | trim }}"
-                pixel_clean_msg: >-
-                  {% set raw = eff_message | striptags | regex_replace('\\s+', ' ') | trim %}
-                  {% if pixel_clean_title and raw.startswith(pixel_clean_title) %}
-                    {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\-—·]+\s*', '') | truncate(280) }}
-                  {% else %}
-                    {{ raw | truncate(280) }}
-                  {% endif %}
-            - action: notify.mobile_app_pixel_10_pro
-              continue_on_error: true
-              data:
-                title: "{{ pixel_clean_title }}"
-                message: "{{ pixel_clean_msg if pixel_clean_msg else pixel_clean_title }}"
-                data: "{{ pixel_payload }}"
+    - if:
+        - condition: template
+          value_template: >-
+            {% set tg_suppressed = (notify_res_1 is defined and notify_res_1 is mapping and notify_res_1.get('suppressed', false)) %}
+            {{ want_pixel and (not tg_suppressed) and (not silent_mode or eff_urgent) }}
+      then:
+        - variables:
+            pixel_clean_title: "{{ (title | default('Smart Home', true)) | string | trim }}"
+            pixel_clean_msg: >-
+              {% set raw = eff_message | striptags | regex_replace('\\s+', ' ') | trim %}
+              {% if pixel_clean_title and raw.startswith(pixel_clean_title) %}
+                {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\-—·]+\s*', '') | truncate(280) }}
+              {% else %}
+                {{ raw | truncate(280) }}
+              {% endif %}
+        - action: notify.mobile_app_pixel_10_pro
+          continue_on_error: true
+          data:
+            title: "{{ pixel_clean_title }}"
+            message: "{{ pixel_clean_msg if pixel_clean_msg else pixel_clean_title }}"
+            data: "{{ pixel_payload }}"
 
 hermes_voice_dispatch:
   alias: Hermes Voice Dispatch (Google Home)
@@ -1150,6 +1150,7 @@ announce_google_home_smart:
                and is_state('binary_sensor.quiet_hours_active', 'off')
                and is_state('binary_sensor.fabian_sleeping', 'off')
                and is_state('input_boolean.gast_modus', 'off')
+               and not is_state('binary_sensor.meeting_or_call_active', 'on')
                and ((allow_during_cinema | default(false)) or is_state('input_boolean.cinema_mode_active', 'off'))) }}
     - variables:
         raw_vol: >-
@@ -1159,12 +1160,14 @@ announce_google_home_smart:
             {{ ((states('input_number.lautstarke_ansagen') | float(4)) * 10) | int }}
           {% endif %}
         is_night: "{{ now().hour >= 22 or now().hour < 7 }}"
-        target_vol: "{{ ([28, raw_vol | int] | min) if (is_night and not (urgent | default(false))) else (raw_vol | int) }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+        target_vol: "{{ ([28, raw_vol | int] | min) if (is_night and not is_urg) else (raw_vol | int) }}"
+        sz_quiet_window: "{{ (now().hour > 21) or (now().hour == 21 and now().minute >= 30) or (now().hour < 8) or (now().hour == 8 and now().minute < 30) }}"
+        sz_vol: "{{ ([22, target_vol | int] | min) if not is_urg else (target_vol | int) }}"
         rooms_filter: "{{ target_rooms | default([], true) }}"
         use_wz: "{{ (rooms_filter | length == 0) or ('wohnzimmer' in rooms_filter) }}"
-        use_sz: "{{ (rooms_filter | length == 0) or ('schlafzimmer' in rooms_filter) }}"
+        use_sz: "{{ ((rooms_filter | length == 0) or ('schlafzimmer' in rooms_filter)) and (is_urg or not sz_quiet_window) }}"
         use_ku: "{{ (rooms_filter | length == 0) or ('kuche' in rooms_filter) }}"
-        is_urg: "{{ urgent | default(false) | bool }}"
     - parallel:
         - if:
             - condition: template
@@ -1193,8 +1196,12 @@ announce_google_home_smart:
                 - condition: template
                   value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
               then:
-                - delay:
-                    seconds: 5
+                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr_2') in ['playing', 'buffering'] }}"
+                  timeout: "00:00:04"
+                  continue_on_timeout: true
+                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr_2') not in ['playing', 'buffering'] }}"
+                  timeout: "00:00:20"
+                  continue_on_timeout: true
                 - action: number.set_value
                   continue_on_error: true
                   target:
@@ -1216,7 +1223,7 @@ announce_google_home_smart:
                   target:
                     entity_id: number.schlafzimmer_audio_lautsprecher_lautstarke
                   data:
-                    value: "{{ target_vol }}"
+                    value: "{{ sz_vol }}"
             - action: tts.speak
               continue_on_error: true
               target:
@@ -1228,8 +1235,12 @@ announce_google_home_smart:
                 - condition: template
                   value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
               then:
-                - delay:
-                    seconds: 5
+                - wait_template: "{{ states('media_player.schlafzimmer_schlafzimmer_audio') in ['playing', 'buffering'] }}"
+                  timeout: "00:00:04"
+                  continue_on_timeout: true
+                - wait_template: "{{ states('media_player.schlafzimmer_schlafzimmer_audio') not in ['playing', 'buffering'] }}"
+                  timeout: "00:00:20"
+                  continue_on_timeout: true
                 - action: number.set_value
                   continue_on_error: true
                   target:
@@ -1263,8 +1274,12 @@ announce_google_home_smart:
                 - condition: template
                   value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
               then:
-                - delay:
-                    seconds: 5
+                - wait_template: "{{ states('media_player.kuche_lautsprecher_3') in ['playing', 'buffering'] }}"
+                  timeout: "00:00:04"
+                  continue_on_timeout: true
+                - wait_template: "{{ states('media_player.kuche_lautsprecher_3') not in ['playing', 'buffering'] }}"
+                  timeout: "00:00:20"
+                  continue_on_timeout: true
                 - action: number.set_value
                   continue_on_error: true
                   target:
@@ -1338,6 +1353,12 @@ notify_ambient_hud:
       default: false
       selector:
         boolean: {}
+    pixel_toast:
+      name: Also send Pixel Launcher toast notification (default false to avoid double pushes)
+      required: false
+      default: false
+      selector:
+        boolean: {}
     urgent:
       name: Urgent (bypass sleep/silent guard)
       required: false
@@ -1350,6 +1371,7 @@ notify_ambient_hud:
         {{ (urgent | default(false))
            or (dismiss_id is defined and dismiss_id)
            or (is_state('binary_sensor.fabian_home', 'on')
+               and is_state('binary_sensor.quiet_hours_active', 'off')
                and is_state('binary_sensor.fabian_sleeping', 'off')
                and is_state('input_boolean.leiser_modus', 'off')) }}
     - if:
@@ -1393,7 +1415,8 @@ notify_ambient_hud:
     - if:
         - condition: template
           value_template: >-
-            {{ has_value('notify.pixel_10_pro_benachrichtigung')
+            {{ (pixel_toast | default(false) | bool)
+               and has_value('notify.pixel_10_pro_benachrichtigung')
                and is_state('binary_sensor.pixel_10_pro_interactive', 'on') }}
       then:
         - action: notify.send_message
@@ -1816,22 +1839,11 @@ apply_smart_lighting_context:
                   data:
                     brightness_pct: "{{ tv_bri | int }}"
                     hs_color: "{{ accent_hs }}"
-            - if:
-                - condition: template
-                  value_template: "{{ has_value('light.leds_wohnzimmer_tv') and not has_value('light.fernseher_leds') }}"
-              then:
-                - action: light.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: light.leds_wohnzimmer_tv
-                  data:
-                    brightness_pct: "{{ tv_bri | int }}"
-                    hs_color: "{{ accent_hs }}"
             - action: adaptive_lighting.set_manual_control
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.wohnzimmer_couch_leds', 'light.leds_wohnzimmer_tv'] | select('has_value') | list }}"
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.wohnzimmer_couch_leds'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:
@@ -2167,57 +2179,122 @@ play_doorbell_chime:
         target_vol: "{{ ([0.15, ([0.75, (vol_pct | float(50)) / 100.0] | min)] | max) | round(2) }}"
         rooms_filter: "{{ target_rooms | default([], true) }}"
         chime_url: "{{ '/local/sounds/modern_phone_chime.mp3' if kind == 'call' else '/local/sounds/modern_doorbell.mp3' }}"
-        speaker_specs: >-
-          {% set rf = [rooms_filter] if rooms_filter is string else (rooms_filter | list) %}
-          {% set all_spks = [
-            {'room': 'wohnzimmer', 'entity': 'media_player.wohnzimmer_wohnzimmer_uhr'},
-            {'room': 'schlafzimmer', 'entity': 'media_player.schlafzimmer'},
-            {'room': 'kuche', 'entity': 'media_player.kuche_kuche_lautsprecher'}
-          ] %}
-          {% set ns = namespace(out=[]) %}
-          {% for s in all_spks %}
-            {% if (rf | length == 0 or s.room in rf) and has_value(s.entity) %}
-              {% set ns.out = ns.out + [s.entity] %}
-            {% endif %}
-          {% endfor %}
-          {{ ns.out }}
-    - repeat:
-        for_each: "{{ speaker_specs }}"
-        sequence:
-          - variables:
-              spk: "{{ repeat.item }}"
-              prev_vol_raw: "{{ state_attr(spk, 'volume_level') }}"
-              has_prev_vol: "{{ prev_vol_raw is not none }}"
-              prev_vol: "{{ (prev_vol_raw | float(target_vol)) | round(2) }}"
-          - action: media_player.volume_set
-            continue_on_error: true
-            target:
-              entity_id: "{{ spk }}"
-            data:
-              volume_level: "{{ target_vol }}"
-          - action: media_player.play_media
-            continue_on_error: true
-            target:
-              entity_id: "{{ spk }}"
-            data:
-              media_content_id: "{{ chime_url }}"
-              media_content_type: music
-          - wait_template: "{{ states(spk) in ['playing', 'buffering'] }}"
-            timeout: "00:00:03"
-            continue_on_timeout: true
-          - wait_template: "{{ states(spk) in ['idle', 'off', 'paused', 'standby'] }}"
-            timeout: "00:00:05"
-            continue_on_timeout: true
-          - if:
-              - condition: template
-                value_template: "{{ has_prev_vol }}"
-            then:
-              - action: media_player.volume_set
-                continue_on_error: true
-                target:
-                  entity_id: "{{ spk }}"
-                data:
-                  volume_level: "{{ prev_vol }}"
+        rf_list: "{{ [rooms_filter] if rooms_filter is string else (rooms_filter | list) }}"
+        use_wz: "{{ (rf_list | length == 0 or 'wohnzimmer' in rf_list) and has_value('media_player.wohnzimmer_wohnzimmer_uhr') }}"
+        use_sz: "{{ (rf_list | length == 0 or 'schlafzimmer' in rf_list) and has_value('media_player.schlafzimmer') }}"
+        use_ku: "{{ (rf_list | length == 0 or 'kuche' in rf_list) and has_value('media_player.kuche_kuche_lautsprecher') }}"
+    - parallel:
+        - if:
+            - condition: template
+              value_template: "{{ use_wz }}"
+          then:
+            - variables:
+                prev_vol_raw: "{{ state_attr('media_player.wohnzimmer_wohnzimmer_uhr', 'volume_level') }}"
+                has_prev_vol: "{{ prev_vol_raw is not none }}"
+                prev_vol: "{{ (prev_vol_raw | float(target_vol)) | round(2) }}"
+            - action: media_player.volume_set
+              continue_on_error: true
+              target:
+                entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+              data:
+                volume_level: "{{ target_vol }}"
+            - action: media_player.play_media
+              continue_on_error: true
+              target:
+                entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+              data:
+                media_content_id: "{{ chime_url }}"
+                media_content_type: music
+            - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr') in ['playing', 'buffering'] }}"
+              timeout: "00:00:03"
+              continue_on_timeout: true
+            - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr') in ['idle', 'off', 'paused', 'standby'] }}"
+              timeout: "00:00:05"
+              continue_on_timeout: true
+            - if:
+                - condition: template
+                  value_template: "{{ has_prev_vol }}"
+              then:
+                - action: media_player.volume_set
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.wohnzimmer_wohnzimmer_uhr
+                  data:
+                    volume_level: "{{ prev_vol }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_sz }}"
+          then:
+            - variables:
+                prev_vol_raw: "{{ state_attr('media_player.schlafzimmer', 'volume_level') }}"
+                has_prev_vol: "{{ prev_vol_raw is not none }}"
+                prev_vol: "{{ (prev_vol_raw | float(target_vol)) | round(2) }}"
+            - action: media_player.volume_set
+              continue_on_error: true
+              target:
+                entity_id: media_player.schlafzimmer
+              data:
+                volume_level: "{{ target_vol }}"
+            - action: media_player.play_media
+              continue_on_error: true
+              target:
+                entity_id: media_player.schlafzimmer
+              data:
+                media_content_id: "{{ chime_url }}"
+                media_content_type: music
+            - wait_template: "{{ states('media_player.schlafzimmer') in ['playing', 'buffering'] }}"
+              timeout: "00:00:03"
+              continue_on_timeout: true
+            - wait_template: "{{ states('media_player.schlafzimmer') in ['idle', 'off', 'paused', 'standby'] }}"
+              timeout: "00:00:05"
+              continue_on_timeout: true
+            - if:
+                - condition: template
+                  value_template: "{{ has_prev_vol }}"
+              then:
+                - action: media_player.volume_set
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.schlafzimmer
+                  data:
+                    volume_level: "{{ prev_vol }}"
+        - if:
+            - condition: template
+              value_template: "{{ use_ku }}"
+          then:
+            - variables:
+                prev_vol_raw: "{{ state_attr('media_player.kuche_kuche_lautsprecher', 'volume_level') }}"
+                has_prev_vol: "{{ prev_vol_raw is not none }}"
+                prev_vol: "{{ (prev_vol_raw | float(target_vol)) | round(2) }}"
+            - action: media_player.volume_set
+              continue_on_error: true
+              target:
+                entity_id: media_player.kuche_kuche_lautsprecher
+              data:
+                volume_level: "{{ target_vol }}"
+            - action: media_player.play_media
+              continue_on_error: true
+              target:
+                entity_id: media_player.kuche_kuche_lautsprecher
+              data:
+                media_content_id: "{{ chime_url }}"
+                media_content_type: music
+            - wait_template: "{{ states('media_player.kuche_kuche_lautsprecher') in ['playing', 'buffering'] }}"
+              timeout: "00:00:03"
+              continue_on_timeout: true
+            - wait_template: "{{ states('media_player.kuche_kuche_lautsprecher') in ['idle', 'off', 'paused', 'standby'] }}"
+              timeout: "00:00:05"
+              continue_on_timeout: true
+            - if:
+                - condition: template
+                  value_template: "{{ has_prev_vol }}"
+              then:
+                - action: media_player.volume_set
+                  continue_on_error: true
+                  target:
+                    entity_id: media_player.kuche_kuche_lautsprecher
+                  data:
+                    volume_level: "{{ prev_vol }}"
 
 smart_urgent_alert:
   alias: "Unified Alert: Smart Doorbell & Call Router"
@@ -2306,7 +2383,9 @@ smart_urgent_alert:
         balanced_vol: "{{ 30 if is_quiet else 50 }}"
         wz_active: >-
           {{ is_state('binary_sensor.wohnzimmer_tv_active', 'on')
+             or is_state('media_player.wohnzimmer_tv', 'playing')
              or is_state('media_player.smart_tv_pro', 'playing')
+             or is_state('media_player.smart_tv_pro_beyondtv4', 'playing')
              or is_state('media_player.media_hub_127_0_0_1_player', 'playing') }}
         sz_active: >-
           {{ is_state('binary_sensor.schlafzimmer_tv_active', 'on')
@@ -2336,7 +2415,7 @@ smart_urgent_alert:
             title: "{{ title }}"
             message: "{{ message }}"
             data:
-              tag: active_urgent_alert
+              tag: "{{ 'active_doorbell_alert' if is_doorbell else 'active_call_alert' }}"
               group: "Sicherheit & Alarm"
               channel: "Sicherheit & Alarm"
               importance: high
@@ -2344,11 +2423,12 @@ smart_urgent_alert:
               priority: high
               timeout: 45
               vibrationPattern: "100, 100, 100, 100, 300"
-              actions:
-                - action: DOORBELL_ACK
-                  title: "✅ Gesehen"
-                - action: DOORBELL_MUTE
-                  title: "🔇 Stumm"
+              actions: >-
+                {% if is_doorbell %}
+                  {{ [{'action': 'DOORBELL_ACK', 'title': '✅ Gesehen'}, {'action': 'DOORBELL_MUTE', 'title': '🔕 15m Stumm'}] }}
+                {% else %}
+                  {{ [{'action': 'CALL_ACK', 'title': '✅ Gesehen'}] }}
+                {% endif %}
     - if:
         - condition: template
           value_template: "{{ send_telegram | default(true) | bool }}"
@@ -2374,12 +2454,38 @@ smart_urgent_alert:
           then:
             - if:
                 - condition: state
+                  entity_id: media_player.wohnzimmer_tv
+                  state: playing
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.wohnzimmer_tv }
+            - if:
+                - condition: state
                   entity_id: media_player.smart_tv_pro
                   state: playing
               then:
                 - action: media_player.media_pause
                   continue_on_error: true
                   target: { entity_id: media_player.smart_tv_pro }
+            - if:
+                - condition: state
+                  entity_id: media_player.smart_tv_pro_beyondtv4
+                  state: playing
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.smart_tv_pro_beyondtv4 }
+            - if:
+                - condition: state
+                  entity_id: media_player.jellyha_jellyfin_user_fabian
+                  state: playing
+                - condition: template
+                  value_template: "{{ (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV' }}"
+              then:
+                - action: media_player.media_pause
+                  continue_on_error: true
+                  target: { entity_id: media_player.jellyha_jellyfin_user_fabian }
             - if:
                 - condition: state
                   entity_id: media_player.schlafzimmer_schlafzimmer_tv
@@ -2493,6 +2599,18 @@ smart_urgent_alert_end:
           data:
             message: clear_notification
             data:
+              tag: active_doorbell_alert
+        - action: notify.mobile_app_pixel_10_pro
+          continue_on_error: true
+          data:
+            message: clear_notification
+            data:
+              tag: active_call_alert
+        - action: notify.mobile_app_pixel_10_pro
+          continue_on_error: true
+          data:
+            message: clear_notification
+            data:
               tag: active_urgent_alert
     - if:
         - condition: template
@@ -2532,8 +2650,11 @@ smart_urgent_alert_end:
               target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }
 
 kitchen_done_tv_pause_and_announce:
-  alias: "Küche: Wohnzimmer-TV pausieren & Wohnzimmer Uhr ansagen"
-  description: Pausiert laufende Medien am Wohnzimmer-TV (falls playing) und spricht kurz auf DE über die Google Home Wohnzimmer Uhr (auch im Cinema-Mode).
+  alias: "Küche/Haushalt: Raum-TV pausieren & gezielt ansagen"
+  description: >
+    Erkennt den aktiven Raum (Wohnzimmer TV inkl. Plezy/Launcher oder Schlafzimmer TV/PC),
+    pausiert nur aktiv spielende Player (kein Auto-Resume) und spricht kurz auf DE
+    über den passenden Google-Home-Lautsprecher (Schlafzimmer 21:30–08:30 stumm / max 22%).
   mode: queued
   max: 5
   fields:
@@ -2542,17 +2663,78 @@ kitchen_done_tv_pause_and_announce:
       required: true
       selector:
         text: {}
+    exclude_room:
+      name: Raum ausschließen (z. B. kuche bei Küchentimer)
+      required: false
+      default: ""
+      selector:
+        text: {}
+    urgent:
+      name: Dringend (Ruhezeiten/Kino ignorieren, z. B. Shisha)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    allow_during_cinema:
+      name: Im Kino-Modus ansagen
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    pause_tv:
+      name: Aktiven TV pausieren
+      required: false
+      default: true
+      selector:
+        boolean: {}
   sequence:
+    - variables:
+        excl: "{{ (exclude_room | default('', true)) | string | lower | trim }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+        allow_cin: "{{ allow_during_cinema | default(true) | bool }}"
+        do_pause: "{{ pause_tv | default(true) | bool }}"
+        wz_tv_playing: >-
+          {{ is_state('media_player.wohnzimmer_tv', 'playing')
+             or is_state('media_player.smart_tv_pro', 'playing')
+             or is_state('media_player.smart_tv_pro_beyondtv4', 'playing')
+             or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
+                 and (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV') }}
+        sz_tv_playing: "{{ is_state('media_player.schlafzimmer_schlafzimmer_tv', 'playing') }}"
+        wz_active: "{{ wz_tv_playing or is_state('binary_sensor.wohnzimmer_tv_active', 'on') }}"
+        sz_active: "{{ sz_tv_playing or is_state('binary_sensor.schlafzimmer_tv_active', 'on') or is_state('binary_sensor.schlafzimmer_pc_active', 'on') }}"
+        chosen_rooms: >-
+          {% set rooms = [] %}
+          {% if wz_active %}{% set rooms = rooms + ['wohnzimmer'] %}{% endif %}
+          {% if sz_active %}{% set rooms = rooms + ['schlafzimmer'] %}{% endif %}
+          {% if rooms | length == 0 %}{% set rooms = ['wohnzimmer'] %}{% endif %}
+          {% if excl %}{% set rooms = rooms | reject('eq', excl) | list %}{% endif %}
+          {% if rooms | length == 0 %}
+            {{ ['schlafzimmer', 'kuche'] if excl == 'wohnzimmer' else ['wohnzimmer'] }}
+          {% else %}
+            {{ rooms }}
+          {% endif %}
     - if:
-        - condition: state
-          entity_id: media_player.smart_tv_pro
-          state: playing
+        - condition: template
+          value_template: "{{ do_pause }}"
       then:
-        - action: media_player.media_pause
-          continue_on_error: true
-          target:
-            entity_id: media_player.smart_tv_pro
-      else:
+        - if:
+            - condition: state
+              entity_id: media_player.wohnzimmer_tv
+              state: playing
+          then:
+            - action: media_player.media_pause
+              continue_on_error: true
+              target:
+                entity_id: media_player.wohnzimmer_tv
+        - if:
+            - condition: state
+              entity_id: media_player.smart_tv_pro
+              state: playing
+          then:
+            - action: media_player.media_pause
+              continue_on_error: true
+              target:
+                entity_id: media_player.smart_tv_pro
         - if:
             - condition: state
               entity_id: media_player.smart_tv_pro_beyondtv4
@@ -2562,21 +2744,30 @@ kitchen_done_tv_pause_and_announce:
               continue_on_error: true
               target:
                 entity_id: media_player.smart_tv_pro_beyondtv4
-    - if:
-        - condition: state
-          entity_id: media_player.jellyha_jellyfin_user_fabian
-          state: playing
-        - condition: template
-          value_template: "{{ (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV' }}"
-      then:
-        - action: media_player.media_pause
-          continue_on_error: true
-          target:
-            entity_id: media_player.jellyha_jellyfin_user_fabian
+        - if:
+            - condition: state
+              entity_id: media_player.jellyha_jellyfin_user_fabian
+              state: playing
+            - condition: template
+              value_template: "{{ (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV' }}"
+          then:
+            - action: media_player.media_pause
+              continue_on_error: true
+              target:
+                entity_id: media_player.jellyha_jellyfin_user_fabian
+        - if:
+            - condition: state
+              entity_id: media_player.schlafzimmer_schlafzimmer_tv
+              state: playing
+          then:
+            - action: media_player.media_pause
+              continue_on_error: true
+              target:
+                entity_id: media_player.schlafzimmer_schlafzimmer_tv
     - action: script.announce_google_home_smart
       continue_on_error: true
       data:
         message: "{{ message }}"
-        allow_during_cinema: true
-        target_rooms:
-          - wohnzimmer
+        allow_during_cinema: "{{ allow_cin }}"
+        urgent: "{{ is_urg }}"
+        target_rooms: "{{ chosen_rooms }}"

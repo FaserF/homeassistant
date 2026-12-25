@@ -9755,3 +9755,33 @@
       - action: URI
         title: AGY Hub öffnen
         uri: /agy-headless
+- id: pixel_tg_callback_bridge
+  alias: 'Benachrichtigungen: Pixel TG_CB Button-Bridge & Auto-Clear'
+  description: Leitet automatisch gespiegelte Pixel-Companion-Buttons (TG_CB:...) als aegisbot_telegram_callback weiter und räumt den passenden Notification-Tag auf.
+  mode: parallel
+  max: 10
+  triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    id: tg_cb_bridge
+  conditions:
+  - condition: template
+    value_template: '{{ (trigger.event.data.action | default('''', true)) is match(''^TG_CB:'') }}'
+  actions:
+  - variables:
+      cb_data: '{{ (trigger.event.data.action | default('''', true))[6:] }}'
+      notif_tag: '{{ trigger.event.data.tag | default('''', true) }}'
+  - event: aegisbot_telegram_callback
+    event_data:
+      data: '{{ cb_data }}'
+      from_pixel_bridge: true
+  - if:
+    - condition: template
+      value_template: '{{ notif_tag | length > 0 }}'
+    then:
+    - action: notify.mobile_app_pixel_10_pro
+      continue_on_error: true
+      data:
+        message: clear_notification
+        data:
+          tag: '{{ notif_tag }}'

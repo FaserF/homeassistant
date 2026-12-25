@@ -58,6 +58,7 @@
            or is_state('device_tracker.google_home_smart_life_smart_life_anwesenheit', 'home')
            or (is_state('input_boolean.gast_modus', 'off')
                and (is_state('media_player.smart_tv_pro', 'playing')
+                    or is_state('media_player.wohnzimmer_tv', 'playing')
                     or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
                         and state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') == 'Wohnzimmer TV')
                     or is_state('binary_sensor.schlafzimmer_pc_active', 'on'))) }}
@@ -82,10 +83,22 @@
       device_class: running
       state: >
         {{ is_state('switch.fernseher', 'on')
+           or (has_value('media_player.wohnzimmer_tv')
+               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
            or (has_value('media_player.smart_tv_pro')
                and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on'])
            or (has_value('media_player.smart_tv_pro_beyondtv4')
                and states('media_player.smart_tv_pro_beyondtv4') in ['playing', 'paused', 'on']) }}
+
+    - name: "Meeting Or Call Active"
+      unique_id: meeting_or_call_active
+      device_class: running
+      icon: mdi:phone-in-talk
+      state: >
+        {{ (has_value('sensor.pixel_10_pro_phone_state')
+            and (states('sensor.pixel_10_pro_phone_state') | string | lower) in ['offhook', 'ringing'])
+           or (is_state('binary_sensor.home_office_active', 'on')
+               and is_state('calendar.pari_it_support', 'on')) }}
 
     - name: "Schlafzimmer PC Active"
       unique_id: schlafzimmer_pc_active
