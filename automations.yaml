@@ -2583,6 +2583,16 @@
           message: clear_notification
           data:
             tag: kitchen_airfryer_turn
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_airfryer_hud
       - action: button.press
         continue_on_error: true
         target:
@@ -4420,6 +4430,16 @@
     event_data:
       action: RICE_COOKER_OFF
     id: cancel_px
+  - trigger: state
+    entity_id: sensor.chunmi_eh1_f9ef_cooker
+    not_from:
+    - unavailable
+    - unknown
+    to:
+    - idle
+    - 'off'
+    - standby
+    id: phys_off
   conditions: []
   actions:
   - if:
@@ -4456,15 +4476,35 @@
             title: ⏹️ Aus
           inline_keyboard:
           - ⏹️ Warmhalten beenden:/rice_cooker_off
-      - action: script.kitchen_done_tv_pause_and_announce
-        continue_on_error: true
-        data:
-          message: Der Reiskocher ist fertig.
+      - if:
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        then:
+        - action: script.kitchen_done_tv_pause_and_announce
+          continue_on_error: true
+          data:
+            message: Der Reiskocher ist fertig.
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: kitchen_rice_hud
           title: 🍚 Reiskocher
           message: Reis ist fertig!
+    - conditions:
+      - condition: trigger
+        id: phys_off
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_rice
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_rice_hud
     - conditions:
       - condition: or
         conditions:
@@ -4477,6 +4517,16 @@
           - condition: template
             value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_rice
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_rice_hud
       - action: button.press
         continue_on_error: true
         target:
@@ -4499,6 +4549,13 @@
     - unavailable
     - unknown
     id: turn_pot
+  - trigger: state
+    entity_id: select.careli_maf05a_d482_turn_pot
+    from: Turn Pot
+    not_to:
+    - unavailable
+    - unknown
+    id: turn_done_phys
   - trigger: numeric_state
     entity_id: sensor.careli_maf05a_d482_left_time
     below: 3
@@ -4583,6 +4640,7 @@
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: kitchen_airfryer_hud
           title: 🍟 Airfryer
           message: Jetzt wenden / schütteln!
       - if:
@@ -4596,8 +4654,12 @@
             target_rooms:
             - wohnzimmer
     - conditions:
-      - condition: trigger
-        id: turn_ack_px
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: turn_ack_px
+        - condition: trigger
+          id: turn_done_phys
       sequence:
       - action: notify.mobile_app_pixel_10_pro
         continue_on_error: true
@@ -4605,6 +4667,10 @@
           message: clear_notification
           data:
             tag: kitchen_airfryer_turn
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_airfryer_hud
     - conditions:
       - condition: trigger
         id: pre_warn_2m
@@ -4614,6 +4680,7 @@
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: kitchen_airfryer_hud
           title: 🍟 Airfryer
           message: In ca. 2 Min. fertig
     - conditions:
@@ -4628,13 +4695,25 @@
               | float(0)) >= 1 }}'
         - condition: trigger
           id: finished_state
+      - condition: template
+        value_template: '{{ (now().timestamp() - (states(''input_text.airfryer_last_done_ts'') | float(0))) >= 90 }}'
       sequence:
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: input_text.airfryer_last_done_ts
+        data:
+          value: '{{ now().timestamp() | int | string }}'
       - action: notify.mobile_app_pixel_10_pro
         continue_on_error: true
         data:
           message: clear_notification
           data:
             tag: kitchen_airfryer_turn
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_airfryer_hud
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -4658,6 +4737,7 @@
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: kitchen_airfryer_hud
           title: 🍟 Airfryer
           message: Essen ist fertig!
     - conditions:
@@ -4697,6 +4777,16 @@
           message: clear_notification
           data:
             tag: kitchen_airfryer_turn
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_airfryer_hud
       - action: button.press
         continue_on_error: true
         target:
@@ -5113,10 +5203,20 @@
       data: /shisha_off_confirmed
     id: off_confirmed
   - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: SHISHA_OFF_CONFIRMED
+    id: off_confirmed_px
+  - trigger: event
     event_type: timer.finished
     event_data:
       entity_id: timer.kohleanzunder
     id: finished
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: timer.kohleanzunder_nag
+    id: nag_fired
   conditions: []
   actions:
   - if:
@@ -5141,6 +5241,10 @@
           - condition: template
             value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: timer.cancel
+        continue_on_error: true
+        target:
+          entity_id: timer.kohleanzunder_nag
       - action: timer.start
         target:
           entity_id: timer.kohleanzunder
@@ -5168,11 +5272,31 @@
             Kohlen fertig sind.{% else %}Aktuell läuft kein Kohleanzünder-Timer.{% endif %}'
           parse_mode: HTML
     - conditions:
-      - condition: trigger
-        id: off_confirmed
-      - condition: template
-        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: off_confirmed_px
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: off_confirmed
+          - condition: template
+            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: timer.cancel
+        continue_on_error: true
+        target:
+          entity_id: timer.kohleanzunder_nag
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: shisha
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: shisha_hud
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -5182,6 +5306,12 @@
       - condition: trigger
         id: finished
       sequence:
+      - action: timer.start
+        continue_on_error: true
+        target:
+          entity_id: timer.kohleanzunder_nag
+        data:
+          duration: 00:02:00
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -5191,42 +5321,48 @@
           urgent: true
           pixel_push: true
           pixel_group: haushalt_kueche
+          pixel_actions:
+          - action: SHISHA_OFF_CONFIRMED
+            title: ✅ Ausgeschaltet
           inline_keyboard:
           - ✅ Kohleanzünder ist aus:/shisha_off_confirmed
-      - action: script.announce_google_home_smart
+      - action: script.kitchen_done_tv_pause_and_announce
+        continue_on_error: true
         data:
-          message: Die Shisha Kohlen sind fertig! Bitte Kohleanzünder ausschalten.
+          message: Die Shisha Kohlen sind fertig. Bitte Kohleanzünder ausschalten.
+          allow_during_cinema: true
+          urgent: true
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: shisha_hud
+          urgent: true
           title: 🔥 Shisha
           message: Kohlen fertig! Anzünder AUS!
-      - wait_for_trigger:
-        - trigger: event
-          event_type: aegisbot_telegram_callback
-          event_data:
-            data: /shisha_off_confirmed
-        - trigger: event
-          event_type: timer.started
-          event_data:
-            entity_id: timer.kohleanzunder
-        timeout: 00:02:00
-        continue_on_timeout: true
-      - if:
-        - condition: template
-          value_template: '{{ wait.trigger is none }}'
-        then:
-        - action: script.notify_hermes_smart
-          data:
-            topic: smarthome
-            tag: shisha
-            title: ⚠️ Kohleanzünder noch an?
-            message: Seit 2 Min. unbestätigt — sicher, dass der Kohleanzünder ausgeschaltet ist?
-            urgent: true
-            pixel_push: true
-            pixel_group: haushalt_kueche
-            inline_keyboard:
-            - ✅ Ja, ist aus:/shisha_off_confirmed
+    - conditions:
+      - condition: trigger
+        id: nag_fired
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: shisha
+          title: ⚠️ Kohleanzünder noch an?
+          message: Seit 2 Min. unbestätigt — sicher, dass der Kohleanzünder ausgeschaltet ist?
+          urgent: true
+          pixel_push: true
+          pixel_group: haushalt_kueche
+          pixel_actions:
+          - action: SHISHA_OFF_CONFIRMED
+            title: ✅ Ausgeschaltet
+          inline_keyboard:
+          - ✅ Ja, ist aus:/shisha_off_confirmed
+      - action: script.kitchen_done_tv_pause_and_announce
+        continue_on_error: true
+        data:
+          message: Achtung, Kohleanzünder bitte prüfen und ausschalten.
+          allow_during_cinema: true
+          urgent: true
   max: 5
 - id: smart_zone_shopping_and_coupons
   alias: 'Einkaufen: Coupons, Einkaufsliste, Supermarkt-Deals & Chefkoch (Zone Einkaufen)'
@@ -8886,9 +9022,18 @@
     for:
       minutes: 4
     id: finished
-  - trigger: time_pattern
-    minutes: /45
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: timer.washing_machine_reminder
     id: remind_empty
+  - trigger: state
+    entity_id: binary_sensor.fabian_home
+    from: 'off'
+    to: 'on'
+    for:
+      minutes: 3
+    id: fabian_returned
   - trigger: event
     event_type: aegisbot_telegram_callback
     event_data:
@@ -8904,6 +9049,11 @@
     event_data:
       action: WASHER_EMPTIED
     id: emptied_pixel
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: WASHER_SNOOZE_30
+    id: snooze_30_pixel
   conditions: []
   actions:
   - *id001
@@ -8915,6 +9065,20 @@
         entity_id: input_boolean.washing_machine_running
         state: 'off'
       sequence:
+      - action: timer.cancel
+        continue_on_error: true
+        target:
+          entity_id: timer.washing_machine_reminder
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: washing_machine
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: washing_machine_hud
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.washing_machine_running
@@ -8929,6 +9093,7 @@
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: washing_machine_hud
           title: Waschmaschine
           message: Waschgang gestartet
           value: '{{ states(''sensor.keller_steckdose_energy_power'') | float(0) | round(0) }} W'
@@ -8953,6 +9118,12 @@
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.washing_machine_needs_emptying
+      - action: timer.start
+        continue_on_error: true
+        target:
+          entity_id: timer.washing_machine_reminder
+        data:
+          duration: 00:45:00
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -8963,6 +9134,8 @@
           pixel_actions:
           - action: WASHER_EMPTIED
             title: Ausgeräumt ✅
+          - action: WASHER_SNOOZE_30
+            title: ⏰ 30m Snooze
           title: 🧺 Waschmaschine fertig!
           message: Die Waschmaschine im Keller ist fertig (ca. <b>{{ run_mins }} Min.</b>, heute {{ kwh_today }} kWh).
           inline_keyboard:
@@ -8970,6 +9143,7 @@
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
+          notice_id: washing_machine_hud
           title: Waschmaschine fertig
           message: Wäsche im Keller abholen!
           value: '{{ run_mins }}m'
@@ -8977,39 +9151,83 @@
           - 0
           - 220
           - 120
-      - action: script.announce_google_home_smart
-        continue_on_error: true
-        data:
-          message: Die Waschmaschine im Keller ist fertig und kann ausgeräumt werden.
+      - if:
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        then:
+        - action: script.kitchen_done_tv_pause_and_announce
+          continue_on_error: true
+          data:
+            message: Die Waschmaschine im Keller ist fertig.
+            allow_during_cinema: true
     - conditions:
       - condition: trigger
-        id: remind_empty
+        id: snooze_30_pixel
+      sequence:
+      - action: timer.start
+        continue_on_error: true
+        target:
+          entity_id: timer.washing_machine_reminder
+        data:
+          duration: 00:30:00
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: washing_machine
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: remind_empty
+        - condition: trigger
+          id: fabian_returned
       - condition: state
         entity_id: input_boolean.washing_machine_needs_emptying
         state: 'on'
-      - condition: state
-        entity_id: binary_sensor.fabian_home
-        state: 'on'
-      - condition: state
-        entity_id: binary_sensor.quiet_hours_active
-        state: 'off'
       sequence:
-      - action: script.notify_hermes_smart
+      - action: timer.start
+        continue_on_error: true
+        target:
+          entity_id: timer.washing_machine_reminder
         data:
-          topic: smarthome
-          tag: washing_machine
-          parse_mode: HTML
-          pixel_push: true
-          pixel_group: haushalt_kueche
-          pixel_actions:
-          - action: WASHER_EMPTIED
-            title: Ausgeräumt ✅
-          dedup_key: washer_remind_empty
-          cooldown_minutes: 45
-          title: '🧺 Erinnerung: Wäsche wartet'
-          message: Die fertige Wäsche liegt noch in der Waschmaschine im Keller. Schon ausgeräumt?
-          inline_keyboard:
-          - Ausgeräumt ✅:/telegramwasherdone
+          duration: 00:45:00
+      - if:
+        - condition: state
+          entity_id: binary_sensor.fabian_home
+          state: 'on'
+        - condition: state
+          entity_id: binary_sensor.quiet_hours_active
+          state: 'off'
+        then:
+        - action: script.notify_hermes_smart
+          data:
+            topic: smarthome
+            tag: washing_machine
+            parse_mode: HTML
+            pixel_push: true
+            pixel_group: haushalt_kueche
+            pixel_actions:
+            - action: WASHER_EMPTIED
+              title: Ausgeräumt ✅
+            - action: WASHER_SNOOZE_30
+              title: ⏰ 30m Snooze
+            dedup_key: washer_remind_empty
+            cooldown_minutes: 30
+            title: '🧺 Erinnerung: Wäsche wartet'
+            message: Die fertige Wäsche liegt noch in der Waschmaschine im Keller. Schon ausgeräumt?
+            inline_keyboard:
+            - Ausgeräumt ✅:/telegramwasherdone
+        - if:
+          - condition: trigger
+            id: fabian_returned
+          then:
+          - action: script.announce_google_home_smart
+            continue_on_error: true
+            data:
+              message: Willkommen daheim — die Waschmaschine im Keller wartet noch aufs Ausräumen.
     - conditions:
       - condition: or
         conditions:
@@ -9022,9 +9240,23 @@
         - condition: trigger
           id: emptied_pixel
       sequence:
+      - action: timer.cancel
+        continue_on_error: true
+        target:
+          entity_id: timer.washing_machine_reminder
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.washing_machine_needs_emptying
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: washing_machine
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: washing_machine_hud
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -9579,55 +9811,73 @@
   - condition: state
     entity_id: binary_sensor.fabian_home
     state: 'on'
-  - condition: template
-    value_template: '{{ (state_attr(trigger.entity_id, ''event_type'') | default('''', true) | lower) == ''ringing'' }}'
   actions:
   - variables:
+      ev_type: '{{ (state_attr(trigger.entity_id, ''event_type'') | default('''', true) | lower) }}'
       src_name: '{{ ''Küche'' if ''kuche'' in trigger.entity_id else (''Wohnzimmer'' if ''wohnzimmer'' in trigger.entity_id else ''Schlafzimmer'')
         }}'
-  - action: script.notify_ambient_hud
-    continue_on_error: true
-    data:
-      title: ⏲️ Timer!
-      message: '{{ src_name }} Timer abgelaufen'
-      color:
-      - 255
-      - 140
-      - 0
-  - action: script.notify_hermes_smart
-    continue_on_error: true
-    data:
-      topic: smarthome
-      category: kitchen_timer
-      triage_tier: urgent
-      send_telegram: false
-      pixel_push: true
-      pixel_group: haushalt_kueche
-      pixel_icon: mdi:timer-outline
-      pixel_timeout: 120
-      pixel_url: /lovelace/0
-      tag: gh_timer_{{ src_name | lower }}
-      title: ⏲️ Timer abgelaufen ({{ src_name }})
-      message: Dein Google Home Timer in {{ src_name }} klingelt!
-      pixel_actions:
-      - action: URI
-        title: Dashboard öffnen
-        uri: /lovelace/0
-  - if:
-    - condition: template
-      value_template: '{{ ''kuche'' in trigger.entity_id }}'
-    - condition: or
-      conditions:
-      - condition: state
-        entity_id: binary_sensor.schlafzimmer_pc_active
-        state: 'on'
-      - condition: state
-        entity_id: binary_sensor.wohnzimmer_tv_active
-        state: 'on'
-    then:
-    - action: script.announce_google_home_smart
-      data:
-        message: Dein Timer in der Küche ist abgelaufen!
+      src_room: '{{ ''kuche'' if ''kuche'' in trigger.entity_id else (''wohnzimmer'' if ''wohnzimmer'' in trigger.entity_id else ''schlafzimmer'')
+        }}'
+      timer_tag: 'gh_timer_{{ src_room | slugify }}'
+      hud_id: 'gh_timer_hud_{{ src_room | slugify }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ ev_type == ''ringing'' }}'
+      sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          notice_id: '{{ hud_id }}'
+          title: ⏲️ Timer!
+          message: '{{ src_name }} Timer abgelaufen'
+          color:
+          - 255
+          - 140
+          - 0
+      - action: script.notify_hermes_smart
+        continue_on_error: true
+        data:
+          topic: smarthome
+          category: kitchen_timer
+          triage_tier: urgent
+          send_telegram: false
+          pixel_push: true
+          pixel_group: haushalt_kueche
+          pixel_icon: mdi:timer-outline
+          pixel_timeout: 120
+          pixel_url: /lovelace/0
+          tag: '{{ timer_tag }}'
+          title: ⏲️ Timer abgelaufen ({{ src_name }})
+          message: Dein Google Home Timer in {{ src_name }} klingelt!
+          pixel_actions:
+          - action: URI
+            title: Dashboard öffnen
+            uri: /lovelace/0
+      - if:
+        - condition: template
+          value_template: '{{ src_room == ''kuche'' }}'
+        then:
+        - action: script.kitchen_done_tv_pause_and_announce
+          continue_on_error: true
+          data:
+            message: Dein Timer in der Küche ist abgelaufen.
+            exclude_room: kuche
+            allow_during_cinema: true
+    - conditions:
+      - condition: template
+        value_template: '{{ ev_type in [''dismissed'', ''cancelled'', ''canceled'', ''idle'', ''removed''] }}'
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: '{{ timer_tag }}'
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: '{{ hud_id }}'
 - id: smart_desk_focus_meeting_hud
   alias: 'Büro & Gaming: Lautloser Kalender-Countdown auf Tastatur-HUD & Switch'
   description: Zeigt 5 Minuten vor Terminen (Arbeit, Privat, Volleyball) einen stillen visuellen Hinweis auf GamaKay TFT & Nintendo Switch, ohne
