@@ -124,6 +124,29 @@ def validate_repo(root: Path) -> list[str]:
     return errors
 
 
+def _count_notify_stats(node: Any, stats: dict[str, int]) -> None:
+    if isinstance(node, list):
+        for item in node:
+            _count_notify_stats(item, stats)
+        return
+    if not isinstance(node, dict):
+        return
+    if node.get("action") == "script.notify_hermes_smart":
+        stats["total"] += 1
+        data = node.get("data") or {}
+        if isinstance(data, dict):
+            if data.get("tag"):
+                stats["with_tag"] += 1
+            if data.get("category"):
+                stats["with_category"] += 1
+            if data.get("inline_keyboard") or data.get("pixel_actions"):
+                stats["with_buttons"] += 1
+            if data.get("pixel_url"):
+                stats["with_url"] += 1
+    for val in node.values():
+        _count_notify_stats(val, stats)
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     errors = validate_repo(root)
@@ -131,7 +154,17 @@ def main() -> int:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
-    print("OK: configuration.yaml, scripts.yaml, automations.yaml passed schema & duplicate-key checks.")
+    stats = {"total": 0, "with_tag": 0, "with_category": 0, "with_buttons": 0, "with_url": 0}
+    auto_path = root / "automations.yaml"
+    if auto_path.exists():
+        data = yaml.load(auto_path.read_text(encoding="utf-8"), Loader=_HASafeLoader)
+        _count_notify_stats(data, stats)
+    print(
+        "OK: configuration.yaml, scripts.yaml, automations.yaml passed schema & duplicate-key checks. "
+        f"(notify_hermes_smart: {stats['total']} total, tag={stats['with_tag']}, "
+        f"explicit_category={stats['with_category']}, buttons={stats['with_buttons']}, "
+        f"explicit_url={stats['with_url']})"
+    )
     return 0
 
 

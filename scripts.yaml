@@ -472,6 +472,60 @@ notify_hermes_smart:
             - haushalt_kueche
             - pendeln_unterwegs
             - system_netzwerk
+    pixel_image:
+      name: Optional Image URL (/local/... or https://...)
+      required: false
+      selector:
+        text: {}
+    pixel_color:
+      name: Optional Android Accent Color (#RRGGBB)
+      required: false
+      selector:
+        text: {}
+    pixel_timeout:
+      name: Optional Auto-Dismiss Timeout (seconds)
+      required: false
+      selector:
+        number:
+          min: 5
+          max: 86400
+    pixel_sticky:
+      name: Keep Notification Sticky Until Dismissed
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    pixel_vibration:
+      name: Optional Android Vibration Pattern (e.g. "100,100,300")
+      required: false
+      selector:
+        text: {}
+    pixel_progress:
+      name: Optional Android Progress Bar Value
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100
+    pixel_progress_max:
+      name: Optional Android Progress Bar Max
+      required: false
+      default: 100
+      selector:
+        number:
+          min: 1
+          max: 1000
+    pixel_alert_once:
+      name: Alert Only Once When Updating Tag
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    ios_category:
+      name: Optional iOS Notification Category
+      required: false
+      selector:
+        text: {}
     tag:
       name: In-Place Edit Tag
       required: false
@@ -606,11 +660,21 @@ notify_hermes_smart:
         eff_dedup: "{{ dedup_key | default('', true) }}"
         eff_cooldown: "{{ cooldown_minutes if (cooldown_minutes is defined and cooldown_minutes is not none) else (states('input_number.smart_notify_cooldown_minutes') | int(30)) }}"
         want_pixel: "{{ is_fabian_dm and (pixel_push | default(false) | bool) and (eff_priority != 'digest') }}"
+        eff_category: >-
+          {% set explicit_cat = (category | default('', true) | string | trim) %}
+          {% if explicit_cat %}
+            {{ explicit_cat }}
+          {% elif tag is defined and tag %}
+            {{ (tag | string | trim | lower) | regex_replace('[^a-z0-9_]+', '_') | truncate(48, true, '') }}
+          {% else %}
+            {{ (topic | default('smarthome', true) | string | trim | lower) }}
+          {% endif %}
         extra_payload: >-
           {% set d = {
             'urgent': eff_urgent,
             'triage_tier': eff_tier,
             'topic': topic | default('smarthome', true),
+            'category': eff_category,
             'parse_mode': eff_parse_mode,
             'feedback': eff_feedback | bool(false),
             'dedup_key': eff_dedup,
@@ -636,9 +700,6 @@ notify_hermes_smart:
           {% endif %}
           {% if edit_message_id is defined and edit_message_id %}
             {% set d = dict(d, edit_message_id=edit_message_id | int) %}
-          {% endif %}
-          {% if category is defined and category %}
-            {% set d = dict(d, category=category | string) %}
           {% endif %}
           {{ d }}
         notify_payload: >-
@@ -707,23 +768,98 @@ notify_hermes_smart:
             'system_netzwerk': 'mdi:server-network'
           } %}
           {{ m.get(pixel_group_key, 'mdi:home-assistant') }}
+        pixel_group_color: >-
+          {% set m = {
+            'sicherheit_alarm': '#EF4444',
+            'haushalt_kueche': '#F59E0B',
+            'pendeln_unterwegs': '#0EA5E9',
+            'system_netzwerk': '#6366F1'
+          } %}
+          {{ (pixel_color | default('', true) | string | trim) or m.get(pixel_group_key, '#F59E0B') }}
+        eff_pixel_url: >-
+          {% set explicit_url = (pixel_url | default('', true) | string | trim) %}
+          {% set tg = (tag | default('', true) | string | trim | lower) %}
+          {% set tp = (topic | default('smarthome', true) | string | trim | lower) %}
+          {% if explicit_url %}
+            {{ explicit_url }}
+          {% elif tg.startswith('agy_') %}
+            /agy-headless
+          {% elif tp == 'commute' or tg.startswith('commute_') or 'boulder' in tg or 'dwd' in tg %}
+            /pendeln
+          {% elif tp == 'finance' or 'deal' in tg %}
+            /deals
+          {% elif tp in ['infra', 'qa', 'code', 'janitor'] or 'printer' in tg or 'sentinel' in tg %}
+            /system
+          {% else %}
+            /lovelace/0
+          {% endif %}
+        eff_pixel_actions: >-
+          {% if pixel_actions is defined and pixel_actions %}
+            {{ pixel_actions[:3] }}
+          {% elif inline_keyboard is defined and inline_keyboard is iterable and inline_keyboard is not string %}
+            {% set ns = namespace(items=[]) %}
+            {% for row in inline_keyboard %}
+              {% if row is string %}
+                {% for part in row.split(',') %}
+                  {% if ':' in part and (ns.items | length) < 3 %}
+                    {% set segs = part.split(':', 1) %}
+                    {% set lbl = segs[0] | trim %}
+                    {% set val = segs[1] | trim %}
+                    {% if lbl and val %}
+                      {% if val.startswith('http://') or val.startswith('https://') %}
+                        {% set ns.items = ns.items + [{'action': 'URI', 'title': lbl | truncate(24, true, ''), 'uri': val}] %}
+                      {% else %}
+                        {% set ns.items = ns.items + [{'action': 'TG_CB:' ~ val, 'title': lbl | truncate(24, true, '')}] %}
+                      {% endif %}
+                    {% endif %}
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.items }}
+          {% else %}
+            []
+          {% endif %}
+        eff_ios_category: "{{ (ios_category | default('', true) | string | trim) or eff_category }}"
         pixel_payload: >-
           {% set pd = {
             'group': pixel_group_label,
             'channel': 'Sicherheit & Alarm' if eff_urgent else pixel_group_label,
             'notification_icon': pixel_group_icon,
+            'color': pixel_group_color,
             'importance': 'high' if eff_urgent else ('low' if silent_mode else 'default'),
             'ttl': 0 if eff_urgent else 3600,
-            'priority': 'high' if eff_urgent else 'normal'
+            'priority': 'high' if eff_urgent else 'normal',
+            'clickAction': eff_pixel_url,
+            'url': eff_pixel_url,
+            'alert_once': pixel_alert_once | default(true) | bool,
+            'push': {
+              'interruption-level': 'critical' if eff_urgent else ('passive' if silent_mode else 'active'),
+              'category': eff_ios_category
+            }
           } %}
           {% if tag is defined and tag %}
             {% set pd = dict(pd, tag=tag | string) %}
           {% endif %}
-          {% if pixel_url is defined and pixel_url %}
-            {% set pd = dict(pd, clickAction=pixel_url | string, url=pixel_url | string) %}
+          {% if pixel_timeout is defined and pixel_timeout is not none %}
+            {% set pd = dict(pd, timeout=pixel_timeout | int) %}
           {% endif %}
-          {% if pixel_actions is defined and pixel_actions %}
-            {% set pd = dict(pd, actions=pixel_actions) %}
+          {% if pixel_sticky | default(false) | bool %}
+            {% set pd = dict(pd, sticky=true) %}
+          {% endif %}
+          {% if pixel_image is defined and pixel_image %}
+            {% set pd = dict(pd, image=pixel_image | string) %}
+          {% elif photo_ha_path is defined and photo_ha_path %}
+            {% set pd = dict(pd, image=photo_ha_path | string) %}
+          {% endif %}
+          {% if pixel_vibration is defined and pixel_vibration %}
+            {% set pd = dict(pd, vibrationPattern=pixel_vibration | string) %}
+          {% endif %}
+          {% if pixel_progress is defined and pixel_progress is not none %}
+            {% set pd = dict(pd, progress=pixel_progress | int, progress_max=(pixel_progress_max | default(100, true) | int)) %}
+          {% endif %}
+          {% if eff_pixel_actions | length > 0 %}
+            {% set pd = dict(pd, actions=eff_pixel_actions) %}
           {% endif %}
           {{ pd }}
     - choose:

@@ -5439,10 +5439,21 @@
           title: 📱 Gerät suchen
           message: This phone is marked as lost! [REDACTED_PHONE]
           data:
+            tag: find_my_device_phone
+            group: Sicherheit & Alarm
+            notification_icon: mdi:cellphone-sound
+            color: '#EF4444'
             ttl: 0
+            timeout: 60
             priority: high
             channel: alarm_stream
             media_stream: alarm_stream_max
+            actions:
+            - action: FIND_DEVICE_ACK
+              title: ✅ Gefunden!
+            push:
+              interruption-level: critical
+              category: FIND_DEVICE
       - if:
         - condition: trigger
           id: phone_cmd
@@ -5474,7 +5485,11 @@
           title: 📱 iPad suchen
           message: This iPad is marked as lost! [REDACTED_PHONE]
           data:
+            tag: find_my_device_ipad
+            group: Sicherheit & Alarm
             push:
+              interruption-level: critical
+              category: FIND_DEVICE
               sound:
                 name: default
                 critical: 1
@@ -5496,10 +5511,21 @@
         title: 📱 Gerät suchen
         message: This phone is marked as lost! Bitte prüfen.
         data:
+          tag: find_my_device_phone
+          group: Sicherheit & Alarm
+          notification_icon: mdi:cellphone-sound
+          color: '#EF4444'
           ttl: 0
+          timeout: 60
           priority: high
           channel: alarm_stream
           media_stream: alarm_stream_max
+          actions:
+          - action: FIND_DEVICE_ACK
+            title: ✅ Gefunden!
+          push:
+            interruption-level: critical
+            category: FIND_DEVICE
 - id: telegram_urgent_message
   alias: 'Telegram: Dringende Durchsage (/urgent)'
   description: Spielt eine dringende Sprachdurchsage über alle aktiven Google Home Lautsprecher ab und benachrichtigt das Ambient HUD.
@@ -6084,16 +6110,21 @@
           - condition: template
             value_template: '{{ ''zorneding'' in desc_low }}'
           then:
-          - action: notify.mobile_app_pixel_10_pro
+          - action: script.notify_hermes_smart
             continue_on_error: true
             data:
+              topic: comms
+              category: foodsharing
+              tag: foodsharing_zorneding_{{ b_id }}
               title: 🧺 Neuer Korb in Zorneding
               message: '{% if b.user_name %}Von {{ b.user_name }}: {% endif %}{{ raw_desc | truncate(180) }}'
-              data:
-                ttl: 0
-                priority: high
-                channel: foodsharing
-                clickAction: https://foodsharing.de/essenskoerbe/{{ b_id }}
+              urgent: true
+              pixel_push: true
+              pixel_group: haushalt_kueche
+              pixel_url: https://foodsharing.de/essenskoerbe/{{ b_id }}
+              pixel_timeout: 3600
+              inline_keyboard:
+              - 🧺 Korb öffnen:https://foodsharing.de/essenskoerbe/{{ b_id }}
     - conditions:
       - condition: trigger
         id: fairteiler
