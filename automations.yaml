@@ -6464,19 +6464,29 @@
         *Link:* {{ ev.get(''link'', '''') }}'
 - id: whatsapp_wurstserver_reminder
   alias: 'Wurstserver: Erinnerung vor Deadline'
-  description: Sendet eine Erinnerung vor Ablauf der Bestellfrist (oder Donnerstag 13:00 Fallback) mit sicherem default([], true)-Schutz.
+  description: Sendet pro Bestellfrist exakt einmal eine Erinnerung im Fenster [d-11h, d) (oder Donnerstag 13:00 Fallback, max. 1x pro Woche) mit persistentem Dedupe-Schutz.
   mode: single
   triggers:
   - trigger: template
     value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d is not none and now() >= d - timedelta(hours=11)
-      }}'
+      and now() < d }}'
   - trigger: template
     value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d is none and now().weekday() == 3 and now().hour ==
       13 and now().minute == 0 }}'
   conditions:
   - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 86300 }}'
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% if d is not none %}{{ now() >= d - timedelta(hours=11)
+      and now() < d }}{% else %}{{ now().weekday() == 3 }}{% endif %}'
+  - condition: template
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% set key = d.strftime(''%Y-%m-%dT%H:%M'') if d is not
+      none else (''fallback-'' ~ now().strftime(''%Y-W%W'')) %}{{ states(''input_text.wurstserver_last_reminded_deadline'') != key }}'
   actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.wurstserver_last_reminded_deadline
+    data:
+      value: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d.strftime(''%Y-%m-%dT%H:%M'') if d is not none else (''fallback-''
+        ~ now().strftime(''%Y-W%W'')) }}'
   - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
