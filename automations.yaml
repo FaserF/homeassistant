@@ -35,9 +35,6 @@
   - condition: state
     entity_id: binary_sensor.ha_boot_settled
     state: 'on'
-  - condition: state
-    entity_id: binary_sensor.ha_boot_settled
-    state: 'on'
   - condition: template
     value_template: '{% if is_state(''input_boolean.launcher_ambilight_active'', ''on'') %}false{% else %}{% set fs = trigger.from_state %}{%
       set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id is not none %}false{% elif trigger.entity_id == ''light.bett_gluhbirne''
@@ -103,9 +100,6 @@
     - unknown
     for: 00:00:10
   conditions:
-  - condition: state
-    entity_id: binary_sensor.ha_boot_settled
-    state: 'on'
   - condition: state
     entity_id: binary_sensor.ha_boot_settled
     state: 'on'
@@ -481,9 +475,6 @@
     at: 06:30:00
     id: sleep_off
   conditions:
-  - condition: state
-    entity_id: binary_sensor.ha_boot_settled
-    state: 'on'
   - condition: or
     conditions:
     - condition: trigger
@@ -1039,7 +1030,7 @@
       - condition: trigger
         id: bedlight_timeout
       - condition: template
-        value_template: '{{ now().hour >= 22 or now().hour < 5 }}'
+        value_template: '{{ now().hour >= 21 or now().hour < 5 }}'
       - condition: state
         entity_id: binary_sensor.schlafzimmer_pc_active
         state: 'off'
@@ -1062,7 +1053,7 @@
   max: 5
 - id: turn_off_devices_after_power_loss
   alias: 'Smart Lighting: Bett-Glühbirne nach Stromausfall ausschalten'
-  description: Schaltet die Bett-Glühbirne aus, wenn sie nach einem Stromausfall von unavailable auf on springt.
+  description: Schaltet die Bett-Glühbirne aus, wenn sie nach einem Stromausfall von unavailable auf on springt (nur bei Abwesenheit oder Schlaf).
   mode: single
   triggers:
   - trigger: state
@@ -1070,7 +1061,18 @@
     - light.bett_gluhbirne
     from: unavailable
     to: 'on'
-  conditions: []
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: binary_sensor.fabian_home
+      state: 'off'
+    - condition: state
+      entity_id: binary_sensor.fabian_sleeping
+      state: 'on'
   actions:
   - action: light.turn_off
     target:
@@ -1275,7 +1277,6 @@
       - condition: trigger
         id:
         - east_shade
-        - solar_high
       - condition: state
         entity_id: binary_sensor.sun_hitting_east
         state: 'on'
@@ -1306,7 +1307,6 @@
       - condition: trigger
         id:
         - east_open
-        - solar_low
       - condition: sun
         before: sunset
         after: sunrise
@@ -1337,7 +1337,6 @@
       - condition: trigger
         id:
         - south_shade
-        - solar_high
         - pc_glare
         - pc_glare_bright
       - condition: state
@@ -1391,7 +1390,6 @@
       - condition: trigger
         id:
         - south_open
-        - solar_low
       - condition: sun
         before: sunset
         after: sunrise
@@ -1448,6 +1446,82 @@
         data:
           value: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''')
             | reject(''equalto'', ''cover.schlafzimmer_gross'') | list | join('','') }}'
+  - if:
+    - condition: trigger
+      id: solar_high
+    - condition: state
+      entity_id: input_boolean.abwesend_modus
+      state: 'off'
+    - condition: state
+      entity_id: binary_sensor.solar_heat_load_high
+      state: 'on'
+    then:
+    - if:
+      - condition: state
+        entity_id: binary_sensor.sun_hitting_east
+        state: 'on'
+      - condition: template
+        value_template: '{{ (states(''sensor.ebersberg_temperature_2'') | float(0)) >= (states(''input_number.smart_east_shade_min_temp'') | float(21)) }}'
+      then:
+      - action: cover.set_cover_position
+        target:
+          entity_id:
+          - cover.wohnzimmer_rechts
+          - cover.schlafzimmer_klein
+        data:
+          position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list %}{{ (cur + [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) | unique | join('','') }}'
+    - if:
+      - condition: state
+        entity_id: binary_sensor.sun_hitting_south
+        state: 'on'
+      - condition: template
+        value_template: '{{ (states(''sensor.ebersberg_temperature_2'') | float(0)) >= (states(''input_number.smart_south_shade_min_temp'') | float(22)) }}'
+      then:
+      - action: cover.set_cover_position
+        target:
+          entity_id:
+          - cover.wohnzimmer_links
+          - cover.schlafzimmer_gross
+          - cover.kuche
+        data:
+          position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solar_shaded_covers
+        data:
+          value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list %}{{ (cur + [''cover.wohnzimmer_links'', ''cover.schlafzimmer_gross'', ''cover.kuche'']) | unique | join('','') }}'
+  - if:
+    - condition: trigger
+      id: solar_low
+    - condition: sun
+      before: sunset
+      after: sunrise
+    - condition: state
+      entity_id: input_boolean.abwesend_modus
+      state: 'off'
+    - condition: state
+      entity_id: input_boolean.gast_modus
+      state: 'off'
+    - condition: state
+      entity_id: binary_sensor.fabian_sleeping
+      state: 'off'
+    - condition: template
+      value_template: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true) | trim) != '''' }}'
+    then:
+    - action: cover.open_cover
+      continue_on_error: true
+      target:
+        entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.solar_shaded_covers
+      data:
+        value: ''
 - id: smart_covers_evening_and_sunset
   alias: 'Smart Covers: Sonnenuntergang & Abendschluss (Licht-Übergabe)'
   description: Senkt offene Rollläden (>25%) zum Sonnenuntergang sanft ab und schließt alle verbleibenden Rollläden abends mit Licht-Übergabe.
@@ -1550,9 +1624,15 @@
             entity_id: binary_sensor.schlafzimmer_tv_active
             state: 'on'
         then:
-        - action: light.turn_on
-          target:
-            entity_id: light.stehlampe_schlafzimmer
+        - condition: state
+          entity_id: binary_sensor.fabian_sleeping
+          state: 'off'
+        - condition: template
+          value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+        - action: script.apply_smart_lighting_context
+          continue_on_error: true
+          data:
+            room: schlafzimmer
       - action: cover.close_cover
         target:
           entity_id:
@@ -1573,9 +1653,7 @@
       domain: cover
   conditions:
   - condition: template
-    value_template: '{% set svc = trigger.event.data.service | default('''', true) %} {% set is_guard = (trigger.event.data.service_data | default({},
-      true)).get(''__ssot_guard'', false) %} {{ svc in [''open_cover'', ''close_cover'', ''set_cover_position'', ''toggle''] and not is_guard
-      }}'
+    value_template: '{% set svc = trigger.event.data.service | default('''', true) %} {{ svc in [''open_cover'', ''close_cover'', ''set_cover_position'', ''toggle''] }}'
   actions:
   - action: input_datetime.set_datetime
     target:
@@ -1699,10 +1777,10 @@
       guard_ts: '{{ as_timestamp(now()) | int(0) }}'
       is_user_active_awake: '{{ is_state(''binary_sensor.fabian_sleeping'', ''off'') and is_state(''input_boolean.sleep_mode_active'', ''off'')
         and is_state(''binary_sensor.someone_home'', ''on'') and (is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') or is_state(''binary_sensor.schlafzimmer_pc_active'',
-        ''on'') or is_state(''input_boolean.gaming_pc'', ''on'') or is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') or (now().hour
+        ''on'') or is_state(''input_boolean.fabian_pc_strom'', ''on'') or is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') or (now().hour
         >= 6 and is_state(''binary_sensor.pixel_10_pro_is_charging'', ''off''))) }}'
       active_reasons: '{% set r = [] %}{% if is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') %}{% set r = r + [''WZ-TV''] %}{% endif
-        %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') or is_state(''input_boolean.gaming_pc'', ''on'') %}{% set r = r + [''PC/Schreibtisch'']
+        %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') or is_state(''input_boolean.fabian_pc_strom'', ''on'') %}{% set r = r + [''PC/Schreibtisch'']
         %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') %}{% set r = r + [''SZ-TV''] %}{% endif %}{% if now().hour
         >= 6 and is_state(''binary_sensor.pixel_10_pro_is_charging'', ''off'') %}{% set r = r + [''Handy aktiv''] %}{% endif %}{{ r | join('',
         '') }}'
@@ -2045,8 +2123,15 @@
     - unknown
     to: 'on'
     id: guest_wifi_on
+  - trigger: state
+    entity_id: switch.fritz_box_7490_wi_fi_fritz_box_gastzugang
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
     for:
       minutes: 5
+    id: guest_wifi_off
   - trigger: event
     event_type: aegisbot_telegram_callback
     event_data:
@@ -2087,8 +2172,12 @@
           inline_keyboard:
           - Gast-Modus aus:/disable_guest_mode
     - conditions:
-      - condition: trigger
-        id: guest_left
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: guest_left
+        - condition: trigger
+          id: guest_wifi_off
       - condition: state
         entity_id: input_boolean.gast_modus
         state: 'on'
@@ -2411,6 +2500,8 @@
           tag: fabian_pc_power
           message: ✅ Gaming PC bleibt eingeschaltet (Auto-Sleep pausiert).
     - conditions:
+      - condition: trigger
+        id: approaching
       - condition: state
         entity_id: binary_sensor.fabian_phone_home
         state: 'off'
@@ -2421,7 +2512,7 @@
       - action: button.press
         continue_on_error: true
         target:
-          entity_id: button.tado_auto_assist_jetzt_pra1_4fen
+          entity_id: button.tado_auto_assist_check_now
       - if:
         - condition: state
           entity_id: binary_sensor.dark_outside
@@ -2601,6 +2692,26 @@
         continue_on_error: true
         target:
           entity_id: button.chunmi_eh1_f9ef_cancel_cooking
+      - action: timer.cancel
+        continue_on_error: true
+        target:
+          entity_id: timer.kohleanzunder_nag
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: shisha
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: departure_cooking
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: shisha_hud
       - if:
         - condition: state
           entity_id: timer.kohleanzunder
@@ -2619,7 +2730,8 @@
   alias: 'Smart Sleep & Wake: Schlafmodus, Wecker-Lichtrampe, Rollläden & Briefing'
   description: Erkennt Einschlafen (Pixel Laden/DND + Inaktivität) und Aufwachen (Pixel Next-Alarm 5m Vorlauf, Abstecken, Google Home Wecker),
     steuert Lichtrampe, beide Schlafzimmer-Rollläden und das Morgen-Briefing.
-  mode: restart
+  mode: queued
+  max: 5
   triggers:
   - trigger: state
     entity_id: binary_sensor.pixel_10_pro_is_charging
@@ -3153,7 +3265,7 @@
       - variables:
           active_items: '{% set items = [] %}{% if is_state(''switch.fernseher'', ''on'') %}{% set items = items + [''Wohnzimmer-TV''] %}{% endif
             %}{% if is_state(''switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer'', ''on'') %}{% set items = items + [''Schlafzimmer-TV'']
-            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
+            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
             %}{% if is_state(l, ''on'') %}{% set items = items + [state_attr(l, ''friendly_name'') or l] %}{% endif %}{% endfor %}{% if is_state(''fan.dmaker_p18_5e53_fan'',
             ''on'') or is_state(''fan.ventilator'', ''on'') %}{% set items = items + [''Ventilator''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'',
             ''off'') and (is_state(''switch.schlafzimmer_schreibtisch_drucker'', ''on'') or is_state(''switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports'',
@@ -3236,7 +3348,7 @@
             disable_notification: true
 - id: deactivate_silent_mode_after_12_hours
   alias: 'Smart Home: Leiser Modus nach 12 Stunden automatisch beenden'
-  description: Schaltet input_boolean.leiser_modus nach 12 Stunden automatisch aus und informiert kurz per Telegram.
+  description: Schaltet input_boolean.leiser_modus nach 12 Stunden automatisch aus (inkl. Nachholen nach Rückkehr aus Abwesend-Modus) und informiert kurz per Telegram.
   mode: single
   triggers:
   - trigger: state
@@ -3247,6 +3359,14 @@
     to: 'on'
     for:
       hours: 12
+    id: timer_12h
+  - trigger: state
+    entity_id: input_boolean.abwesend_modus
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
+    id: returned_home
   conditions:
   - condition: state
     entity_id: input_boolean.leiser_modus
@@ -3254,6 +3374,8 @@
   - condition: state
     entity_id: input_boolean.abwesend_modus
     state: 'off'
+  - condition: template
+    value_template: '{{ (now().timestamp() - states.input_boolean.leiser_modus.last_changed.timestamp()) >= 43140 }}'
   actions:
   - action: input_boolean.turn_off
     target:
@@ -3396,8 +3518,8 @@
 - id: smart_schreibtisch_pc_lifecycle
   alias: 'Smart Desk: Schreibtisch-Strom Fail-Safe & Gaming-PC Steuerung'
   description: 'input_boolean.fabian_pc_strom: ON schaltet Steckdose an; OFF prüft Verbrauch (bei unknown: OpenWrt Tracker) und bleibt bei Aktivität/unknown
-    sicher AN. input_boolean.gaming_pc: ON = Strom + 4s + WoL; OFF = MCPHub Graceful Shutdown -> Strom aus.'
-  mode: queued
+    sicher AN. /shutdownfpc und /hibernatefpc steuern den Gaming-PC sicher.'
+  mode: parallel
   max: 10
   triggers:
   - trigger: state
@@ -3419,15 +3541,6 @@
     - 'off'
     id: desk_switch_changed
   - trigger: state
-    entity_id: input_boolean.gaming_pc
-    not_from:
-    - unavailable
-    - unknown
-    to:
-    - 'on'
-    - 'off'
-    id: gaming_pc_helper_changed
-  - trigger: state
     entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
     not_from:
     - unavailable
@@ -3436,15 +3549,6 @@
     for:
       seconds: 15
     id: pc_detected_online
-  - trigger: state
-    entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
-    not_from:
-    - unavailable
-    - unknown
-    to: not_home
-    for:
-      minutes: 2
-    id: pc_detected_offline
   - trigger: numeric_state
     entity_id: sensor.schlafzimmer_schreibtisch_energy_power
     below: input_number.smart_desk_idle_watts
@@ -3543,105 +3647,24 @@
           entity_id: input_boolean.fabian_pc_strom
     - conditions:
       - condition: trigger
-        id: gaming_pc_helper_changed
-      - condition: template
-        value_template: '{{ trigger.to_state.state == ''on'' }}'
-      - condition: template
-        value_template: '{{ not is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') }}'
-      sequence:
-      - action: input_boolean.turn_on
-        target:
-          entity_id: input_boolean.fabian_pc_strom
-      - action: switch.turn_on
-        target:
-          entity_id: switch.schlafzimmer_schreibtisch_strom_schreibtisch
-      - delay:
-          seconds: 4
-      - action: openwrt.wake_on_lan
-        continue_on_error: true
-        data:
-          target: 01KVGA4W9XZ8EXGH8SQWYKQ5W1
-          mac: [REDACTED_IP]
-      - action: button.press
-        continue_on_error: true
-        target:
-          entity_id: button.fabian_pc_lan_wake_on_lan
-    - conditions:
-      - condition: trigger
-        id: gaming_pc_helper_changed
-      - condition: template
-        value_template: '{{ trigger.to_state.state == ''off'' }}'
-      - condition: template
-        value_template: '{{ is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') or is_state(''binary_sensor.fabian_pc_connected_to_control'',
-          ''on'') or (has_value(''sensor.schlafzimmer_schreibtisch_energy_power'') and (states(''sensor.schlafzimmer_schreibtisch_energy_power'')
-          | float(0)) >= (states(''input_number.smart_desk_idle_watts'') | float(10))) }}'
-      sequence:
-      - action: mcphub.call_tool
-        continue_on_error: true
-        data:
-          server: gaming-pc
-          tool_name: gaming-pc-gaming_pc_power_shutdown
-          arguments:
-            confirm: true
-            turn_off_desk_power_after_shutdown: false
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''button.fabian_gaming_pc_shutdown'') }}'
-        then:
-        - action: button.press
-          continue_on_error: true
-          target:
-            entity_id: button.fabian_gaming_pc_shutdown
-      - wait_template: '{{ (has_value(''sensor.schlafzimmer_schreibtisch_energy_power'') and (states(''sensor.schlafzimmer_schreibtisch_energy_power'')
-          | float(999)) < (states(''input_number.smart_desk_idle_watts'') | float(10))) or (not has_value(''sensor.schlafzimmer_schreibtisch_energy_power'')
-          and is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''not_home'')) }}'
-        timeout: 00:03:00
-        continue_on_timeout: true
-      - if:
-        - condition: template
-          value_template: '{{ wait.completed }}'
-        then:
-        - delay:
-            seconds: 15
-        - action: input_boolean.turn_off
-          target:
-            entity_id: input_boolean.fabian_pc_strom
-        - action: script.notify_hermes_smart
-          data:
-            topic: devices
-            tag: fabian_pc_power
-            title: 🖥️ Gaming PC heruntergefahren
-            message: Shutdown abgeschlossen — Schreibtisch-Strom wurde sicher getrennt.
-        else:
-        - action: input_boolean.turn_on
-          target:
-            entity_id: input_boolean.gaming_pc
-        - action: script.notify_hermes_smart
-          data:
-            topic: devices
-            tag: fabian_pc_power
-            title: ⚠️ Gaming PC noch nicht aus
-            message: Shutdown nach 3 Min. nicht bestätigt — Strom bleibt sicher AN.
-    - conditions:
-      - condition: trigger
         id: pc_detected_online
       - condition: state
-        entity_id: input_boolean.gaming_pc
+        entity_id: input_boolean.fabian_pc_strom
         state: 'off'
       sequence:
       - action: input_boolean.turn_on
         target:
-          entity_id: input_boolean.gaming_pc
+          entity_id: input_boolean.fabian_pc_strom
     - conditions:
       - condition: trigger
         id: pc_detected_offline
       - condition: state
-        entity_id: input_boolean.gaming_pc
+        entity_id: input_boolean.fabian_pc_strom
         state: 'on'
       sequence:
       - action: input_boolean.turn_off
         target:
-          entity_id: input_boolean.gaming_pc
+          entity_id: input_boolean.fabian_pc_strom
     - conditions:
       - condition: trigger
         id: idle_cutoff
@@ -3692,6 +3715,10 @@
   - trigger: numeric_state
     entity_id: sensor.db_infoscreen_zorneding_via_starnberg_nord_leave_now_alarm
     below: 15
+    id: morning_leave
+  - trigger: numeric_state
+    entity_id: sensor.db_infoscreen_zorneding_via_starnberg_nord_leave_now_alarm
+    below: 6
     id: morning_leave
   - trigger: numeric_state
     entity_id: sensor.db_infoscreen_starnberg_nord_via_zorneding_leave_now_alarm
@@ -3981,7 +4008,7 @@
           topic: smarthome
           tag: plants
           parse_mode: HTML
-          pixel_push: false
+          pixel_push: true
           pixel_actions:
           - action: PLANTS_DONE
             title: 🌱 Gegossen
@@ -4069,7 +4096,7 @@
           topic: smarthome
           tag: waste
           parse_mode: HTML
-          pixel_push: false
+          pixel_push: true
           pixel_actions:
           - action: WASTE_DONE
             title: Rausgestellt ✅
@@ -4093,6 +4120,12 @@
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.waste_put_out_confirmed
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: waste
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -4102,8 +4135,7 @@
       - condition: trigger
         id: done_wa
       - condition: template
-        value_template: '{% set txt = (trigger.event.data.get(''content'', '''') | default('''', true) | string | lower) %}{{ not trigger.event.data.get(''fromMe'',
-          false) and ((''müll'' in txt and (''erledigt'' in txt or ''raus'' in txt)) or txt == ''müll_erledigt'') }}'
+        value_template: '{% set txt = (trigger.event.data.get(''content'', '''') | default('''', true) | string | lower) %}{% set is_group = (trigger.event.data.get(''isGroup'', false) | bool) %}{{ (not is_group) and ((''müll'' in txt and (''erledigt'' in txt or ''raus'' in txt)) or txt == ''müll_erledigt'') }}'
       sequence:
       - action: input_boolean.turn_on
         target:
@@ -4376,8 +4408,8 @@
           dedup_key: vacuum_mop_due
           cooldown_minutes: 720
 - id: turn_off_staubsauger_after_x_hours
-  alias: 'Haushalt: Akku-Staubsauger Steckdose nach 150 Min. oder <3W aus'
-  description: Schaltet die Steckdose des Akku-Staubsaugers nach 150 Min. Ladezeit oder nach 15 Min. unter 3 W Leistungsaufnahme aus.
+  alias: 'Haushalt: Akku-Staubsauger Steckdose nach 150 Min. aus'
+  description: Schaltet die Steckdose des Akku-Staubsaugers zuverlässig nach 150 Min. Ladezeit aus.
   mode: single
   triggers:
   - trigger: state
@@ -4389,23 +4421,10 @@
     id: max_time
     for:
       minutes: 150
-  - trigger: numeric_state
-    entity_id: sensor.keller_steckdose_energy_power
-    below: 3
-    for:
-      minutes: 15
-    id: low_power
   conditions:
   - condition: state
     entity_id: switch.staubsauger
     state: 'on'
-  - condition: or
-    conditions:
-    - condition: trigger
-      id: max_time
-    - condition: state
-      entity_id: switch.stehlampe_schlafzimmer
-      state: 'off'
   actions:
   - action: switch.turn_off
     target:
@@ -5400,7 +5419,7 @@
       topic: comms
       tag: shopping_assistant
       parse_mode: HTML
-      pixel_push: false
+      pixel_push: true
       pixel_url: /todo
       title: 🛒 Einkaufs-Assistent (Zorneding)
       ai_instructions: 'Fasse Fabians Einkaufs-Briefing knapp in kurzen Bullet Points zusammen (kein Intro, kein Hype): aktivierte Coupons,
@@ -5523,7 +5542,7 @@
   alias: 'Medien: Cast-Werbung automatisch stummschalten'
   description: Erkennt Spotify-, YouTube-, Deezer- und SoundCloud-Werbespots auf aktiven Cast-Geräten, schaltet stumm und stellt danach die Lautstärke
     wieder her.
-  mode: parallel
+  mode: single
   max: 20
   triggers:
   - trigger: state
@@ -5544,7 +5563,7 @@
       cid = (attrs.media_content_id | default('''', true) | string | lower) %}{% set dur = (attrs.media_duration | default(0, true) | float(0))
       %}{% set title = (attrs.media_title | default('''', true) | string | lower) %}{% set artist = (attrs.media_artist | default('''', true)
       | string | lower) %}{% set is_muted = attrs.is_volume_muted | default(false) %}{% set is_yt_short = (app == ''youtube'' and dur > 0 and
-      dur < 40 and title == '''' and artist == '''') %}{% set is_spotify_ad = (app == ''spotify'' and (cid.startswith(''spotify:ad:'') or cid.startswith(''spotify:advertisment:'')
+      dur < 40 and title == '''' and artist == '''') %}{% set is_spotify_ad = (app == ''spotify'' and (cid.startswith(''spotify:ad:'') or cid.startswith((''spotify:advertisement:'', ''spotify:advertisment:''))
       or (''spotify'' in cid and ''advertisment'' in cid))) %}{% set is_bt_ad = (app == ''bluetooth audio'' and ((title in [''advertisement'',
       ''werbung'', ''sparkasse'', ''mehr erfahren'']) or (title == ''—'' and 0 < dur < 40) or (27 <= dur <= 31))) %}{% set is_short_ad = (app
       in [''spotify'', ''youtube'', ''youtube music'', ''soundcloud'', ''deezer''] and 0 < dur < 40 and not is_yt_short) %}{{ (is_spotify_ad or
@@ -5571,7 +5590,7 @@
       = (state_attr(eid, ''media_content_id'') | default('''', true) | string | lower) %}{% set dur = (state_attr(eid, ''media_duration'') | default(0,
       true) | float(0)) %}{% set title = (state_attr(eid, ''media_title'') | default('''', true) | string | lower) %}{% set artist = (state_attr(eid,
       ''media_artist'') | default('''', true) | string | lower) %}{% set is_yt_short = (app == ''youtube'' and 0 < dur < 40 and title == ''''
-      and artist == '''') %}{% set is_spotify_ad = (app == ''spotify'' and (cid.startswith(''spotify:ad:'') or cid.startswith(''spotify:advertisment:'')
+      and artist == '''') %}{% set is_spotify_ad = (app == ''spotify'' and (cid.startswith(''spotify:ad:'') or cid.startswith((''spotify:advertisement:'', ''spotify:advertisment:''))
       or (''spotify'' in cid and ''advertisment'' in cid))) %}{% set is_bt_ad = (app == ''bluetooth audio'' and ((title in [''advertisement'',
       ''werbung'', ''sparkasse'', ''mehr erfahren'']) or (title == ''—'' and 0 < dur < 40) or (27 <= dur <= 31))) %}{% set is_ad = is_spotify_ad
       or is_bt_ad or (app in [''spotify'', ''youtube'', ''youtube music'', ''soundcloud'', ''deezer''] and 0 < dur < 40 and not is_yt_short) %}{{
@@ -5624,10 +5643,25 @@
     event_data:
       command: /lostipad
     id: ipad_cmd
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: FIND_DEVICE_ACK
+    id: find_ack_px
   conditions: []
   actions:
   - *id001
   - choose:
+    - conditions:
+      - condition: trigger
+        id: find_ack_px
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: find_my_device_phone
     - conditions:
       - condition: or
         conditions:
@@ -5818,6 +5852,8 @@
   - condition: template
     value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered,
       0)) > 5 }}'
+  - condition: template
+    value_template: '{{ not has_value(''input_datetime.doorbell_muted_until'') or now().timestamp() > (state_attr(''input_datetime.doorbell_muted_until'', ''timestamp'') | float(0)) }}'
   actions:
   - action: script.smart_urgent_alert
     data:
@@ -5841,9 +5877,9 @@
   - delay:
       seconds: 5
 - id: doorbell_ack_handler
-  alias: 'Klingel: Pixel & Telegram Bestätigung (Gesehen / Stumm)'
-  description: Räumt aktive Klingel-Benachrichtigungen und TV-HUD nach Bestätigung
-    auf Pixel 10 Pro oder Telegram ab.
+  alias: 'Klingel & Anruf: Pixel & Telegram Bestätigung (Gesehen / 15m Stumm)'
+  description: Räumt aktive Klingel-/Anruf-Benachrichtigungen und TV-HUD nach Bestätigung
+    auf Pixel 10 Pro oder Telegram ab; Stumm pausiert die Klingel für 15 Min.
   mode: parallel
   max: 5
   triggers:
@@ -5851,22 +5887,41 @@
     event_type: mobile_app_notification_action
     event_data:
       action: DOORBELL_ACK
+    id: ack
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: CALL_ACK
+    id: call_ack
   - trigger: event
     event_type: mobile_app_notification_action
     event_data:
       action: DOORBELL_MUTE
+    id: mute
   - trigger: event
-    event_type: aegisbot_telegram_command
+    event_type: aegisbot_telegram_callback
     event_data:
-      command: /klingel_ack
+      data: /klingel_ack
+    id: ack
   - trigger: event
-    event_type: aegisbot_telegram_command
+    event_type: aegisbot_telegram_callback
     event_data:
-      command: /klingel_mute
+      data: /klingel_mute
+    id: mute
   actions:
+  - if:
+    - condition: trigger
+      id: mute
+    then:
+    - action: input_datetime.set_datetime
+      continue_on_error: true
+      target:
+        entity_id: input_datetime.doorbell_muted_until
+      data:
+        timestamp: '{{ now().timestamp() + 900 }}'
   - action: script.smart_urgent_alert_end
     data:
-      notice_id: active_doorbell_hud
+      notice_id: '{{ ''active_call_hud'' if trigger.id == ''call_ack'' else ''active_doorbell_hud'' }}'
       resume_music: true
       clear_pixel: true
 - id: voip_incoming_call_jarvis_omniroute
@@ -6158,13 +6213,13 @@
       chat_id: group:bouldern
       message: '{% set days_ost = [{''day'':''Montag'',''v'':states(''input_number.boulderwelt_ost_monday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_ost_monday_avg'')|float(70)},{''day'':''Dienstag'',''v'':states(''input_number.boulderwelt_ost_tuesday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_ost_tuesday_avg'')|float(70)},{''day'':''Mittwoch'',''v'':states(''input_number.boulderwelt_ost_wednesday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_ost_wednesday_avg'')|float(70)},{''day'':''Donnerstag'',''v'':states(''input_number.boulderwelt_ost_thursday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_ost_thursday_avg'')|float(70)},{''day'':''Freitag'',''v'':states(''input_number.boulderwelt_ost_friday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_ost_friday_avg'')|float(70)}]
         | sort(attribute=''v'') | list %}{% set days_sued = [{''day'':''Montag'',''v'':states(''input_number.boulderwelt_sued_monday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_sued_monday_avg'')|float(70)},{''day'':''Dienstag'',''v'':states(''input_number.boulderwelt_sued_tuesday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_sued_tuesday_avg'')|float(70)},{''day'':''Mittwoch'',''v'':states(''input_number.boulderwelt_sued_wednesday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_sued_wednesday_avg'')|float(70)},{''day'':''Donnerstag'',''v'':states(''input_number.boulderwelt_sued_thursday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_sued_thursday_avg'')|float(70)},{''day'':''Freitag'',''v'':states(''input_number.boulderwelt_sued_friday_avg_2h'')|float(70),''d'':states(''input_number.boulderwelt_sued_friday_avg'')|float(70)}]
-        | sort(attribute=''v'') | list %}🧗 *Boulderwelt Prognose (17–19 Uhr / Tag):*
+        | sort(attribute=''v'') | list %}🧗 <b>Boulderwelt Prognose (17–19 Uhr / Tag):</b>
 
-        • *Ost:* {% for x in days_ost[:3] %}{{ loop.index }}. {{ x.day }} ({{ x.v|round(0) }}% / {{ x.d|round(0) }}%) {% endfor %}
+        • <b>Ost:</b> {% for x in days_ost[:3] %}{{ loop.index }}. {{ x.day }} ({{ x.v|round(0) }}% / {{ x.d|round(0) }}%) {% endfor %}
 
-        • *Süd:* {% for x in days_sued[:3] %}{{ loop.index }}. {{ x.day }} ({{ x.v|round(0) }}% / {{ x.d|round(0) }}%) {% endfor %}
+        • <b>Süd:</b> {% for x in days_sued[:3] %}{{ loop.index }}. {{ x.day }} ({{ x.v|round(0) }}% / {{ x.d|round(0) }}%) {% endfor %}
 
-        • *WE Süd:* Sa {{ states(''input_number.boulderwelt_sued_saturday_avg'')|float(0)|round(0) }}% | So {{ states(''input_number.boulderwelt_sued_sunday_avg'')|float(0)|round(0)
+        • <b>WE Süd:</b> Sa {{ states(''input_number.boulderwelt_sued_saturday_avg'')|float(0)|round(0) }}% | So {{ states(''input_number.boulderwelt_sued_sunday_avg'')|float(0)|round(0)
         }}%'
       parse_mode: HTML
   - action: script.notify_hermes_poll
@@ -6329,7 +6384,7 @@
               tag: foodsharing_zorneding_{{ b_id }}
               title: 🧺 Neuer Korb in Zorneding
               message: '{% if b.user_name %}Von {{ b.user_name }}: {% endif %}{{ raw_desc | truncate(180) }}'
-              urgent: true
+              urgent: false
               pixel_push: true
               pixel_group: haushalt_kueche
               pixel_url: https://foodsharing.de/essenskoerbe/{{ b_id }}
@@ -6342,7 +6397,7 @@
       - condition: template
         value_template: '{{ ''Herzogplatz'' in (trigger.event.data.get(''fairteiler_name'', '''') | default('''', true)) }}'
       - condition: template
-        value_template: '{{ (as_timestamp(now()) - as_timestamp(state_attr(''automation.system_benachrichtigung_nach_home_assistant_neustart'',
+        value_template: '{{ is_state(''binary_sensor.ha_boot_settled'', ''on'') and (as_timestamp(now()) - as_timestamp(state_attr(''automation.system_benachrichtigung_nach_home_assistant_neustart'',
           ''last_triggered''), 0)) > 120 }}'
       sequence:
       - action: script.notify_hermes_smart
@@ -6364,6 +6419,7 @@
             🔗 <a href="https://foodsharing.de/fairteiler/{{ trigger.event.data.get(''fairteiler_id'', '''') }}">Fairteiler öffnen</a>'
 - id: remind_for_volleyball_on_warm_sundays
   alias: 'Volleyball: Beachvolleyball-Umfrage bei warmen Sonntagen'
+  initial_state: false
   description: Sendet freitags bei warmem Sonntags-Wetter (Apr–Okt) eine Beachvolleyball-Umfrage (standardmäßig pausiert, im UI umschaltbar).
   mode: single
   triggers:
@@ -6749,7 +6805,8 @@
 - id: volleyball_new_training_inquiry_mail
   alias: 'Volleyball Training: Neue E-Mail-Anfrage an WhatsApp weiterleiten'
   description: Leitet neue Trainingsanfragen aus [REDACTED_SECRET] an die Orga-WhatsApp-Gruppe weiter.
-  mode: single
+  mode: queued
+  max: 10
   triggers:
   - trigger: event
     event_type: imap_content
@@ -6775,7 +6832,6 @@
         ---
 
         {{ (trigger.event.data.get(''text'') or trigger.event.data.get(''body'') or ''Kein Textinhalt'') | truncate(800) }}'
-  - delay: 00:01:00
 - id: smart_bouldering_parking_reminder
   alias: 'Boulderwelt Süd: Parkplatz Check-In & Auslastungs-Karte'
   description: Erinnert Fabian, Kai und Adrian beim Ankommen an der Boulderwelt Süd ans Parkplatz-Check-In inkl. aktueller Auslastung.
@@ -6841,6 +6897,7 @@
       - action: whatsapp.send_message
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           message: '🤖 *HomeAssistant WhatsApp Bot Befehle*
 
@@ -6863,6 +6920,7 @@
       - action: whatsapp.send_message
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           message: '♻️ *Abfallkalender Zorneding:*
 
@@ -6875,11 +6933,12 @@
             {% endfor %}'
     - conditions:
       - condition: template
-        value_template: '{{ ''boulderwelt'' in txt }}'
+        value_template: '{{ txt.startswith(''/boulderwelt'') or txt.startswith(''!boulderwelt'') }}'
       sequence:
       - action: whatsapp.send_message
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           message: '🧗 *Boulderwelt München Auslastung:*
 
@@ -6897,11 +6956,12 @@
             }}%'
     - conditions:
       - condition: template
-        value_template: '{{ ''phoenix'' in txt or ''phönix'' in txt }}'
+        value_template: '{{ txt.startswith(''/phoenix'') or txt.startswith(''/phönix'') }}'
       sequence:
       - action: whatsapp.send_message
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           message: '🌊 *Phönix-Bad Ottobrunn:*
 
@@ -6910,11 +6970,12 @@
             • *Sauna:* {{ (states(''sensor.sauna_occupancy'') ~ ''%'') if has_value(''sensor.sauna_occupancy'') else ''nicht verfügbar'' }}'
     - conditions:
       - condition: template
-        value_template: '{{ ''witz'' in txt }}'
+        value_template: '{{ txt.startswith(''/witz'') or txt.startswith(''!witz'') }}'
       sequence:
       - action: whatsapp.send_message
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           message: '😂 *Witz des Moments:*
 
@@ -6924,11 +6985,12 @@
             man einen Boomerang, der nicht zurückkommt? Stock.'',''Was macht ein Pirat am Computer? Er drückt die Enter-Taste.''] | random }}'
     - conditions:
       - condition: template
-        value_template: '{{ msg_id | length > 0 and (''beer'' in txt or ''cheers'' in txt or ''bier'' in txt or ''prost'' in txt) }}'
+        value_template: '{{ msg_id | length > 0 and (txt.startswith(''/bier'') or txt.startswith(''!bier'') or txt in [''bier'', ''prost'', ''cheers'', ''beer'']) }}'
       sequence:
       - action: whatsapp.send_reaction
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           reaction: 🍺
           message_id: '{{ msg_id }}'
@@ -6940,6 +7002,7 @@
       - action: whatsapp.send_reaction
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           reaction: 🔥
           message_id: '{{ msg_id }}'
@@ -6950,6 +7013,7 @@
       - action: whatsapp.send_reaction
         continue_on_error: true
         data:
+          account: "4915902242000"
           target: '{{ sender }}'
           reaction: 🙏
           message_id: '{{ msg_id }}'
@@ -7113,12 +7177,14 @@
           value_template: '{{ matched | length > 0 }}'
         then:
         - action: select.select_option
+          continue_on_error: true
           target:
             entity_id: '{{ select_eid }}'
           data:
             option: '{{ matched }}'
         else:
         - action: button.press
+          continue_on_error: true
           target:
             entity_id: '{{ button_eid }}'
       - delay: 00:00:02
@@ -7280,7 +7346,7 @@
         weekday:
         - thu
       - condition: template
-        value_template: '{{ has_value(''button.gamesfree_alle_gratis_spiele_claimen'') }}'
+        value_template: '{{ states(''button.gamesfree_alle_gratis_spiele_claimen'') not in [''unavailable''] }}'
       sequence:
       - action: button.press
         continue_on_error: true
@@ -7919,7 +7985,7 @@
       w1_instr: '{{ state_attr(ent, ''warning_1_instruction'') | default('''', true) | replace(''\n'', '' '') | trim }}'
       w1_start_raw: '{{ state_attr(ent, ''warning_1_start'') }}'
       w1_end_raw: '{{ state_attr(ent, ''warning_1_end'') }}'
-      warn_sig: '{{ ((warn_level | string) ~ ''|'' ~ w1_head ~ ''|'' ~ (w1_start_raw | default('''', true) | string)) | truncate(128, true, '''') }}'
+      warn_sig: '{{ ((warn_level | string) ~ ''|'' ~ (warn_count | string) ~ ''|'' ~ (w1_head | e) ~ ''|'' ~ (w1_start_raw | default('''', true) | string)) | truncate(128, true, '''') }}'
       w1_start: '{{ (as_datetime(w1_start_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_start_raw) is not none else ''ab sofort''
         }}'
       w1_end: '{{ (as_datetime(w1_end_raw) | as_local).strftime(''%d.%m. %H:%M Uhr'') if as_datetime(w1_end_raw) is not none else ''offen'' }}'
@@ -7927,11 +7993,11 @@
       w3_head: '{{ state_attr(ent, ''warning_3_headline'') | default('''', true) }}'
       cur_temp: '{{ states(''sensor.ebersberg_temperature_2'') | float(0) | round(1) }}'
       cur_wx: '{{ states(''weather.ebersberg_ebersberg'') | default('''', true) }}'
-      fallback_html: '{% set lines = [sev_badge ~ '' <b>(Stufe '' ~ warn_level ~ ''/4 · '' ~ region ~ '')</b>'', '''', ''• <b>'' ~ w1_head ~ ''</b>'',
-        ''• <b>Zeitraum:</b> '' ~ w1_start ~ '' – '' ~ w1_end] %}{% if w2_head %}{% set lines = lines + [''• <b>Zusätzlich:</b> '' ~ w2_head]
-        %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b> '' ~ w3_head] %}{% endif %}{% if w1_desc %}{% set lines = lines
-        + ['''', w1_desc] %}{% endif %}{% if w1_instr %}{% set lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines
-        = lines + ['''', ''<i>Aktuell: '' ~ cur_temp ~ '' °C ('' ~ cur_wx ~ '')</i>''] %}{{ lines | join(''\n'') }}'
+      fallback_html: '{% set lines = [sev_badge ~ '' <b>(Stufe '' ~ warn_level ~ ''/4 · '' ~ (region | e) ~ '')</b>'', '''', ''• <b>'' ~ (w1_head | e) ~ ''</b>'',
+        ''• <b>Zeitraum:</b> '' ~ w1_start ~ '' – '' ~ w1_end] %}{% if w2_head %}{% set lines = lines + [''• <b>Zusätzlich:</b> '' ~ (w2_head | e)]
+        %}{% endif %}{% if w3_head %}{% set lines = lines + [''• <b>Weitere:</b> '' ~ (w3_head | e)] %}{% endif %}{% if w1_desc %}{% set lines = lines
+        + ['''', (w1_desc | e)] %}{% endif %}{% if w1_instr %}{% set lines = lines + ['''', ''👉 <b>Tipp:</b> '' ~ w1_instr] %}{% endif %}{% set lines
+        = lines + ['''', ''<i>Aktuell: '' ~ cur_temp ~ '' °C ('' ~ ({''sunny'':''Sonnig'',''clear-night'':''Klar'',''partlycloudy'':''Leicht bewölkt'',''cloudy'':''Bewölkt'',''rainy'':''Regen'',''pouring'':''Starkregen'',''snowy'':''Schnee'',''snowy-rainy'':''Schneeregen'',''fog'':''Nebel'',''windy'':''Windig'',''lightning'':''Gewitter'',''lightning-rainy'':''Gewitter/Regen'',''hail'':''Hagel''}.get(cur_wx|lower, cur_wx) | e) ~ '')</i>''] %}{{ lines | join(''\n'') }}'
   - action: input_text.set_value
     target:
       entity_id: input_text.dwd_last_warning_signature
@@ -7968,6 +8034,12 @@
     for:
       minutes: 15
     id: warn
+  - trigger: numeric_state
+    entity_id: sensor.memory_use_percent
+    below: 82
+    for:
+      minutes: 5
+    id: ram_ok
   conditions: []
   actions:
   - choose:
@@ -7988,6 +8060,8 @@
           title: 🔴 Kritische HA RAM-Auslastung
           message: 'HA-Host RAM seit 10 Min. bei <b>{{ (''%.1f'' | format(states(''sensor.memory_use_percent'') | float(0))) | replace(''.'',
             '','') }} %</b> (Disk: {{ (''%.1f'' | format(states(''sensor.disk_use_percent'') | float(0))) | replace(''.'', '','') }} %).'
+          pixel_push: true
+          pixel_group: system_netzwerk
           urgent: true
     - conditions:
       - condition: trigger
@@ -8009,6 +8083,16 @@
           title: 🟡 Erhöhte HA RAM-Auslastung
           message: HA-Host RAM seit 15 Min. bei <b>{{ ('%.1f' | format(states('sensor.memory_use_percent') | float(0))) | replace('.', ',') }}
             %</b>.
+    - conditions:
+      - condition: trigger
+        id: ram_ok
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: ha_ram_alert
 - id: agy_headless_quota_recovered_6h
   alias: 'Antigravity: Erster Account hat wieder Gemini-Quota (> 6h Flotten-Pause)'
   description: Meldet per Telegram, wenn nach >6h komplett erschöpfter Flotte erstmals wieder ein Antigravity-Account Gemini-Quota hat.
@@ -8059,7 +8143,7 @@
     webhook_id: morphe_emncslAIvdeBfoxnukmGYVLW
     allowed_methods:
     - POST
-    local_only: false
+    local_only: true
   conditions: []
   actions:
   - variables:
@@ -9266,7 +9350,8 @@
   alias: 'Klima: Tado Auto-Assist Fenster-, Anwesenheits- & MFA-Wächter'
   description: Überwacht Tado Auto-Assist offene Fenster bei Kälte (<12 °C) und meldet einmal pro 24h per Telegram + Pixel Push, wenn Tado MFA-Bestätigung
     (PENDING_MFA) benötigt.
-  mode: single
+  mode: queued
+  max: 5
   triggers:
   - trigger: numeric_state
     entity_id: sensor.tado_auto_assist_offene_fenster
@@ -9274,6 +9359,10 @@
     for:
       minutes: 15
     id: open_window
+  - trigger: numeric_state
+    entity_id: sensor.tado_auto_assist_offene_fenster
+    below: 1
+    id: window_closed
   - trigger: state
     entity_id: binary_sensor.tado_mfa_pending
     not_from:
@@ -9283,6 +9372,13 @@
     for:
       minutes: 10
     id: tado_mfa
+  - trigger: state
+    entity_id: binary_sensor.tado_mfa_pending
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
+    id: tado_mfa_resolved
   - trigger: time
     at: '10:15:00'
     id: tado_mfa_daily
@@ -9332,12 +9428,32 @@
           topic: infra
           tag: tado_mfa
           parse_mode: HTML
-          pixel_push: false
+          pixel_push: true
           pixel_url: /config/integrations/integration/tado_aa
           dedup_key: tado_mfa_pending
           cooldown_minutes: 1440
           title: 🔐 Tado Auto-Assist MFA erforderlich
           message: Tado Auto-Assist steht auf <code>PENDING_MFA</code>. Bitte kurz in Home Assistant → Integrationen → Tado Auto-Assist neu anmelden.
+    - conditions:
+      - condition: trigger
+        id: window_closed
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: tado_window
+    - conditions:
+      - condition: trigger
+        id: tado_mfa_resolved
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: tado_mfa
 - id: smart_infra_and_sentinel_guardian
   alias: 'Infra & HA Sentinel: Flotten-, Sync-, Speicher-, WLAN- & Rückruf-Wächter'
   description: Überwacht HA Sentinel Config-Sync & Security Findings, Oracle VM Speicher (<30 GB), Hermes/OmniRoute Gateway-Health, neue WLAN-Geräte
@@ -9596,14 +9712,23 @@
       - action: script.notify_hermes_smart
         data:
           topic: infra
-          tag: agy_auth
+          tag: agy_auth_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}
           replace_tag: true
-          triage_tier: normal
+          triage_tier: urgent
           parse_mode: HTML
-          urgent: false
-          pixel_push: false
+          urgent: true
+          pixel_push: true
+          pixel_group: system_netzwerk
+          pixel_url: /agy-headless
           dedup_key: agy_auth_{{ trigger.id }}_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
           cooldown_minutes: 15
+          pixel_actions: >-
+            {% set vurl = trigger.event.data.get('validation_url', '') | string | trim %}
+            {% if vurl.startswith('http://') or vurl.startswith('https://') %}
+              {{ [{'action': 'URI', 'title': '🔐 Verifizieren', 'uri': vurl}] }}
+            {% else %}
+              {{ [{'action': 'URI', 'title': 'AGY Hub öffnen', 'uri': '/agy-headless'}] }}
+            {% endif %}
           title: ⚠️ Antigravity {{ 'ToS / Verification Alert' if trigger.id == 'tos_alert' else 'Re-Auth erforderlich' }}
           message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', trigger.event.data.get(''entry_id'',
             ''unknown''))) | e }}</b>
