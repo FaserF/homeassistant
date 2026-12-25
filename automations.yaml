@@ -5573,9 +5573,9 @@
       send_telegram: true
 - id: doorbell_physical_ring
   alias: 'Wohnung: Physische Türklingel (Matter Sensor)'
-  description: Löst die vereinheitlichte smarte Klingel bei Auslösung von binary_sensor.wohnzimmer_fenster_sensor
-    aus (5s Cooldown gegen AC-Prellen; vorerst deaktiviert bis Hardware-Test abgeschlossen).
-  initial_state: false
+  description: Löst die vereinheitlichte smarte Klingel bei geschlossenem Kontakt von binary_sensor.wohnzimmer_fenster_sensor
+    (on -> off) aus (5s Cooldown gegen AC-Prellen).
+  initial_state: true
   mode: single
   triggers:
   - trigger: state
