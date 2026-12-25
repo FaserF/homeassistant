@@ -276,6 +276,18 @@ def _count_notify_stats(node: Any, stats: dict[str, int]) -> None:
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     errors = validate_repo(root)
+    # Guard against dead packages/scripts_*.yaml drift and removed legacy entities
+    dead_pkgs = sorted((root / "packages").glob("scripts_*.yaml"))
+    if dead_pkgs:
+        errors.append(f"Dead unloaded packages/scripts_*.yaml detected: {[p.name for p in dead_pkgs]}")
+    dead_entities = ("light.leds_wohnzimmer_tv", "button.tado_auto_assist_jetzt_pra1_4fen", "input_boolean.gaming_pc")
+    for fname in ("automations.yaml", "scripts.yaml"):
+        fpath = root / fname
+        if fpath.exists():
+            content = fpath.read_text(encoding="utf-8")
+            for ent in dead_entities:
+                if ent in content:
+                    errors.append(f"{fname}: dead/legacy entity '{ent}' referenced")
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)

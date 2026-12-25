@@ -7389,11 +7389,19 @@
           topic: finance
           tag: deals_mydealz
           replace_tag: true
-          triage_tier: digest
+          triage_tier: normal
           title: 🔥 Mydealz Top-Treffer
           message: '{{ trigger.to_state.name }}: {{ states(''sensor.mydealz_germany_freshest_deal'') }}'
-          priority: digest
+          pixel_push: true
+          pixel_group: haushalt_kueche
+          pixel_url: /deals
           dedup_key: deal_{{ trigger.entity_id }}
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          notice_id: deal_alert_hud
+          title: 🔥 Mydealz Treffer
+          message: '{{ states(''sensor.mydealz_germany_freshest_deal'') | truncate(60) }}'
 - id: smart_personal_admin_and_calendars
   alias: 'Admin & Kalender: Geburtstage (KI), Paperless, Drillisch, Foodsharing & dieLiga'
   description: Prüft täglich alle heutigen Geburtstage (per calendar.get_events), Paperless-Posteingang, Drillisch-Drosselung sowie Foodsharing-
@@ -7446,8 +7454,8 @@
             hours: 24
         response_variable: bday_events
       - variables:
-          bdays: '{{ (bday_events[''calendar.birthdays''].events | map(attribute=''summary'') | list) if (bday_events is defined and ''calendar.birthdays''
-            in bday_events) else ([] if not is_state(''calendar.birthdays'', ''on'') else [state_attr(''calendar.birthdays'', ''message'')]) }}'
+          bdays: '{{ (bday_events[''calendar.birthdays''].events | map(attribute=''summary'') | reject(''none'') | reject(''eq'', '''') | list) if (bday_events is defined and ''calendar.birthdays''
+            in bday_events) else ([] if not is_state(''calendar.birthdays'', ''on'') else ([state_attr(''calendar.birthdays'', ''message'')] | reject(''none'') | reject(''eq'', '''') | list)) }}'
       - if:
         - condition: template
           value_template: '{{ (bdays | length) > 0 }}'
@@ -7503,8 +7511,10 @@
           triage_tier: urgent
           title: 📶 Mobilfunk gedrosselt
           message: GMX FreePhone Datenvolumen ist aufgebraucht/gedrosselt.
+          pixel_push: true
+          pixel_group: system_netzwerk
           urgent: true
-          dedup_key: personal_admin
+          dedup_key: personal_drillisch
           cooldown_minutes: 720
           category: personal_admin
     - conditions:
@@ -7516,12 +7526,13 @@
           topic: comms
           tag: foodsharing_pickup
           replace_tag: true
-          triage_tier: digest
+          triage_tier: normal
+          pixel_push: true
+          pixel_group: haushalt_kueche
           title: 🧺 Foodsharing Abholung in 1h
           message: '{{ trigger.calendar_event.summary | default(''Abholung'', true) }}'
-          priority: digest
-          dedup_key: personal_admin
-          cooldown_minutes: 720
+          dedup_key: personal_foodsharing_pickup
+          cooldown_minutes: 120
           category: personal_admin
     - conditions:
       - condition: trigger
@@ -7532,12 +7543,13 @@
           topic: commute
           tag: dieliga_matchday
           replace_tag: true
-          triage_tier: digest
+          triage_tier: normal
+          pixel_push: true
+          pixel_group: pendeln_unterwegs
           title: 🏐 Spieltag heute!
           message: '{{ trigger.calendar_event.summary | default(''TSV Zorneding Match'', true) }} in 3 Stunden.'
-          priority: digest
-          dedup_key: personal_admin
-          cooldown_minutes: 720
+          dedup_key: personal_dieliga_matchday
+          cooldown_minutes: 180
           category: personal_admin
 - id: shielddns_protection_guard
   alias: 'Netzwerk: ShieldDNS Schutz- & Verfügbarkeitswächter'
@@ -8348,6 +8360,16 @@
   - trigger: event
     event_type: aegisbot_telegram_callback
     event_data:
+      data: ha:toggle:light.stehlampe
+    id: toggle_wz_stehlampe
+  - trigger: event
+    event_type: aegisbot_telegram_callback
+    event_data:
+      data: ha:toggle:light.stehlampe_schlafzimmer
+    id: toggle_sz_stehlampe
+  - trigger: event
+    event_type: aegisbot_telegram_callback
+    event_data:
       data: /foodno
     id: food_no
   - trigger: event
@@ -8569,7 +8591,7 @@
             Freie Zeiten: {{ (state_attr(''sensor.eversports_squash_next_available'', ''available_slots_list'') | default([], true)) | join('',
             '') }}{% endif %}'
           inline_keyboard:
-          - Buchung|https://www.eversports.de/widget/w/hwhk63
+          - Buchung:https://www.eversports.de/widget/w/hwhk63
     - conditions:
       - condition: trigger
         id:
@@ -8589,6 +8611,12 @@
           details:
           - category
         response_variable: result
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: input_text.last_suggested_recipe
+        data:
+          value: '{{ ((result.title if (result is defined and result is mapping and result.title is defined) else (states(''sensor.chefkoch_vegan_recipe'') if recipe_type == ''vegan'' else (states(''sensor.chefkoch_daily_recipe'') if recipe_type == ''weather'' else states(''sensor.chefkoch_random_recipe'')))) | default(''Chefkoch Rezept'', true) | string) | truncate(155, true, '''') }}'
       - action: script.notify_hermes_smart
         data:
           topic: comms
@@ -8608,8 +8636,7 @@
         target:
           entity_id: todo.shopping_list
         data:
-          item: 'Rezept: {{ states(''sensor.chefkoch_random_recipe'') if has_value(''sensor.chefkoch_random_recipe'') else ''Chefkoch Rezept''
-            }}'
+          item: 'Rezept: {{ states(''input_text.last_suggested_recipe'') if (has_value(''input_text.last_suggested_recipe'') and states(''input_text.last_suggested_recipe'') | trim != '''') else (states(''sensor.chefkoch_random_recipe'') if has_value(''sensor.chefkoch_random_recipe'') else ''Chefkoch Rezept'') }}'
       - action: script.notify_hermes_smart
         data:
           topic: comms
@@ -8624,6 +8651,28 @@
           topic: comms
           chat_id: '{{ reply_chat }}'
           message: 👌 Verworfen — probier einfach nochmal /food oder /foodv!
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: toggle_wz_stehlampe
+        - condition: trigger
+          id: toggle_sz_stehlampe
+      - condition: template
+        value_template: '{{ is_owner }}'
+      sequence:
+      - variables:
+          tgt_light: '{{ ''light.stehlampe'' if trigger.id == ''toggle_wz_stehlampe'' else ''light.stehlampe_schlafzimmer'' }}'
+      - action: light.toggle
+        continue_on_error: true
+        target:
+          entity_id: '{{ tgt_light }}'
+      - action: script.notify_hermes_smart
+        data:
+          topic: smarthome
+          tag: ha_menu
+          chat_id: '{{ reply_chat }}'
+          message: '💡 {{ state_attr(tgt_light, ''friendly_name'') | default(tgt_light, true) }} umgeschaltet ({{ states(tgt_light) }}).'
     - conditions:
       - condition: trigger
         id: ctl_licht
@@ -9497,10 +9546,26 @@
     - unavailable
     - unknown
     id: new_wifi_device
-  - trigger: numeric_state
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: ENABLE_GUEST_MODE_WIFI
+    id: enable_guest_wifi_px
+  - trigger: state
     entity_id: sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls
-    above: 0
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
     id: rewe_recall
+  - trigger: numeric_state
+    entity_id: sensor.oracle_vm_freier_speicherplatz
+    below: 30
+    for:
+      minutes: 10
+    id: oracle_disk_low
   - trigger: state
     entity_id: binary_sensor.ha_sentinel_security_advisory_alert
     not_from:
@@ -9587,15 +9652,21 @@
     - conditions:
       - condition: trigger
         id: new_wifi_device
+      - condition: template
+        value_template: '{{ (state_attr(''event.wohnzimmer_xiaomi_ax3600_new_device'', ''event_type'') | default('''', true)) == ''new_device_connected'' }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
           topic: infra
           tag: ax3600_new_device
           replace_tag: true
-          triage_tier: digest
+          triage_tier: normal
           parse_mode: HTML
-          priority: digest
+          pixel_push: true
+          pixel_group: system_netzwerk
+          pixel_actions:
+          - action: ENABLE_GUEST_MODE_WIFI
+            title: 🛋️ Gast-Modus an
           dedup_key: ax3600_new_device
           cooldown_minutes: 15
           title: 📶 Neues WLAN-Gerät (AX3600)
@@ -9604,7 +9675,22 @@
             default('''', true) | e }}).'
     - conditions:
       - condition: trigger
+        id: enable_guest_wifi_px
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.gast_modus
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: ax3600_new_device
+    - conditions:
+      - condition: trigger
         id: rewe_recall
+      - condition: template
+        value_template: '{{ (trigger.to_state.state | int(0)) > (trigger.from_state.state | int(0)) }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
@@ -10160,3 +10246,189 @@
         message: clear_notification
         data:
           tag: '{{ notif_tag }}'
+- id: smart_personal_devices_and_data_guard
+  alias: 'Geräte & Daten: iPad-Akku (<15%) & GMX FreePhone 3GB-Wächter'
+  description: Meldet niedrigen iPad-Akku (mit Auto-Clear bei Ladestart) und GMX FreePhone Datenverbrauch (80%/95%, einmal pro Monat je Stufe).
+  mode: queued
+  max: 5
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.fabian_ipad_icloud_battery
+    below: 15
+    for:
+      minutes: 5
+    id: ipad_low
+  - trigger: state
+    entity_id: sensor.fabian_ipad_icloud_battery_status
+    not_from:
+    - unavailable
+    - unknown
+    to: Charging
+    id: ipad_ok
+  - trigger: numeric_state
+    entity_id: sensor.fabian_ipad_icloud_battery
+    above: 25
+    id: ipad_ok
+  - trigger: numeric_state
+    entity_id: sensor.sonstiges_gmx_freephone_allnet_flat_3_gb_datenverbrauch
+    above: 80
+    id: gmx_80
+  - trigger: numeric_state
+    entity_id: sensor.sonstiges_gmx_freephone_allnet_flat_3_gb_datenverbrauch
+    above: 95
+    id: gmx_95
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: ipad_low
+      - condition: template
+        value_template: '{{ states(''sensor.fabian_ipad_icloud_battery_status'') != ''Charging'' }}'
+      - condition: state
+        entity_id: binary_sensor.fabian_home
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.quiet_hours_active
+        state: 'off'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: devices
+          tag: ipad_battery_low
+          triage_tier: normal
+          pixel_push: true
+          pixel_group: haushalt_kueche
+          pixel_icon: mdi:battery-alert
+          dedup_key: ipad_battery_low
+          cooldown_minutes: 360
+          title: 🔋 iPad Akku niedrig ({{ states('sensor.fabian_ipad_icloud_battery') }}%)
+          message: Dein iPad hat nur noch {{ states('sensor.fabian_ipad_icloud_battery') }}% Akku — kurz ans Ladegerät hängen.
+    - conditions:
+      - condition: trigger
+        id: ipad_ok
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: ipad_battery_low
+    - conditions:
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: gmx_80
+        - condition: trigger
+          id: gmx_95
+      - condition: template
+        value_template: '{{ states(''input_text.gmx_data_last_alert_month'') != (now().strftime(''%Y-%m'') ~ '':'' ~ (''95'' if trigger.id == ''gmx_95'' else ''80'')) }}'
+      sequence:
+      - variables:
+          lvl: '{{ ''95'' if trigger.id == ''gmx_95'' else ''80'' }}'
+          used_val: '{{ states(''sensor.sonstiges_gmx_freephone_allnet_flat_3_gb_verbrauchtes_datenvolumen'') | default(''?'', true) }}'
+          pct_val: '{{ states(''sensor.sonstiges_gmx_freephone_allnet_flat_3_gb_datenverbrauch'') | float(0) | round(0) }}'
+      - action: script.notify_hermes_smart
+        data:
+          topic: devices
+          tag: gmx_data_usage
+          replace_tag: true
+          triage_tier: '{{ ''normal'' if lvl == ''95'' else ''digest'' }}'
+          pixel_push: '{{ lvl == ''95'' }}'
+          pixel_group: system_netzwerk
+          silent: '{{ lvl != ''95'' }}'
+          title: '📶 GMX FreePhone Datenverbrauch: {{ pct_val }}%'
+          message: '{{ used_val }} vom 3-GB-Kontingent verbraucht ({{ lvl }}%-Schwelle erreicht).'
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: input_text.gmx_data_last_alert_month
+        data:
+          value: '{{ now().strftime(''%Y-%m'') ~ '':'' ~ lvl }}'
+- id: smart_nintendo_switch_gaming_mode
+  alias: 'Gaming: Nintendo Switch Wohnzimmer-Ambiente & HUD'
+  description: Setzt beim Docken/Spielstart der Nintendo Switch ein OLED-freundliches Wohnzimmer-Gaming-Licht (nicht zu dunkel) plus Switch-HUD und stellt danach den normalen Lichtkontext wieder her.
+  mode: restart
+  triggers:
+  - trigger: state
+    entity_id:
+    - binary_sensor.nintendo_switch_docked
+    - binary_sensor.nintendo_switch_game_running
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    id: gaming_on
+  - trigger: state
+    entity_id:
+    - binary_sensor.nintendo_switch_docked
+    - binary_sensor.nintendo_switch_game_running
+    not_from:
+    - unavailable
+    - unknown
+    to: 'off'
+    id: gaming_off
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.fabian_home
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.fabian_sleeping
+    state: 'off'
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: gaming_on
+      sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          notice_id: switch_gaming_hud
+          title: 🎮 Switch Gaming
+          message: Gaming-Modus aktiv
+          duration_s: 6
+      - if:
+        - condition: or
+          conditions:
+          - condition: state
+            entity_id: binary_sensor.dark_outside
+            state: 'on'
+          - condition: state
+            entity_id: binary_sensor.wohnzimmer_covers_open
+            state: 'off'
+        - condition: template
+          value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+        then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: light.stehlampe
+          data:
+            brightness_pct: 38
+            color_temp_kelvin: 2700
+            transition: 3
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: light.fernseher_leds
+          data:
+            brightness_pct: 45
+            transition: 3
+    - conditions:
+      - condition: trigger
+        id: gaming_off
+      - condition: state
+        entity_id: binary_sensor.nintendo_switch_docked
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.nintendo_switch_game_running
+        state: 'off'
+      sequence:
+      - action: script.apply_smart_lighting_context
+        continue_on_error: true
+        data:
+          room: wohnzimmer
