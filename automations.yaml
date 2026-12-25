@@ -137,11 +137,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id:
-          - light.fernseher_leds
-          - light.wohnzimmer_couch_leds
-          - light.stehlampe_esstisch
-          - light.led_stehlampe
+          entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe''] | select(''has_value'') | list }}'
       - if:
         - condition: template
           value_template: '{{ has_value(''light.stehlampe'') }}'
@@ -700,10 +696,7 @@
           - action: light.turn_off
             continue_on_error: true
             target:
-              entity_id:
-              - light.fernseher_leds
-              - light.wohnzimmer_couch_leds
-              - light.led_stehlampe
+              entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'', ''light.led_stehlampe''] | select(''has_value'') | list }}'
             data:
               transition: 4
         - conditions:
@@ -1773,135 +1766,56 @@
           name: Rolladen SSOT
           message: 'Physischer Einzeltaster ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} erlaubt & HA-Soll aktualisiert.'
           entity_id: '{{ trigger.entity_id }}'
-      default:
-      - if:
-        - condition: template
-          value_template: '{{ leave_open_wz }}'
-        then:
-        - if:
-          - condition: template
-            value_template: '{{ has_value(''input_text.rolladen_ssot_targets'') }}'
-          then:
-          - action: input_text.set_value
-            target:
-              entity_id: input_text.rolladen_ssot_targets
-            data:
-              value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({}))
-                if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set d = dict(cur, **{shutter_key: (effective_target_pos | int(100))})
-                %}{{ d | to_json | replace('' '', '''') }}'
-        - action: logbook.log
-          data:
-            name: Rolladen SSOT Smart
-            message: '{{ ext_source }} für {{ trigger.to_state.name }}: offen gelassen (Ist: {{ cur_pos }}%, wach: {{ active_reasons }}).'
-            entity_id: '{{ trigger.entity_id }}'
-        else:
-        - action: cover.stop_cover
-          continue_on_error: true
-          target:
-            entity_id: '{{ trigger.entity_id }}'
-        - delay: 00:00:01
-        - action: cover.set_cover_position
-          continue_on_error: true
-          target:
-            entity_id: '{{ trigger.entity_id }}'
-          data:
-            position: '{{ effective_target_pos | int(0) }}'
-        - if:
-          - condition: template
-            value_template: '{{ set_kuche_23 and has_value(''input_text.rolladen_ssot_targets'') }}'
-          then:
-          - action: input_text.set_value
-            target:
-              entity_id: input_text.rolladen_ssot_targets
-            data:
-              value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({}))
-                if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set d = dict(cur, **{shutter_key: 23}) %}{{ d | to_json | replace(''
-                '', '''') }}'
-        - action: logbook.log
-          data:
-            name: Rolladen SSOT Schutz
-            message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} -> Ziel: {{ effective_target_pos
-              }}%.'
-            entity_id: '{{ trigger.entity_id }}'
-      - if:
-        - condition: template
-          value_template: '{{ should_alert }}'
-        then:
-        - action: script.notify_hermes_smart
-          data:
-            topic: smarthome
-            tag: rolladen_ssot
-            parse_mode: HTML
-            category: rolladen_ssot
-            feedback: true
-            message: '🛡️ <b>Rolladen-Schutz (HA SSOT)</b>
-
-              • <b>Rollladen:</b> {{ trigger.to_state.name }}
-
-              • <b>Erkannt:</b> {{ ext_source }} (<i>{{ ext_action }}</i>, Ist: {{ cur_pos }}%)
-
-              • <b>Aktion:</b> {{ action_text }}'
-            inline_keyboard:
-            - 🔓 10 Min pausieren:/rolladen_ssot_pause_10m, 🛑 SSOT Aus:/rolladen_ssot_off
-            - ⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all
-      - if:
-        - condition: template
-          value_template: '{{ not leave_open_wz }}'
-        then:
-        - delay: 00:00:15
-        - if:
-          - condition: template
-            value_template: '{% set cur_pos2 = state_attr(trigger.entity_id, ''current_position'') %}{% set cur_state2 = states(trigger.entity_id)
-              %}{% set still_drifted = (cur_pos2 is not none and ((cur_pos2 | int(0)) - (effective_target_pos | int(0))) | abs > 10) or cur_state2
-              in [''opening'', ''closing''] %}{{ is_state(''input_boolean.rolladen_ssot_active'', ''on'') and still_drifted }}'
-          then:
-          - action: cover.stop_cover
-            continue_on_error: true
-            target:
-              entity_id: '{{ trigger.entity_id }}'
-          - delay: 00:00:01
-          - action: cover.set_cover_position
-            continue_on_error: true
-            target:
-              entity_id: '{{ trigger.entity_id }}'
-            data:
-              position: '{{ effective_target_pos | int(0) }}'
-        - delay: 00:00:30
-        - if:
-          - condition: template
-            value_template: '{% set cur_pos3 = state_attr(trigger.entity_id, ''current_position'') %}{% set cur_state3 = states(trigger.entity_id)
-              %}{% set still_drifted3 = (cur_pos3 is not none and ((cur_pos3 | int(0)) - (effective_target_pos | int(0))) | abs > 10) or cur_state3
-              in [''opening'', ''closing''] %}{{ is_state(''input_boolean.rolladen_ssot_active'', ''on'') and still_drifted3 }}'
-          then:
-          - action: cover.stop_cover
-            continue_on_error: true
-            target:
-              entity_id: '{{ trigger.entity_id }}'
-          - delay: 00:00:01
-          - action: cover.set_cover_position
-            continue_on_error: true
-            target:
-              entity_id: '{{ trigger.entity_id }}'
-            data:
-              position: '{{ effective_target_pos | int(0) }}'
     default:
-    - action: cover.stop_cover
-      continue_on_error: true
-      target:
-        entity_id: '{{ trigger.entity_id }}'
-    - delay: 00:00:02
-    - action: cover.set_cover_position
-      continue_on_error: true
-      target:
-        entity_id: '{{ trigger.entity_id }}'
-      data:
-        position: '{{ desired_pos | int(0) }}'
-    - action: logbook.log
-      data:
-        name: Rolladen SSOT Schutz
-        message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} blockiert -> HA-Soll: {{ desired_pos
-          }}%.'
-        entity_id: '{{ trigger.entity_id }}'
+    - if:
+      - condition: template
+        value_template: '{{ leave_open_wz }}'
+      then:
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''input_text.rolladen_ssot_targets'') }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.rolladen_ssot_targets
+          data:
+            value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({}))
+              if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set d = dict(cur, **{shutter_key: (effective_target_pos | int(100))})
+              %}{{ d | to_json | replace('' '', '''') }}'
+      - action: logbook.log
+        data:
+          name: Rolladen SSOT Smart
+          message: '{{ ext_source }} für {{ trigger.to_state.name }}: offen gelassen (Ist: {{ cur_pos }}%, wach: {{ active_reasons }}).'
+          entity_id: '{{ trigger.entity_id }}'
+      else:
+      - action: cover.stop_cover
+        continue_on_error: true
+        target:
+          entity_id: '{{ trigger.entity_id }}'
+      - delay: 00:00:01
+      - action: cover.set_cover_position
+        continue_on_error: true
+        target:
+          entity_id: '{{ trigger.entity_id }}'
+        data:
+          position: '{{ effective_target_pos | int(0) }}'
+      - if:
+        - condition: template
+          value_template: '{{ set_kuche_23 and has_value(''input_text.rolladen_ssot_targets'') }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.rolladen_ssot_targets
+          data:
+            value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({}))
+              if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set d = dict(cur, **{shutter_key: 23}) %}{{ d | to_json | replace(''
+              '', '''') }}'
+      - action: logbook.log
+        data:
+          name: Rolladen SSOT Schutz
+          message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} -> Ziel: {{ effective_target_pos
+            }}%.'
+          entity_id: '{{ trigger.entity_id }}'
     - if:
       - condition: template
         value_template: '{{ should_alert }}'
@@ -1923,28 +1837,46 @@
           inline_keyboard:
           - 🔓 10 Min pausieren:/rolladen_ssot_pause_10m, 🛑 SSOT Aus:/rolladen_ssot_off
           - ⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all
-    - delay: 00:00:45
     - if:
       - condition: template
-        value_template: '{% set raw2 = states(''input_text.rolladen_ssot_targets'') %}{% set meta2 = raw2 if raw2 is mapping else ((raw2 | from_json({}))
-          if (raw2 is string and raw2.strip().startswith(''{'')) else {}) %}{% set short_map = {''schlafzimmer_gross'':''sg'',''schlafzimmer_klein'':''sk'',''wohnzimmer_links'':''wl'',''wohnzimmer_rechts'':''wr'',''kuche'':''ku''}
-          %}{% set sk = short_map.get(shutter_key, '''') %}{% set ts2 = (meta2.get(''ts'', {}) if meta2.get(''ts'') is mapping else {}).get(sk,
-          0) | int(0) %}{% set no_newer_ha_cmd = ts2 <= ((guard_ts | int(0)) + 10) %}{% set cur_pos2 = state_attr(trigger.entity_id, ''current_position'')
-          %}{% set cur_state2 = states(trigger.entity_id) %}{% set still_drifted = (cur_pos2 is not none and ((cur_pos2 | int(0)) - (desired_pos
-          | int(0))) | abs > 10) or cur_state2 in [''opening'', ''closing''] %}{{ is_state(''input_boolean.rolladen_ssot_active'', ''on'') and
-          no_newer_ha_cmd and still_drifted }}'
+        value_template: '{{ not leave_open_wz }}'
       then:
-      - action: cover.stop_cover
-        continue_on_error: true
-        target:
-          entity_id: '{{ trigger.entity_id }}'
-      - delay: 00:00:02
-      - action: cover.set_cover_position
-        continue_on_error: true
-        target:
-          entity_id: '{{ trigger.entity_id }}'
-        data:
-          position: '{{ desired_pos | int(0) }}'
+      - delay: 00:00:15
+      - if:
+        - condition: template
+          value_template: '{% set cur_pos2 = state_attr(trigger.entity_id, ''current_position'') %}{% set cur_state2 = states(trigger.entity_id)
+            %}{% set still_drifted = (cur_pos2 is not none and ((cur_pos2 | int(0)) - (effective_target_pos | int(0))) | abs > 10) or cur_state2
+            in [''opening'', ''closing''] %}{{ is_state(''input_boolean.rolladen_ssot_active'', ''on'') and still_drifted }}'
+        then:
+        - action: cover.stop_cover
+          continue_on_error: true
+          target:
+            entity_id: '{{ trigger.entity_id }}'
+        - delay: 00:00:01
+        - action: cover.set_cover_position
+          continue_on_error: true
+          target:
+            entity_id: '{{ trigger.entity_id }}'
+          data:
+            position: '{{ effective_target_pos | int(0) }}'
+      - delay: 00:00:30
+      - if:
+        - condition: template
+          value_template: '{% set cur_pos3 = state_attr(trigger.entity_id, ''current_position'') %}{% set cur_state3 = states(trigger.entity_id)
+            %}{% set still_drifted3 = (cur_pos3 is not none and ((cur_pos3 | int(0)) - (effective_target_pos | int(0))) | abs > 10) or cur_state3
+            in [''opening'', ''closing''] %}{{ is_state(''input_boolean.rolladen_ssot_active'', ''on'') and still_drifted3 }}'
+        then:
+        - action: cover.stop_cover
+          continue_on_error: true
+          target:
+            entity_id: '{{ trigger.entity_id }}'
+        - delay: 00:00:01
+        - action: cover.set_cover_position
+          continue_on_error: true
+          target:
+            entity_id: '{{ trigger.entity_id }}'
+          data:
+            position: '{{ effective_target_pos | int(0) }}'
 - id: rolladen_ssot_telegram_actions
   alias: 'Rolladen SSOT: Telegram Inline-Aktionen & Pause-Timer'
   description: Verarbeitet Telegram-Inline-Buttons des Rolladen-SSOT-Schutzes parallel und ohne Blockierung über timer.rolladen_ssot_pause.

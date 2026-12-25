@@ -1876,16 +1876,18 @@ execute_night_shutdown:
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id:
-          - light.led_stehlampe
-          - light.stehlampe
-          - light.stehlampe_esstisch
-          - light.fernseher_leds
-          - light.wohnzimmer_couch_leds
-          - light.stehlampe_schlafzimmer
-          - light.yeelink_bslamp2_22e2_light
-          - light.bett_gluhbirne
-          - light.monitor_ambilight_ws2812b_monitor_ambilight
+        entity_id: >-
+          {{ [
+            'light.led_stehlampe',
+            'light.stehlampe',
+            'light.stehlampe_esstisch',
+            'light.fernseher_leds',
+            'light.wohnzimmer_couch_leds',
+            'light.stehlampe_schlafzimmer',
+            'light.yeelink_bslamp2_22e2_light',
+            'light.bett_gluhbirne',
+            'light.monitor_ambilight_ws2812b_monitor_ambilight'
+          ] | select('has_value') | list }}
     # 3. Schreibtisch-Peripherie nur wenn PC aus & kein Drucktimer aktiv
     - if:
         - condition: state
