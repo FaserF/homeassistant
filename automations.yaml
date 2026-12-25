@@ -2577,6 +2577,12 @@
           - condition: template
             value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer_turn
       - action: button.press
         continue_on_error: true
         target:
@@ -4450,9 +4456,10 @@
             title: ⏹️ Aus
           inline_keyboard:
           - ⏹️ Warmhalten beenden:/rice_cooker_off
-      - action: script.announce_google_home_smart
+      - action: script.kitchen_done_tv_pause_and_announce
+        continue_on_error: true
         data:
-          message: Der Reiskocher ist fertig!
+          message: Der Reiskocher ist fertig.
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
@@ -4536,6 +4543,11 @@
     event_data:
       action: AIRFRYER_OFF
     id: cancel_px
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: AIRFRYER_TURN_ACK
+    id: turn_ack_px
   conditions: []
   actions:
   - if:
@@ -4557,11 +4569,17 @@
           topic: smarthome
           title: '🍟 Airfryer: Jetzt wenden!'
           message: Halbzeit — Korb kurz schütteln oder wenden.
-          tag: kitchen_airfryer
+          tag: kitchen_airfryer_turn
+          category: kitchen_airfryer_turn
           dedup_key: airfryer_turn
           cooldown_minutes: 10
           pixel_push: true
           pixel_group: haushalt_kueche
+          pixel_icon: mdi:rotate-3d-variant
+          pixel_timeout: 1800
+          pixel_actions:
+          - action: AIRFRYER_TURN_ACK
+            title: ✅ Gewendet
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
@@ -4575,6 +4593,18 @@
         - action: script.announce_google_home_smart
           data:
             message: Bitte das Essen in der Heißluftfritteuse wenden oder schütteln.
+            target_rooms:
+            - wohnzimmer
+    - conditions:
+      - condition: trigger
+        id: turn_ack_px
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer_turn
     - conditions:
       - condition: trigger
         id: pre_warn_2m
@@ -4599,6 +4629,12 @@
         - condition: trigger
           id: finished_state
       sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer_turn
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -4615,9 +4651,10 @@
           entity_id: binary_sensor.fabian_home
           state: 'on'
         then:
-        - action: script.announce_google_home_smart
+        - action: script.kitchen_done_tv_pause_and_announce
+          continue_on_error: true
           data:
-            message: Die Heißluftfritteuse ist fertig!
+            message: Die Fritteuse ist fertig.
       - action: script.notify_ambient_hud
         continue_on_error: true
         data:
@@ -4654,6 +4691,12 @@
           - condition: template
             value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer_turn
       - action: button.press
         continue_on_error: true
         target:

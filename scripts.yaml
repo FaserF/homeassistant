@@ -2530,3 +2530,53 @@ smart_urgent_alert_end:
             - action: media_player.media_play
               continue_on_error: true
               target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }
+
+kitchen_done_tv_pause_and_announce:
+  alias: "Küche: Wohnzimmer-TV pausieren & Wohnzimmer Uhr ansagen"
+  description: Pausiert laufende Medien am Wohnzimmer-TV (falls playing) und spricht kurz auf DE über die Google Home Wohnzimmer Uhr (auch im Cinema-Mode).
+  mode: queued
+  max: 5
+  fields:
+    message:
+      name: Ansagetext (DE)
+      required: true
+      selector:
+        text: {}
+  sequence:
+    - if:
+        - condition: state
+          entity_id: media_player.smart_tv_pro
+          state: playing
+      then:
+        - action: media_player.media_pause
+          continue_on_error: true
+          target:
+            entity_id: media_player.smart_tv_pro
+      else:
+        - if:
+            - condition: state
+              entity_id: media_player.smart_tv_pro_beyondtv4
+              state: playing
+          then:
+            - action: media_player.media_pause
+              continue_on_error: true
+              target:
+                entity_id: media_player.smart_tv_pro_beyondtv4
+    - if:
+        - condition: state
+          entity_id: media_player.jellyha_jellyfin_user_fabian
+          state: playing
+        - condition: template
+          value_template: "{{ (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV' }}"
+      then:
+        - action: media_player.media_pause
+          continue_on_error: true
+          target:
+            entity_id: media_player.jellyha_jellyfin_user_fabian
+    - action: script.announce_google_home_smart
+      continue_on_error: true
+      data:
+        message: "{{ message }}"
+        allow_during_cinema: true
+        target_rooms:
+          - wohnzimmer
