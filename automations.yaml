@@ -10694,7 +10694,7 @@
             entity_id: '{{ [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
       - variables:
           open_win: '{{ states(''sensor.tado_auto_assist_offene_fenster'') | int(0) }}'
-          cooking_on: '{{ is_state(''sensor.careli_maf05a_d482_air_fryer'', ''cooking'') or is_state(''sensor.chunmi_eh1_f9ef_rice_cooker'', ''cooking'') }}'
+          cooking_on: '{{ is_state(''sensor.careli_maf05a_d482_air_fryer'', ''cooking'') or is_state(''sensor.chunmi_eh1_f9ef_cooker'', ''cooking'') }}'
           washer_on: '{{ is_state(''input_boolean.washing_machine_running'', ''on'') }}'
           fab_w: '{{ states(''sensor.fabian_wohnung_leistung'') | float(0) | round(0) }}'
       - action: script.notify_hermes_smart
