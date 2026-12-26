@@ -783,10 +783,8 @@
   - trigger: state
     entity_id: binary_sensor.wohnzimmer_tv_bildschirm_aktiv
     from: 'on'
-    to:
-    - 'off'
-    - unavailable
-    for: 00:00:15
+    to: 'off'
+    for: 00:01:00
     id: tv_soft_off
   - trigger: state
     entity_id: media_player.smart_tv_pro
@@ -798,8 +796,7 @@
     to:
     - 'off'
     - standby
-    - unavailable
-    for: 00:00:20
+    for: 00:01:00
     id: tv_soft_off
   - trigger: state
     entity_id: media_player.wohnzimmer_tv
@@ -811,8 +808,7 @@
     to:
     - 'off'
     - standby
-    - unavailable
-    for: 00:00:20
+    for: 00:01:00
     id: tv_soft_off
   - trigger: state
     entity_id: binary_sensor.wohnzimmer_tv_bildschirm_aktiv
@@ -870,7 +866,7 @@
         entity_id: switch.lautsprecher
         state: 'on'
       - condition: template
-        value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('media_player.smart_tv_pro', 'playing')\n   and not is_state('media_player.wohnzimmer_tv', 'playing')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on') }}"
+        value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')\n   and states('media_player.smart_tv_pro') not in ['playing', 'paused', 'idle', 'buffering', 'on']\n   and states('media_player.wohnzimmer_tv') not in ['playing', 'paused', 'idle', 'buffering', 'on'] }}"
       sequence:
       - action: switch.turn_off
         continue_on_error: true
