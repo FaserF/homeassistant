@@ -1867,7 +1867,7 @@ apply_smart_lighting_context:
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.regal'] | select('has_value') | list }}"
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:
@@ -2051,7 +2051,6 @@ execute_night_shutdown:
             'light.stehlampe',
             'light.stehlampe_esstisch',
             'light.fernseher_leds',
-            'light.regal',
             'light.wohnzimmer_uhr',
             'light.stehlampe_schlafzimmer',
             'light.yeelink_bslamp2_22e2_light',

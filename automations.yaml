@@ -9,7 +9,6 @@
     entity_id:
     - light.stehlampe
     - light.fernseher_leds
-    - light.regal
     - light.stehlampe_esstisch
     - light.led_stehlampe
     not_from:
@@ -136,7 +135,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.regal'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
       - condition: state
         entity_id: binary_sensor.nintendo_switch_game_running
@@ -663,7 +662,7 @@
           - action: light.turn_off
             continue_on_error: true
             target:
-              entity_id: '{{ [''light.fernseher_leds'', ''light.led_stehlampe'', ''light.regal''] | select(''has_value'') | list }}'
+              entity_id: '{{ [''light.fernseher_leds'', ''light.led_stehlampe''] | select(''has_value'') | list }}'
             data:
               transition: 4
         - conditions:
@@ -3199,7 +3198,7 @@
       - variables:
           active_items: '{% set items = [] %}{% if is_state(''switch.fernseher'', ''on'') %}{% set items = items + [''Wohnzimmer-TV''] %}{% endif
             %}{% if is_state(''switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer'', ''on'') %}{% set items = items + [''Schlafzimmer-TV'']
-            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'',''light.regal'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
+            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
             %}{% if is_state(l, ''on'') %}{% set items = items + [state_attr(l, ''friendly_name'') or l] %}{% endif %}{% endfor %}{% if is_state(''fan.dmaker_p18_5e53_fan'',
             ''on'') or is_state(''fan.ventilator'', ''on'') %}{% set items = items + [''Ventilator''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'',
             ''off'') and (is_state(''switch.schlafzimmer_schreibtisch_drucker'', ''on'') or is_state(''switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports'',
@@ -10892,7 +10891,7 @@
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.regal'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - variables:
         wz_open_targets: '{% set shaded = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | list %}{% set ns = namespace(t=[]) %}{% for c in [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts''] %}{% if c not in shaded and (state_attr(c, ''current_position'') | int(0)) < 90 %}{% set ns.t = ns.t + [c] %}{% endif %}{% endfor %}{{ ns.t }}'
     - if:
