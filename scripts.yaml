@@ -737,7 +737,7 @@ notify_hermes_smart:
             'data': extra_payload
           } %}
           {% if tag is defined and tag %}
-            {% set p = dict(p, tag=tag | string, replace_tag=replace_tag | default(true)) %}
+            {% set p = dict(p, tag=tag | string, replace_tag=(tag | string if (replace_tag | default(true) | bool(true)) else '')) %}
           {% endif %}
           {% if expandable_details is defined and expandable_details %}
             {% set p = dict(p, expandable_details=expandable_details | string) %}
@@ -751,8 +751,8 @@ notify_hermes_smart:
           {% if effect is defined and effect %}
             {% set p = dict(p, effect=effect | string) %}
           {% endif %}
-          {% if is_fabian_dm %}
-            {% set p = dict(p, thread_id=target_thread) %}
+          {% if is_fabian_dm and (target_thread | string | trim | length) > 0 and (target_thread | string | trim).isdigit() %}
+            {% set p = dict(p, thread_id=target_thread | int) %}
           {% endif %}
           {% if inline_keyboard is defined and inline_keyboard %}
             {% set p = dict(p, inline_keyboard=inline_keyboard) %}

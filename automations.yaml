@@ -9535,21 +9535,15 @@
           topic: infra
           tag: agy_account_switch_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}
           replace_tag: true
-          triage_tier: normal
-          priority: normal
+          triage_tier: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ 'urgent' if (trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1)) else 'normal' }}"
+          priority: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ 'urgent' if (trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1)) else 'normal' }}"
           parse_mode: HTML
-          pixel_push: false
+          pixel_push: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1) }}"
           pixel_url: /agy-headless
           dedup_key: agy_switch_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
           cooldown_minutes: 2
-          title: 🔄 Antigravity Account rotiert ({{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }})
-          message: '🖥️ System: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e }}</b>
-
-            👤 Wechsel: <code>{{ trigger.event.data.get(''from_email'', ''?'') | e }}</code> → <code>{{ trigger.event.data.get(''to_email'', trigger.event.data.get(''email'', ''unknown'')) | e }}</code>{% if trigger.event.data.get(''gemini_rem'') is not none %}
-
-            📊 Gemini Quota: <b>{{ trigger.event.data.get(''gemini_rem'') }}%</b>{% endif %}{% if trigger.event.data.get(''reason'') %}
-
-            ℹ️ Grund: {{ trigger.event.data.get(''reason'') | e }}{% endif %}'
+          title: 🔄 Antigravity Account-Wechsel ({{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }})
+          message: "{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set h = trigger.event.data.get('healthy_accounts') %}{% set is_last = trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}👤 Neuer Account: <code>{{ to_em | e }}</code>\n▶️ Fortgesetzte Chats: <b>{{ resumed }}</b>{% if is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
 - id: omnidesk_peripherals_state_sync
   alias: 'Smart Desk: OmniDesk Peripherie-Status bei PC-Offline zurücksetzen'
   description: Setzt beibehaltene MQTT-Zustände (RGB, Ambilight, Standby-Mode, Case Light, Logitech) sauber auf OFF zurück, sobald der Gaming-PC offline ist.
