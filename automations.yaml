@@ -9,7 +9,7 @@
     entity_id:
     - light.stehlampe
     - light.fernseher_leds
-    - light.wohnzimmer_couch_leds
+    - light.regal
     - light.stehlampe_esstisch
     - light.led_stehlampe
     not_from:
@@ -131,15 +131,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe''] | select(''has_value'') | list }}'
-      - if:
-        - condition: template
-          value_template: '{{ has_value(''light.stehlampe'') }}'
-        then:
-        - action: light.turn_off
-          continue_on_error: true
-          target:
-            entity_id: light.stehlampe
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.regal''] | select(''has_value'') | list }}'
     - conditions:
       - condition: state
         entity_id: binary_sensor.nintendo_switch_game_running
@@ -357,7 +349,7 @@
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
     - media_player.smart_tv_pro
-    - media_player.smart_tv_pro_beyondtv4
+    - media_player.wohnzimmer_tv
     not_from:
     - unavailable
     - unknown
@@ -368,7 +360,7 @@
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
     - media_player.smart_tv_pro
-    - media_player.smart_tv_pro_beyondtv4
+    - media_player.wohnzimmer_tv
     from: paused
     to: playing
     id: wz_media_playing
@@ -376,7 +368,7 @@
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
     - media_player.smart_tv_pro
-    - media_player.smart_tv_pro_beyondtv4
+    - media_player.wohnzimmer_tv
     not_from:
     - unavailable
     - unknown
@@ -393,7 +385,7 @@
     to: playing
     id: wz_music_playing
   - trigger: state
-    entity_id: media_player.smart_tv_pro_beyondtv4
+    entity_id: media_player.smart_tv_pro
     attribute: app_name
     not_from:
     - unavailable
@@ -401,7 +393,7 @@
     id: wz_app_changed
     for: 00:00:08
   - trigger: state
-    entity_id: media_player.smart_tv_pro_beyondtv4
+    entity_id: media_player.smart_tv_pro
     attribute: app_name
     not_from:
     - unavailable
@@ -417,7 +409,7 @@
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
     - media_player.smart_tv_pro
-    - media_player.smart_tv_pro_beyondtv4
+    - media_player.wohnzimmer_tv
     - media_player.media_hub_127_0_0_1_player
     - media_player.wohnzimmer_wohnzimmer_uhr_2
     not_from:
@@ -428,36 +420,6 @@
     - 'off'
     for: 00:03:00
     id: wz_media_stopped
-  - trigger: state
-    entity_id: media_player.schlafzimmer_schlafzimmer_tv
-    not_from:
-    - unavailable
-    - unknown
-    to: playing
-    id: sz_media_playing
-  - trigger: state
-    entity_id: media_player.schlafzimmer_schlafzimmer_tv
-    from: paused
-    to: playing
-    id: sz_media_playing
-  - trigger: state
-    entity_id: media_player.schlafzimmer_schlafzimmer_tv
-    not_from:
-    - unavailable
-    - unknown
-    to: paused
-    for: 00:01:00
-    id: sz_media_paused
-  - trigger: state
-    entity_id: media_player.schlafzimmer_schlafzimmer_tv
-    not_from:
-    - unavailable
-    - unknown
-    to:
-    - idle
-    - 'off'
-    for: 00:01:30
-    id: sz_media_stopped
   - trigger: event
     event_type: aegisbot_telegram_command
     event_data:
@@ -510,7 +472,7 @@
           | float(60)) * 60) }}'
       - condition: template
         value_template: '{{ trigger.entity_id != ''media_player.jellyha_jellyfin_user_fabian'' or (state_attr(''media_player.jellyha_jellyfin_user_fabian'',
-          ''device_name'') | default('''', true)) == ''Wohnzimmer TV'' or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'') or is_state(''binary_sensor.wohnzimmer_tv_active'',
+          ''device_name'') | default('''', true)) == ''Wohnzimmer TV'' or is_state(''media_player.wohnzimmer_tv'', ''playing'') or is_state(''binary_sensor.wohnzimmer_tv_active'',
           ''on'') }}'
       - condition: template
         value_template: '{{ trigger.id != ''wz_app_changed'' or is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') }}'
@@ -570,7 +532,7 @@
         entity_id: binary_sensor.fabian_home
         state: 'on'
       - condition: template
-        value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro_beyondtv4'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro_beyondtv4'',
+        value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro'',
           ''app_id'') | default('''', true))) | lower %}{{ ''launcher'' in app or ''dream'' in app or ''screensaver'' in app or ''backdrop'' in
           app or ''ambient'' in app or app.strip() == '''' }}'
       - condition: template
@@ -648,7 +610,7 @@
           id: wz_credits_restore
         - condition: template
           value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.smart_tv_pro'',
-            ''playing'') and not is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'',
+            ''playing'') and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'',
             ''playing'') and not is_state(''media_player.wohnzimmer_wohnzimmer_uhr_2'', ''playing'') }}'
       sequence:
       - action: input_boolean.turn_off
@@ -687,7 +649,7 @@
           - action: light.turn_off
             continue_on_error: true
             target:
-              entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'', ''light.led_stehlampe''] | select(''has_value'') | list }}'
+              entity_id: '{{ [''light.fernseher_leds'', ''light.led_stehlampe'', ''light.regal''] | select(''has_value'') | list }}'
             data:
               transition: 4
         - conditions:
@@ -720,8 +682,7 @@
           | float(60)) * 60) }}'
       sequence:
       - variables:
-          sz_app: '{{ ((state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.schlafzimmer_schlafzimmer_tv'',
-            ''media_content_type'') | default('''', true))) | lower }}'
+          sz_app: '{{ (state_attr(''media_player.schlafzimmer'', ''app_name'') | default('''', true)) | lower }}'
           sz_is_music: '{{ ''spotify'' in sz_app or ''soundcloud'' in sz_app or ''youtube music'' in sz_app or ''deezer'' in sz_app or ''tidal''
             in sz_app or ''mediahub'' in sz_app or ''music'' in sz_app }}'
       - action: light.turn_off
@@ -743,11 +704,6 @@
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
           | float(60)) * 60) }}'
-      - condition: template
-        value_template: '{% set app = ((state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''app_name'') | default('''', true)) ~ '' ''
-          ~ (state_attr(''media_player.schlafzimmer_schlafzimmer_tv'', ''media_content_type'') | default('''', true))) | lower %}{{ not (''spotify''
-          in app or ''soundcloud'' in app or ''youtube music'' in app or ''deezer'' in app or ''tidal'' in app or ''mediahub'' in app or ''music''
-          in app) }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -962,14 +918,6 @@
           continue_on_error: true
           target:
             entity_id: light.fernseher_leds
-      - if:
-        - condition: template
-          value_template: '{{ trigger.to_state.state == ''off'' and is_state(''light.wohnzimmer_couch_leds'', ''on'') }}'
-        then:
-        - action: light.turn_off
-          continue_on_error: true
-          target:
-            entity_id: light.wohnzimmer_couch_leds
       - if:
         - condition: template
           value_template: '{{ trigger.to_state.state == ''off'' }}'
@@ -1245,12 +1193,7 @@
             sequence:
             - action: cover.set_cover_position
               target:
-                entity_id:
-                - cover.wohnzimmer_links
-                - cover.wohnzimmer_rechts
-                - cover.schlafzimmer_gross
-                - cover.schlafzimmer_klein
-                - cover.kuche
+                entity_id: '{{ ([''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) }}'
               data:
                 position: 30
           - conditions:
@@ -1267,12 +1210,7 @@
           default:
           - action: cover.open_cover
             target:
-              entity_id:
-              - cover.wohnzimmer_links
-              - cover.wohnzimmer_rechts
-              - cover.schlafzimmer_gross
-              - cover.schlafzimmer_klein
-              - cover.kuche
+              entity_id: '{{ ([''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) }}'
     - conditions:
       - condition: trigger
         id:
@@ -1292,9 +1230,7 @@
       sequence:
       - action: cover.set_cover_position
         target:
-          entity_id:
-          - cover.wohnzimmer_rechts
-          - cover.schlafzimmer_klein
+          entity_id: '{{ [''cover.wohnzimmer_rechts''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
         data:
           position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
       - action: input_text.set_value
@@ -1302,7 +1238,7 @@
           entity_id: input_text.solar_shaded_covers
         data:
           value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'',
-            '''') | list %}{{ (cur + [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) | unique | join('','') }}'
+            '''') | list %}{% set add = [''cover.wohnzimmer_rechts''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) %}{{ (cur + add) | unique | join('','') }}'
     - conditions:
       - condition: trigger
         id:
@@ -1325,8 +1261,7 @@
       sequence:
       - action: cover.open_cover
         target:
-          entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | select(''in'', [''cover.wohnzimmer_rechts'',
-            ''cover.schlafzimmer_klein'']) | list }}'
+          entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | select(''in'', [''cover.wohnzimmer_rechts''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) | list }}'
       - action: input_text.set_value
         target:
           entity_id: input_text.solar_shaded_covers
@@ -1465,16 +1400,14 @@
       then:
       - action: cover.set_cover_position
         target:
-          entity_id:
-          - cover.wohnzimmer_rechts
-          - cover.schlafzimmer_klein
+          entity_id: '{{ [''cover.wohnzimmer_rechts''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
         data:
           position: '{{ states(''input_number.smart_cover_shade_position'') | int(55) }}'
       - action: input_text.set_value
         target:
           entity_id: input_text.solar_shaded_covers
         data:
-          value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list %}{{ (cur + [''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_klein'']) | unique | join('','') }}'
+          value: '{% set cur = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list %}{% set add = [''cover.wohnzimmer_rechts''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) %}{{ (cur + add) | unique | join('','') }}'
     - if:
       - condition: state
         entity_id: binary_sensor.sun_hitting_south
@@ -1516,7 +1449,7 @@
     - action: cover.open_cover
       continue_on_error: true
       target:
-        entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | list }}'
+        entity_id: '{{ (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | reject(''equalto'', '''') | reject(''in'', ([] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [''cover.schlafzimmer_klein''])) | list }}'
     - action: input_text.set_value
       target:
         entity_id: input_text.solar_shaded_covers
@@ -1738,6 +1671,8 @@
   - condition: state
     entity_id: input_boolean.rolladen_ssot_active
     state: 'on'
+  - condition: template
+    value_template: '{{ not (trigger.entity_id == ''cover.schlafzimmer_klein'' and is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''off'')) }}'
   - condition: template
     value_template: '{{ trigger.from_state is not none and trigger.from_state.state not in [''unavailable'', ''unknown''] and trigger.to_state.state
       not in [''unavailable'', ''unknown''] }}'
@@ -2216,6 +2151,9 @@
   triggers:
   - trigger: state
     entity_id: binary_sensor.fabian_home
+    not_from:
+    - unavailable
+    - unknown
     from: 'on'
     to: 'off'
     for:
@@ -2223,13 +2161,21 @@
     id: away_5m
   - trigger: state
     entity_id: binary_sensor.fabian_home
+    not_from:
+    - unavailable
+    - unknown
     from: 'on'
     to: 'off'
     for:
       minutes: 30
     id: away_30m
   - trigger: state
-    entity_id: binary_sensor.fabian_phone_home
+    entity_id:
+    - binary_sensor.fabian_phone_home
+    - binary_sensor.fabian_home
+    not_from:
+    - unavailable
+    - unknown
     from: 'off'
     to: 'on'
     id: home
@@ -2265,6 +2211,9 @@
       - condition: trigger
         id: away_5m
       - condition: state
+        entity_id: binary_sensor.ha_boot_settled
+        state: 'on'
+      - condition: state
         entity_id: binary_sensor.someone_home
         state: 'off'
       - condition: state
@@ -2274,6 +2223,11 @@
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.abwesend_modus
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+          - input_boolean.cinema_mode_active
+          - input_boolean.sleep_mode_active
       - action: light.turn_off
         target:
           entity_id: all
@@ -2283,12 +2237,42 @@
           entity_id:
           - switch.fernseher
           - switch.lautsprecher
+          - switch.tv_usb_ports
           - switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer
+      - if:
+        - condition: template
+          value_template: '{{ not is_state(''timer.printer_idle_off'', ''active'') }}'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.schlafzimmer_schreibtisch_drucker
+      - if:
+        - condition: template
+          value_template: '{{ (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0)) < (states(''input_number.smart_desk_idle_watts'') | float(15)) }}'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports
       - action: media_player.turn_off
         continue_on_error: true
         target:
           entity_id:
           - media_player.smart_tv_pro
+          - media_player.wohnzimmer_tv
+      - action: media_player.media_stop
+        continue_on_error: true
+        target:
+          entity_id:
+          - media_player.wohnzimmer_wohnzimmer_uhr_2
+          - media_player.kuche_lautsprecher_3
+          - media_player.schlafzimmer_schlafzimmer_audio
+          - media_player.media_hub_127_0_0_1_player
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.tado_auto_assist_check_now
       - if:
         - condition: template
           value_template: '{{ (has_value(''fan.dmaker_p18_5e53_fan'') and is_state(''fan.dmaker_p18_5e53_fan'', ''on'')) or (has_value(''fan.ventilator'')
@@ -2407,12 +2391,7 @@
             sequence:
             - action: cover.set_cover_position
               target:
-                entity_id:
-                - cover.wohnzimmer_links
-                - cover.wohnzimmer_rechts
-                - cover.schlafzimmer_gross
-                - cover.schlafzimmer_klein
-                - cover.kuche
+                entity_id: '{{ ([''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) }}'
               data:
                 position: 25
       - if:
@@ -2508,24 +2487,30 @@
       - condition: state
         entity_id: sensor.smart_life_fabian_direction_of_travel
         state: towards
+      - condition: state
+        entity_id: binary_sensor.dark_outside
+        state: 'on'
+      - condition: state
+        entity_id: input_boolean.gast_modus
+        state: 'off'
       sequence:
       - action: button.press
         continue_on_error: true
         target:
           entity_id: button.tado_auto_assist_check_now
-      - if:
-        - condition: state
-          entity_id: binary_sensor.dark_outside
-          state: 'on'
-        then:
-        - action: script.apply_smart_lighting_context
-          data:
-            room: wohnzimmer
-            mode: home
-            transition: 3
+      - action: script.apply_smart_lighting_context
+        data:
+          room: wohnzimmer
+          mode: home
+          transition: 3
     - conditions:
       - condition: trigger
         id: home
+      - condition: state
+        entity_id: binary_sensor.ha_boot_settled
+        state: 'on'
+      - condition: template
+        value_template: '{{ is_state(''input_boolean.abwesend_modus'', ''on'') or (trigger.from_state is not none and trigger.from_state.state == ''off'') }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -2533,6 +2518,10 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.keep_fabian_pc_awake
+      - action: button.press
+        continue_on_error: true
+        target:
+          entity_id: button.tado_auto_assist_check_now
       - if:
         - condition: state
           entity_id: vacuum.valetudo_dreamez10pro
@@ -2557,7 +2546,24 @@
         - condition: state
           entity_id: binary_sensor.dark_outside
           state: 'on'
+        - condition: state
+          entity_id: input_boolean.gast_modus
+          state: 'off'
+        - condition: state
+          entity_id: input_boolean.cinema_mode_active
+          state: 'off'
+        - condition: state
+          entity_id: input_boolean.sleep_mode_active
+          state: 'off'
         then:
+        - if:
+          - condition: template
+            value_template: '{{ now().hour < 22 }}'
+          then:
+          - action: switch.turn_off
+            continue_on_error: true
+            target:
+              entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
         - action: script.apply_smart_lighting_context
           data:
             room: wohnzimmer
@@ -2570,6 +2576,12 @@
         - condition: state
           entity_id: binary_sensor.dark_outside
           state: 'off'
+        - condition: state
+          entity_id: binary_sensor.quiet_hours_active
+          state: 'off'
+        - condition: state
+          entity_id: input_boolean.sleep_mode_active
+          state: 'off'
         - condition: template
           value_template: '{{ (states(''sensor.gemeinde_zorneding_current_warning_level'') | int(0)) <= 2 }}'
         then:
@@ -2581,23 +2593,13 @@
             sequence:
             - action: cover.set_cover_position
               target:
-                entity_id:
-                - cover.wohnzimmer_links
-                - cover.wohnzimmer_rechts
-                - cover.schlafzimmer_gross
-                - cover.schlafzimmer_klein
-                - cover.kuche
+                entity_id: '{{ ([''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) }}'
               data:
                 position: 25
           default:
           - action: cover.open_cover
             target:
-              entity_id:
-              - cover.wohnzimmer_links
-              - cover.wohnzimmer_rechts
-              - cover.schlafzimmer_gross
-              - cover.schlafzimmer_klein
-              - cover.kuche
+              entity_id: '{{ ([''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else [])) }}'
       - if:
         - condition: state
           entity_id: binary_sensor.quiet_hours_active
@@ -2609,9 +2611,10 @@
         - variables:
             wh_amz: '{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0) }}'
             wh_hrm: '{{ states(''sensor.hermes_fabiseitz_abholbereit'') | int(0) }}'
-            wh_dhl: '{{ states(''sensor.dhl_germany_f7e1fa_abholbereit'') | int(0) if has_value(''sensor.dhl_germany_f7e1fa_abholbereit'') else
-              0 }}'
-            wh_parcels: '{{ (wh_amz | int(0)) + (wh_hrm | int(0)) + (wh_dhl | int(0)) }}'
+            wh_parcels: '{{ (wh_amz | int(0)) + (wh_hrm | int(0)) }}'
+            wh_open_win: '{{ states(''sensor.tado_auto_assist_offene_fenster'') | int(0) }}'
+            wh_wash: '{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') }}'
+            wh_dwd: '{{ is_state(''binary_sensor.smart_dwd_warning_active'', ''on'') }}'
             wh_digest: '{{ states(''sensor.smart_digest_queue'') | int(0) }}'
         - action: script.notify_hermes_smart
           data:
@@ -2619,11 +2622,9 @@
             tag: presence_home
             title: 🏡 Willkommen zurück
             message: '{% set parts = [''Außen <b>'' ~ ((''%.1f'' | format(states(''sensor.ebersberg_temperature_2'') | float(0))) | replace(''.'',
-              '','')) ~ '' °C</b>''] %} {% if (wh_parcels | int(0)) > 0 %}{% set parts = parts + [''📦 <b>'' ~ wh_parcels ~ '' Paket(e)</b> abholbereit'']
-              %}{% endif %} {% if (wh_digest | int(0)) > 0 %}{% set parts = parts + [''📥 '' ~ wh_digest ~ '' Digest-Info(s)''] %}{% endif %} {{
-              parts | join('' · '') }}
-
-              '
+              '','')) ~ '' °C</b>''] %}{% if (wh_open_win | int(0)) > 0 %}{% set parts = parts + [''🪟 '' ~ wh_open_win ~ '' Fenster offen''] %}{% endif %}{% if wh_wash %}{% set parts = parts + [''🧺 Waschmaschine ausleeren''] %}{% endif %}{% if wh_dwd %}{% set parts = parts + [''⚠️ DWD-Warnung aktiv''] %}{% endif %}{% if (wh_parcels | int(0)) > 0 %}{% set parts = parts + [''📦 <b>'' ~ wh_parcels ~ '' Paket(e)</b> abholbereit'']
+              %}{% endif %}{% if (wh_digest | int(0)) > 0 %}{% set parts = parts + [''📥 '' ~ wh_digest ~ '' Digest-Info(s)''] %}{% endif %}{{
+              parts | join('' · '') }}'
             priority: normal
             parse_mode: HTML
             category: welcome_home
@@ -2635,8 +2636,7 @@
           value_template: '{{ trigger.from_state is not none and (now().timestamp() - as_timestamp(trigger.from_state.last_changed, now().timestamp()))
             >= 7200 }}'
         - condition: template
-          value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set parcels = (states(''sensor.dhl_germany_f7e1fa_abholbereit'')
-            | int(0)) + (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') |
+          value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') |
             int(0)) %}{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') or parcels > 0 or (now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'',
             ''off'') and (state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) | length) > 0) }}'
         then:
@@ -2649,8 +2649,7 @@
             dedup_key: welcome_home_card
             cooldown_minutes: 180
             message: '{% set parts = [] %}{% if is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') %}{% set parts = parts + [''🧺
-              Waschmaschine ausleeren''] %}{% endif %}{% set parcels = (states(''sensor.dhl_germany_f7e1fa_abholbereit'') | int(0)) + (states(''sensor.amazon_amazon_de_fabian_abholbereit'')
-              | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') | int(0)) %}{% if parcels > 0 %}{% set parts = parts + [''📦 '' ~ parcels
+              Waschmaschine ausleeren''] %}{% endif %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') | int(0)) %}{% if parcels > 0 %}{% set parts = parts + [''📦 '' ~ parcels
               ~ '' Paket(e) abholbereit''] %}{% endif %}{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set w = state_attr(''sensor.nachste_abholungen'',
               tomorrow) | default('''', true) %}{% if now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and w
               %}{% set parts = parts + [''🗑️ Morgen Müll: '' ~ w] %}{% endif %}{{ parts | join(''
@@ -2813,7 +2812,7 @@
         for:
           minutes: 10
       - condition: template
-        value_template: '{{ not is_state(''media_player.smart_tv_pro'', ''playing'') and not is_state(''media_player.smart_tv_pro_beyondtv4'',
+        value_template: '{{ not is_state(''media_player.smart_tv_pro'', ''playing'') and not is_state(''media_player.wohnzimmer_tv'',
           ''playing'') }}'
       - condition: or
         conditions:
@@ -2932,9 +2931,7 @@
           then:
           - action: cover.set_cover_position
             target:
-              entity_id:
-              - cover.schlafzimmer_gross
-              - cover.schlafzimmer_klein
+              entity_id: '{{ [''cover.schlafzimmer_gross''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
             data:
               position: 40
           - delay:
@@ -2944,9 +2941,7 @@
               minutes: 7
           - action: cover.open_cover
             target:
-              entity_id:
-              - cover.schlafzimmer_gross
-              - cover.schlafzimmer_klein
+              entity_id: '{{ [''cover.schlafzimmer_gross''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
           else:
           - delay:
               minutes: 3
@@ -3046,9 +3041,7 @@
         }}, S6 Abfahrt: {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Pünktlichkeit: {{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_station_punctuality'')
         }} %, Verspätung: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_delay'') }}, Ausfall: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_cancellation'')
         }} | Pakete: Amazon {{ states(''sensor.amazon_amazon_de_fabian_eingehende_pakete'') }}/{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'')
-        }}, Hermes {{ states(''sensor.hermes_fabiseitz_eingehende_pakete'') }}/{{ states(''sensor.hermes_fabiseitz_abholbereit'') }}{% if has_value(''sensor.dhl_germany_f7e1fa_eingehende_pakete'')
-        %}, DHL {{ states(''sensor.dhl_germany_f7e1fa_eingehende_pakete'') }}/{{ states(''sensor.dhl_germany_f7e1fa_abholbereit'') }}{% endif
-        %} | Müll: {{ states(''sensor.nachste_abholungen'') }} (bestätigt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Waschmaschine:
+        }}, Hermes {{ states(''sensor.hermes_fabiseitz_eingehende_pakete'') }}/{{ states(''sensor.hermes_fabiseitz_abholbereit'') }} | Müll: {{ states(''sensor.nachste_abholungen'') }} (bestätigt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Waschmaschine:
         {{ states(''sensor.keller_waschmaschine_status'') }} | Chefkoch Tipp: {{ states(''sensor.chefkoch_daily_recipe'') }} | Open Loops: {{
         h_loops }} | Infra: {{ h_infra }} | Warnungen: {{ infra_alerts or ''Keine'' }} | Digest über Nacht ({{ q_count }}): {{ q_items }}'
       fallback_text: '• 🌡️ <b>{{ (''%.1f'' | format(states(''sensor.ebersberg_temperature_2'') | float(0))) | replace(''.'', '','') }} °C</b>
@@ -3139,7 +3132,7 @@
   - trigger: state
     entity_id:
     - media_player.smart_tv_pro
-    - media_player.schlafzimmer_schlafzimmer_tv
+    - media_player.wohnzimmer_tv
     not_from:
     - unavailable
     - unknown
@@ -3265,17 +3258,15 @@
       - variables:
           active_items: '{% set items = [] %}{% if is_state(''switch.fernseher'', ''on'') %}{% set items = items + [''Wohnzimmer-TV''] %}{% endif
             %}{% if is_state(''switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer'', ''on'') %}{% set items = items + [''Schlafzimmer-TV'']
-            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'', ''light.wohnzimmer_couch_leds'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
+            %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'',''light.regal'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight'']
             %}{% if is_state(l, ''on'') %}{% set items = items + [state_attr(l, ''friendly_name'') or l] %}{% endif %}{% endfor %}{% if is_state(''fan.dmaker_p18_5e53_fan'',
             ''on'') or is_state(''fan.ventilator'', ''on'') %}{% set items = items + [''Ventilator''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'',
             ''off'') and (is_state(''switch.schlafzimmer_schreibtisch_drucker'', ''on'') or is_state(''switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports'',
             ''on'')) %}{% set items = items + [''Schreibtisch-Peripherie''] %}{% endif %}{{ items }}'
-          tv_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'')
-            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') or is_state(''binary_sensor.nintendo_switch_game_running'',
-            ''on'') }}'
-          tv_paused: '{{ is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''paused'')
-            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''paused'') }}'
-          notebook_home: '{{ is_state(''binary_sensor.latitude_7490_connected_to_control'', ''on'') or is_state(''device_tracker.latitude_7490_lan_latitude_7490_lan'', ''home'') }}'
+          tv_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.wohnzimmer_tv'', ''playing'')
+            or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) }}'
+          tv_paused: '{{ is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.wohnzimmer_tv'', ''paused'') }}'
+          notebook_home: '{{ is_state(''binary_sensor.latitude_7490_connected_to_control'', ''on'') }}'
           any_active_media: '{{ tv_playing or (tv_paused and trigger.id != ''tv_idle_check'') }}'
           is_confident_off: '{{ is_state(''binary_sensor.someone_home'', ''off'') or (is_state(''binary_sensor.fabian_sleeping'', ''on'') and
             not tv_playing and not tv_paused and not notebook_home and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'')) }}'
@@ -3339,10 +3330,9 @@
           value_template: '{{ not has_value(''input_datetime.night_sweep_snooze_until'') or now().timestamp() > (state_attr(''input_datetime.night_sweep_snooze_until'',
             ''timestamp'') | float(0)) }}'
         - condition: template
-          value_template: '{% set tv_playing_now = is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'')
-            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') or is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') %}
-            {% set tv_paused_now = is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''paused'')
-            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''paused'') %}
+          value_template: '{% set tv_playing_now = is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.wohnzimmer_tv'', ''playing'')
+            or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) %}
+            {% set tv_paused_now = is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.wohnzimmer_tv'', ''paused'') %}
             {{ not tv_playing_now and not (tv_paused_now and trigger.id != ''tv_idle_check'') }}'
         - action: script.execute_night_shutdown
         - action: script.notify_hermes_smart
@@ -3620,8 +3610,7 @@
           power_w: '{{ states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(999) }}'
           idle_w: '{{ states(''input_number.smart_desk_idle_watts'') | float(10) }}'
           tracker_lan: '{{ states(''device_tracker.fabian_pc_lan_fabian_pc_lan'') }}'
-          other_pc_home: '{{ is_state(''device_tracker.fabian_pc_fabian_pc'', ''home'') or is_state(''device_tracker.fabian_pc_fabian_pc_2'',
-            ''home'') or is_state(''device_tracker.c_pf3d4g7l_c_pf3d4g7l'', ''home'') or is_state(''device_tracker.lenovo'', ''home'') }}'
+          other_pc_home: '{{ is_state(''device_tracker.fabian_pc_fabian_pc'', ''home'') or is_state(''device_tracker.c_pf3d4g7l_c_pf3d4g7l'', ''home'') or is_state(''device_tracker.lenovo'', ''home'') }}'
           safe_to_cut: '{% if power_known %}{{ power_w < idle_w }}{% elif tracker_lan == ''not_home'' and not other_pc_home %}true{% else %}false{%
             endif %}'
       - if:
@@ -4167,8 +4156,6 @@
   triggers:
   - trigger: state
     entity_id:
-    - sensor.dhl_germany_f7e1fa_abholbereit
-    - sensor.dhl_germany_f7e1fa_zugestellte_pakete
     - sensor.amazon_amazon_de_fabian_abholbereit
     - sensor.amazon_amazon_de_fabian_zugestellte_pakete
     - sensor.hermes_fabiseitz_abholbereit
@@ -5082,15 +5069,6 @@
       command: /scan
     id: cmd_scan
   - trigger: state
-    entity_id: binary_sensor.hp_laserjet_mfp_m426fdw_dokumenteneinzug_adf_geladen
-    not_from:
-    - unavailable
-    - unknown
-    to: 'on'
-    id: adf_loaded
-    for:
-      seconds: 5
-  - trigger: state
     entity_id: switch.schlafzimmer_schreibtisch_drucker
     not_from:
     - unavailable
@@ -5102,31 +5080,15 @@
     event_data:
       entity_id: timer.printer_idle_off
     id: idle_off
-  - trigger: state
-    entity_id:
-    - binary_sensor.hp_laserjet_mfp_m426fdw_papierstau
-    - binary_sensor.hp_laserjet_mfp_m426fdw_papier_leer
-    - binary_sensor.hp_laserjet_mfp_m426fdw_klappe_offen
-    not_from:
-    - unavailable
-    - unknown
-    to: 'on'
-    id: printer_fault
   conditions: []
   actions:
   - *id001
   - choose:
     - conditions:
-      - condition: or
-        conditions:
-        - condition: trigger
-          id: adf_loaded
-        - condition: and
-          conditions:
-          - condition: trigger
-            id: cmd_scan
-          - condition: template
-            value_template: '{{ (tg_sender.is_owner | default(false)) }}'
+      - condition: trigger
+        id: cmd_scan
+      - condition: template
+        value_template: '{{ (tg_sender.is_owner | default(false)) }}'
       sequence:
       - action: switch.turn_on
         target:
@@ -5136,16 +5098,6 @@
           entity_id: timer.printer_idle_off
         data:
           duration: 00:15:00
-      - action: button.press
-        continue_on_error: true
-        target:
-          entity_id: button.hp_laserjet_mfp_m426fdw_drucker_einschalten_warten
-      - delay:
-          seconds: 10
-      - action: button.press
-        continue_on_error: true
-        target:
-          entity_id: button.hp_laserjet_mfp_m426fdw_einzug_adf_scannen_an_paperless_senden
       - delay:
           seconds: 30
       - action: finance_hub.sync_paperless
@@ -5155,7 +5107,7 @@
           topic: infra
           tag: printer_scan
           title: 🖨️ ADF-Scan & Paperless Sync
-          message: Dokument aus dem Einzug wurde an Paperless gesendet und synchronisiert. Drucker schaltet in 15 Min. ab.
+          message: Drucker wurde gestartet und Paperless synchronisiert. Auto-Off in 15 Min.
     - conditions:
       - condition: trigger
         id: printer_on
@@ -5171,34 +5123,10 @@
       - condition: state
         entity_id: switch.schlafzimmer_schreibtisch_drucker
         state: 'on'
-      - condition: state
-        entity_id: binary_sensor.hp_laserjet_mfp_m426fdw_dokumenteneinzug_adf_geladen
-        state: 'off'
       sequence:
       - action: switch.turn_off
         target:
           entity_id: switch.schlafzimmer_schreibtisch_drucker
-    - conditions:
-      - condition: trigger
-        id: printer_fault
-      - condition: state
-        entity_id: switch.schlafzimmer_schreibtisch_drucker
-        state: 'on'
-      sequence:
-      - action: timer.start
-        target:
-          entity_id: timer.printer_idle_off
-        data:
-          duration: 00:30:00
-      - action: script.notify_hermes_smart
-        data:
-          topic: infra
-          tag: printer_fault
-          title: 🖨️ Drucker benötigt Aufmerksamkeit
-          message: '{{ trigger.to_state.name }} ist aktiv — Auto-Off wurde auf 30 Min. verlängert.'
-          pixel_push: false
-          dedup_key: printer_fault_{{ trigger.entity_id }}
-          cooldown_minutes: 30
 - id: smart_shisha_coal_timer
   alias: 'Haushalt: Shisha Kohleanzünder-Timer (10 Min., Status & Sicherheit)'
   description: Startet 10-Min.-Timer (/shisha), beantwortet Restzeit (/shisha_status) und sendet nach Ablauf eine unbestätigte Sicherheits-Erinnerung
@@ -9027,7 +8955,7 @@
     to: 'on'
     id: tv_active_on
   - trigger: state
-    entity_id: media_player.smart_tv_pro_beyondtv4
+    entity_id: media_player.wohnzimmer_tv
     from:
     - 'off'
     - standby
@@ -9655,7 +9583,7 @@
           dedup_key: hermes_gateway_problem
           cooldown_minutes: 60
           title: ⚠️ Hermes Gateway Problem
-          message: 'Das Hermes Agent Gateway meldet seit 5 Min. ein Problem (Telegram Adapter: {{ states(''binary_sensor.hermes_agent_gateway_telegram_adapter'')
+          message: 'Das Hermes Agent Gateway meldet seit 5 Min. ein Problem (Konnektivität: {{ states(''binary_sensor.hermes_agent_gateway_gateway_konnektivitat'')
             }}).'
     - conditions:
       - condition: trigger
@@ -10648,3 +10576,314 @@
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.tv_audio_only_auto_snoozed
+- id: wohnzimmer_tv_aus_bei_gaming_pc
+  alias: 'Wohnzimmer TV: Strom aus wenn Gaming PC danach startet'
+  description: Schaltet den Wohnzimmer-TV (Standby + Strom über switch.fernseher) aus, wenn der Gaming PC eingeschaltet wird während der TV bereits an war (20s Grace-Delay, Schutz bei Gast-Modus & laufender Wiedergabe).
+  mode: restart
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.gaming_pc
+    from: 'off'
+    to: 'on'
+    id: pc_helper_on
+  - trigger: state
+    entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
+    to: home
+    for:
+      seconds: 15
+    id: pc_lan_home
+  conditions:
+  - condition: state
+    entity_id: input_boolean.gast_modus
+    state: 'off'
+  - condition: template
+    value_template: '{{ is_state(''switch.fernseher'', ''on'') or (states(''media_player.wohnzimmer_tv'') not in [''off'', ''unavailable'', ''unknown'', ''standby'']) }}'
+  - condition: template
+    value_template: '{{ (states.media_player.wohnzimmer_tv is not none and states.media_player.wohnzimmer_tv.last_changed < trigger.to_state.last_changed) or (states.switch.fernseher is not none and is_state(''switch.fernseher'', ''on'') and states.switch.fernseher.last_changed < trigger.to_state.last_changed) }}'
+  - condition: template
+    value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
+  actions:
+  - delay:
+      seconds: 20
+  - condition: state
+    entity_id: input_boolean.gast_modus
+    state: 'off'
+  - condition: template
+    value_template: '{{ (is_state(''switch.fernseher'', ''on'') or (states(''media_player.wohnzimmer_tv'') not in [''off'', ''unavailable'', ''unknown'', ''standby''])) and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.gaming_pc'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') }}'
+  - action: media_player.turn_off
+    continue_on_error: true
+    target:
+      entity_id: media_player.wohnzimmer_tv
+  - delay:
+      seconds: 3
+  - if:
+    - condition: template
+      value_template: '{{ has_value(''switch.fernseher'') }}'
+    then:
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.fernseher
+- id: schlafzimmer_klein_instant_stop
+  alias: 'Rolladen: Schlafzimmer klein sofort stoppen (Sperre)'
+  description: Stoppt jede Bewegung von cover.schlafzimmer_klein sofort ohne Overkiz-Cloud-Verzögerung und schließt auf 0%, solange input_boolean.allow_schlafzimmer_klein_movement aus ist.
+  mode: restart
+  triggers:
+  - trigger: state
+    entity_id: cover.schlafzimmer_klein
+    not_from:
+    - unavailable
+    - unknown
+    to:
+    - opening
+    - closing
+    - open
+    id: state_move
+  - trigger: numeric_state
+    entity_id: cover.schlafzimmer_klein
+    attribute: current_position
+    above: 3
+    id: pos_move
+  conditions:
+  - condition: state
+    entity_id: input_boolean.allow_schlafzimmer_klein_movement
+    state: 'off'
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  actions:
+  - action: cover.stop_cover
+    continue_on_error: true
+    target:
+      entity_id: cover.schlafzimmer_klein
+  - delay: 00:00:01
+  - action: cover.close_cover
+    continue_on_error: true
+    target:
+      entity_id: cover.schlafzimmer_klein
+  - action: logbook.log
+    data:
+      name: Rolladen Sperre
+      message: 'Schlafzimmer Rolladen klein sofort gestoppt und auf 0% geschlossen (Trigger: {{ trigger.id }}).'
+      entity_id: cover.schlafzimmer_klein
+  - if:
+    - condition: template
+      value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 120 }}'
+    then:
+    - action: script.notify_hermes_smart
+      data:
+        topic: smarthome
+        tag: rolladen_klein_stop
+        title: 🛡️ Rolladen Schlafzimmer klein gestoppt
+        message: Bewegung wurde sofort blockiert und auf 0% zurückgefahren (Sperre aktiv).
+        disable_notification: true
+  - delay: 00:00:08
+  - if:
+    - condition: state
+      entity_id: input_boolean.allow_schlafzimmer_klein_movement
+      state: 'off'
+    - condition: template
+      value_template: '{{ ((state_attr(''cover.schlafzimmer_klein'', ''current_position'') | int(0)) > 3) or states(''cover.schlafzimmer_klein'') in [''opening'', ''closing'', ''open''] }}'
+    then:
+    - action: cover.stop_cover
+      continue_on_error: true
+      target:
+        entity_id: cover.schlafzimmer_klein
+    - delay: 00:00:01
+    - action: cover.close_cover
+      continue_on_error: true
+      target:
+        entity_id: cover.schlafzimmer_klein
+- id: wohnzimmer_rechts_taster_sync_links
+  alias: 'Rolladen: Wohnzimmer rechts (Taster) -> links synchronisieren'
+  description: Wenn cover.wohnzimmer_rechts ausschließlich über den physischen Wandschalter bewegt wird (nicht HA/TaHoma-Zeitplan), fährt cover.wohnzimmer_links auf dieselbe Position.
+  mode: restart
+  triggers:
+  - trigger: state
+    entity_id: cover.wohnzimmer_rechts
+    not_from:
+    - unavailable
+    - unknown
+    to:
+    - opening
+    - closing
+    - open
+    - closed
+    id: state_change
+  - trigger: state
+    entity_id: cover.wohnzimmer_rechts
+    attribute: current_position
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    for: 00:00:02
+    id: pos_settled
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: template
+    value_template: '{{ trigger.to_state.context.user_id is none and trigger.to_state.context.parent_id is none }}'
+  - condition: template
+    value_template: '{% set now_ts = as_timestamp(now()) %}{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set meta = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set ts_map = meta.get(''ts'', {}) if meta.get(''ts'') is mapping else {} %}{% set wr_ts = (ts_map.get(''wr'', meta.get(''ha_ts'', 0)) | float(0)) %}{{ (now_ts - wr_ts) > 25 }}'
+  - condition: template
+    value_template: '{% set covers = [''cover.wohnzimmer_links'',''cover.wohnzimmer_rechts'',''cover.schlafzimmer_gross'',''cover.schlafzimmer_klein'',''cover.kuche''] %}{% set now_ts = as_timestamp(now()) %}{% set ns = namespace(cnt=0) %}{% for c in covers %}{% set st = states[c] %}{% if st is not none and (st.state in [''opening'',''closing''] or (now_ts - as_timestamp(st.last_changed, 0)) <= 8) %}{% set ns.cnt = ns.cnt + 1 %}{% endif %}{% endfor %}{{ ns.cnt < 2 }}'
+  actions:
+  - action: shell_command.check_tahoma_external_exec
+    continue_on_error: true
+    response_variable: tahoma_check
+    data:
+      entity_id: cover.wohnzimmer_rechts
+  - variables:
+      tahoma_res: '{% if tahoma_check is defined and (tahoma_check.returncode | default(1)) == 0 and (tahoma_check.stdout | default('''')) | trim %}{{ tahoma_check.stdout | from_json({''external'': true, ''error'': ''invalid_json''}) }}{% else %}{{ {''external'': true, ''error'': ''tahoma_check_failed''} }}{% endif %}'
+      is_physical_button: '{{ tahoma_res is mapping and (tahoma_res.get(''error'', '''') | string | length == 0) and not (tahoma_res.get(''external'', true) | bool) }}'
+  - condition: template
+    value_template: '{{ is_physical_button }}'
+  - if:
+    - condition: template
+      value_template: '{{ states(''cover.wohnzimmer_rechts'') in [''opening'', ''closing''] }}'
+    then:
+    - wait_template: '{{ states(''cover.wohnzimmer_rechts'') not in [''opening'', ''closing''] }}'
+      timeout: 00:00:35
+      continue_on_timeout: true
+    - delay: 00:00:01
+  - variables:
+      wr_state: '{{ states(''cover.wohnzimmer_rechts'') }}'
+      wr_pos_raw: '{{ state_attr(''cover.wohnzimmer_rechts'', ''current_position'') }}'
+      target_pos: '{{ (wr_pos_raw | int(-1)) if wr_pos_raw is not none else (100 if wr_state == ''open'' else (0 if wr_state == ''closed'' else -1)) }}'
+      links_pos: '{{ state_attr(''cover.wohnzimmer_links'', ''current_position'') | int(-1) }}'
+  - condition: template
+    value_template: '{{ (target_pos | int(-1)) >= 0 and ((links_pos | int(-1)) < 0 or ((links_pos | int(-1)) - (target_pos | int(-1))) | abs >= 5) }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ (target_pos | int(-1)) >= 98 }}'
+      sequence:
+      - action: cover.open_cover
+        continue_on_error: true
+        target:
+          entity_id: cover.wohnzimmer_links
+    - conditions:
+      - condition: template
+        value_template: '{{ (target_pos | int(-1)) <= 2 }}'
+      sequence:
+      - action: cover.close_cover
+        continue_on_error: true
+        target:
+          entity_id: cover.wohnzimmer_links
+    default:
+    - action: cover.set_cover_position
+      continue_on_error: true
+      target:
+        entity_id: cover.wohnzimmer_links
+      data:
+        position: '{{ target_pos | int(0) }}'
+  - action: logbook.log
+    data:
+      name: Rolladen Taster-Sync
+      message: 'Wohnzimmer rechts (Taster) -> links auf {{ target_pos }}% synchronisiert.'
+      entity_id: cover.wohnzimmer_links
+- id: weekend_sunup_media_pc_lights_and_covers
+  alias: 'Smart Covers & Lighting: Wochenende & Sonne (TV / Gaming-PC -> Licht aus & Rolladen hoch)'
+  description: Schaltet am Wochenende/Feiertag bei Sonne über dem Horizont die Raumlichter aus und öffnet die Rollläden (Wohnzimmer bei TV an, Schlafzimmer bei Gaming-PC an; respektiert Schlafzimmer-klein-Sperre & Sonnenschutz).
+  mode: parallel
+  max: 4
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    for: 00:00:10
+    id: wz_tv_on
+  - trigger: state
+    entity_id:
+    - input_boolean.gaming_pc
+    - device_tracker.fabian_pc_lan_fabian_pc_lan
+    - binary_sensor.fabian_pc_connected_to_control
+    not_from:
+    - unavailable
+    - unknown
+    to:
+    - 'on'
+    - home
+    for: 00:00:10
+    id: sz_pc_on
+  - trigger: state
+    entity_id: sun.sun
+    to: above_horizon
+    id: sun_up
+  - trigger: numeric_state
+    entity_id: sun.sun
+    attribute: elevation
+    above: 3
+    id: sun_up
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.someone_home
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.workday_sensor
+    state: 'off'
+  - condition: state
+    entity_id: sun.sun
+    state: above_horizon
+  - condition: template
+    value_template: '{{ (state_attr(''sun.sun'', ''elevation'') | float(-10)) > 3 }}'
+  actions:
+  - if:
+    - condition: template
+      value_template: '{{ trigger.id in [''wz_tv_on'', ''sun_up''] and is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') and (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+    then:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.cinema_mode_active
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.regal''] | select(''has_value'') | list }}'
+    - variables:
+        wz_open_targets: '{% set shaded = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | list %}{% set ns = namespace(t=[]) %}{% for c in [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts''] %}{% if c not in shaded and (state_attr(c, ''current_position'') | int(0)) < 90 %}{% set ns.t = ns.t + [c] %}{% endif %}{% endfor %}{{ ns.t }}'
+    - if:
+      - condition: template
+        value_template: '{{ wz_open_targets | count > 0 }}'
+      then:
+      - action: cover.open_cover
+        continue_on_error: true
+        target:
+          entity_id: '{{ wz_open_targets }}'
+  - if:
+    - condition: template
+      value_template: '{{ trigger.id in [''sz_pc_on'', ''sun_up''] and (is_state(''input_boolean.gaming_pc'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') or is_state(''binary_sensor.fabian_pc_connected_to_control'', ''on'')) and (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+    then:
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: '{{ [''light.stehlampe_schlafzimmer'', ''light.yeelink_bslamp2_22e2_light'', ''light.bett_gluhbirne''] | select(''has_value'') | list }}'
+    - variables:
+        sz_open_targets: '{% set shaded = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | list %}{% set cand = [''cover.schlafzimmer_gross''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) %}{% set ns = namespace(t=[]) %}{% for c in cand %}{% if c not in shaded and (state_attr(c, ''current_position'') | int(0)) < 90 %}{% set ns.t = ns.t + [c] %}{% endif %}{% endfor %}{{ ns.t }}'
+    - if:
+      - condition: template
+        value_template: '{{ sz_open_targets | count > 0 }}'
+      then:
+      - action: cover.open_cover
+        continue_on_error: true
+        target:
+          entity_id: '{{ sz_open_targets }}'

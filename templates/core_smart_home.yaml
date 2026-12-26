@@ -86,9 +86,7 @@
            or (has_value('media_player.wohnzimmer_tv')
                and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
            or (has_value('media_player.smart_tv_pro')
-               and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on'])
-           or (has_value('media_player.smart_tv_pro_beyondtv4')
-               and states('media_player.smart_tv_pro_beyondtv4') in ['playing', 'paused', 'on']) }}
+               and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on']) }}
 
     - name: "Meeting Or Call Active"
       unique_id: meeting_or_call_active
@@ -117,9 +115,7 @@
       unique_id: schlafzimmer_tv_active
       device_class: running
       state: >
-        {{ is_state('switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer', 'on')
-           or (has_value('media_player.schlafzimmer_schlafzimmer_tv')
-               and states('media_player.schlafzimmer_schlafzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
+        {{ is_state('switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer', 'on') }}
 
     - name: "Wohnzimmer Covers Open"
       unique_id: wohnzimmer_covers_open
@@ -213,9 +209,12 @@
         {% set night_win = (h >= 22 or h < 9) %}
         {% set sleep_seg = states('sensor.pixel_10_pro_sleep_segment') | default('', true) | lower %}
         {% set sleep_conf = states('sensor.pixel_10_pro_sleep_confidence') | float(0) %}
+        {% set tv_playing = is_state('media_player.smart_tv_pro', 'playing')
+                            or is_state('media_player.wohnzimmer_tv', 'playing') %}
         {{ is_state('input_boolean.sleep_mode_active', 'on')
            or (is_state('binary_sensor.fabian_home', 'on')
                and night_win
+               and not tv_playing
                and (sleep_conf >= 80
                     or sleep_seg in ['sleeping', 'deep', 'light', 'rem']
                     or (is_state('binary_sensor.pixel_10_pro_is_charging', 'on')

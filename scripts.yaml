@@ -1818,18 +1818,6 @@ apply_smart_lighting_context:
                     transition: "{{ tr | float(4) }}"
             - if:
                 - condition: template
-                  value_template: "{{ has_value('light.wohnzimmer_couch_leds') }}"
-              then:
-                - action: light.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: light.wohnzimmer_couch_leds
-                  data:
-                    brightness_pct: "{{ ([10, (led_bri | int * 0.85) | round(0) | int] | max) | int }}"
-                    hs_color: "{{ accent_hs }}"
-                    transition: "{{ tr | float(4) }}"
-            - if:
-                - condition: template
                   value_template: "{{ has_value('light.fernseher_leds') }}"
               then:
                 - action: light.turn_on
@@ -1843,7 +1831,7 @@ apply_smart_lighting_context:
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.wohnzimmer_couch_leds'] | select('has_value') | list }}"
+                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds', 'light.regal'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:
@@ -1979,14 +1967,6 @@ turn_off_tv_clean:
           sequence:
             - if:
                 - condition: template
-                  value_template: "{{ has_value('media_player.smart_tv_pro_beyondtv4') }}"
-              then:
-                - action: media_player.turn_off
-                  continue_on_error: true
-                  target:
-                    entity_id: media_player.smart_tv_pro_beyondtv4
-            - if:
-                - condition: template
                   value_template: "{{ has_value('media_player.smart_tv_pro') }}"
               then:
                 - action: media_player.turn_off
@@ -2006,16 +1986,6 @@ turn_off_tv_clean:
             - condition: template
               value_template: "{{ room == 'schlafzimmer' }}"
           sequence:
-            - if:
-                - condition: template
-                  value_template: "{{ has_value('media_player.schlafzimmer_schlafzimmer_tv') }}"
-              then:
-                - action: media_player.turn_off
-                  continue_on_error: true
-                  target:
-                    entity_id: media_player.schlafzimmer_schlafzimmer_tv
-            - delay:
-                seconds: 2
             - action: switch.turn_off
               continue_on_error: true
               target:
@@ -2045,7 +2015,7 @@ execute_night_shutdown:
             'light.stehlampe',
             'light.stehlampe_esstisch',
             'light.fernseher_leds',
-            'light.wohnzimmer_couch_leds',
+            'light.regal',
             'light.stehlampe_schlafzimmer',
             'light.yeelink_bslamp2_22e2_light',
             'light.bett_gluhbirne',
@@ -2385,12 +2355,10 @@ smart_urgent_alert:
           {{ is_state('binary_sensor.wohnzimmer_tv_active', 'on')
              or is_state('media_player.wohnzimmer_tv', 'playing')
              or is_state('media_player.smart_tv_pro', 'playing')
-             or is_state('media_player.smart_tv_pro_beyondtv4', 'playing')
              or is_state('media_player.media_hub_127_0_0_1_player', 'playing') }}
         sz_active: >-
           {{ is_state('binary_sensor.schlafzimmer_tv_active', 'on')
-             or is_state('binary_sensor.schlafzimmer_pc_active', 'on')
-             or is_state('media_player.schlafzimmer_schlafzimmer_tv', 'playing') }}
+             or is_state('binary_sensor.schlafzimmer_pc_active', 'on') }}
         active_rooms: >-
           {% set rooms = [] %}
           {% if wz_active %}{% set rooms = rooms + ['wohnzimmer'] %}{% endif %}
@@ -2470,14 +2438,6 @@ smart_urgent_alert:
                   target: { entity_id: media_player.smart_tv_pro }
             - if:
                 - condition: state
-                  entity_id: media_player.smart_tv_pro_beyondtv4
-                  state: playing
-              then:
-                - action: media_player.media_pause
-                  continue_on_error: true
-                  target: { entity_id: media_player.smart_tv_pro_beyondtv4 }
-            - if:
-                - condition: state
                   entity_id: media_player.jellyha_jellyfin_user_fabian
                   state: playing
                 - condition: template
@@ -2486,14 +2446,6 @@ smart_urgent_alert:
                 - action: media_player.media_pause
                   continue_on_error: true
                   target: { entity_id: media_player.jellyha_jellyfin_user_fabian }
-            - if:
-                - condition: state
-                  entity_id: media_player.schlafzimmer_schlafzimmer_tv
-                  state: playing
-              then:
-                - action: media_player.media_pause
-                  continue_on_error: true
-                  target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }
             - if:
                 - condition: state
                   entity_id: media_player.media_hub_127_0_0_1_player
@@ -2636,18 +2588,6 @@ smart_urgent_alert_end:
             - action: media_player.media_play
               continue_on_error: true
               target: { entity_id: media_player.smart_tv_pro }
-        - if:
-            - condition: state
-              entity_id: media_player.schlafzimmer_schlafzimmer_tv
-              state: paused
-            - condition: template
-              value_template: >-
-                {% set app = ((state_attr('media_player.schlafzimmer_schlafzimmer_tv', 'app_name') | default('', true)) ~ ' ' ~ (state_attr('media_player.schlafzimmer_schlafzimmer_tv', 'media_content_type') | default('', true))) | lower %}
-                {{ 'spotify' in app or 'soundcloud' in app or 'youtube music' in app or 'deezer' in app or 'tidal' in app or 'mediahub' in app or 'music' in app }}
-          then:
-            - action: media_player.media_play
-              continue_on_error: true
-              target: { entity_id: media_player.schlafzimmer_schlafzimmer_tv }
 
 kitchen_done_tv_pause_and_announce:
   alias: "Küche/Haushalt: Raum-TV pausieren & gezielt ansagen"
@@ -2696,12 +2636,10 @@ kitchen_done_tv_pause_and_announce:
         wz_tv_playing: >-
           {{ is_state('media_player.wohnzimmer_tv', 'playing')
              or is_state('media_player.smart_tv_pro', 'playing')
-             or is_state('media_player.smart_tv_pro_beyondtv4', 'playing')
              or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
                  and (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV') }}
-        sz_tv_playing: "{{ is_state('media_player.schlafzimmer_schlafzimmer_tv', 'playing') }}"
         wz_active: "{{ wz_tv_playing or is_state('binary_sensor.wohnzimmer_tv_active', 'on') }}"
-        sz_active: "{{ sz_tv_playing or is_state('binary_sensor.schlafzimmer_tv_active', 'on') or is_state('binary_sensor.schlafzimmer_pc_active', 'on') }}"
+        sz_active: "{{ is_state('binary_sensor.schlafzimmer_tv_active', 'on') or is_state('binary_sensor.schlafzimmer_pc_active', 'on') }}"
         chosen_rooms: >-
           {% set rooms = [] %}
           {% if wz_active %}{% set rooms = rooms + ['wohnzimmer'] %}{% endif %}
@@ -2737,15 +2675,6 @@ kitchen_done_tv_pause_and_announce:
                 entity_id: media_player.smart_tv_pro
         - if:
             - condition: state
-              entity_id: media_player.smart_tv_pro_beyondtv4
-              state: playing
-          then:
-            - action: media_player.media_pause
-              continue_on_error: true
-              target:
-                entity_id: media_player.smart_tv_pro_beyondtv4
-        - if:
-            - condition: state
               entity_id: media_player.jellyha_jellyfin_user_fabian
               state: playing
             - condition: template
@@ -2755,15 +2684,6 @@ kitchen_done_tv_pause_and_announce:
               continue_on_error: true
               target:
                 entity_id: media_player.jellyha_jellyfin_user_fabian
-        - if:
-            - condition: state
-              entity_id: media_player.schlafzimmer_schlafzimmer_tv
-              state: playing
-          then:
-            - action: media_player.media_pause
-              continue_on_error: true
-              target:
-                entity_id: media_player.schlafzimmer_schlafzimmer_tv
     - action: script.announce_google_home_smart
       continue_on_error: true
       data:
