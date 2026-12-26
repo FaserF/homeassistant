@@ -3270,17 +3270,19 @@
             ''on'') or is_state(''fan.ventilator'', ''on'') %}{% set items = items + [''Ventilator''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'',
             ''off'') and (is_state(''switch.schlafzimmer_schreibtisch_drucker'', ''on'') or is_state(''switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports'',
             ''on'')) %}{% set items = items + [''Schreibtisch-Peripherie''] %}{% endif %}{{ items }}'
-          any_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'')
+          tv_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'')
             or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') or is_state(''binary_sensor.nintendo_switch_game_running'',
             ''on'') }}'
+          tv_paused: '{{ is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''paused'')
+            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''paused'') }}'
+          notebook_home: '{{ is_state(''binary_sensor.latitude_7490_connected_to_control'', ''on'') or is_state(''device_tracker.latitude_7490_lan_latitude_7490_lan'', ''home'') }}'
+          any_active_media: '{{ tv_playing or (tv_paused and trigger.id != ''tv_idle_check'') }}'
           is_confident_off: '{{ is_state(''binary_sensor.someone_home'', ''off'') or (is_state(''binary_sensor.fabian_sleeping'', ''on'') and
-            not is_state(''media_player.smart_tv_pro'', ''playing'') and not is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'') and
-            not is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off''))
-            }}'
+            not tv_playing and not tv_paused and not notebook_home and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'')) }}'
       - condition: template
         value_template: '{{ active_items | count > 0 }}'
       - condition: template
-        value_template: '{{ now().hour >= 3 or (not any_playing) }}'
+        value_template: '{{ not any_active_media }}'
       - if:
         - condition: template
           value_template: '{{ is_confident_off }}'
@@ -3336,6 +3338,12 @@
         - condition: template
           value_template: '{{ not has_value(''input_datetime.night_sweep_snooze_until'') or now().timestamp() > (state_attr(''input_datetime.night_sweep_snooze_until'',
             ''timestamp'') | float(0)) }}'
+        - condition: template
+          value_template: '{% set tv_playing_now = is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''playing'')
+            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''playing'') or is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') %}
+            {% set tv_paused_now = is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.smart_tv_pro_beyondtv4'', ''paused'')
+            or is_state(''media_player.schlafzimmer_schlafzimmer_tv'', ''paused'') %}
+            {{ not tv_playing_now and not (tv_paused_now and trigger.id != ''tv_idle_check'') }}'
         - action: script.execute_night_shutdown
         - action: script.notify_hermes_smart
           data:
@@ -10432,3 +10440,211 @@
         continue_on_error: true
         data:
           room: wohnzimmer
+
+- id: tv_music_audio_only_suggestion
+  alias: 'Wohnzimmer TV: Smarter Musik Audio-Only Vorschlag'
+  description: Schlägt nach X Minuten reiner Musikwiedergabe am Wohnzimmer TV per Notification den Audio-Only-Modus vor und verarbeitet die Aktionen.
+  mode: queued
+  triggers:
+  - trigger: state
+    id: suggest_music
+    entity_id:
+    - media_player.wohnzimmer_tv
+    - media_player.smart_tv_pro
+    to: playing
+    for:
+      minutes: "{{ states('input_number.tv_music_audio_only_suggest_minutes') | int(15) }}"
+  - trigger: event
+    id: action_on
+    event_type: smarthome_launcher_notification_action
+    event_data:
+      action: tcl_audio_only_on
+  - trigger: event
+    id: action_snooze
+    event_type: smarthome_launcher_notification_action
+    event_data:
+      action: tcl_audio_only_snooze
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: suggest_music
+      - condition: state
+        entity_id: switch.wohnzimmer_tv_audio_only
+        state: 'off'
+      - condition: state
+        entity_id: input_boolean.tv_audio_only_auto_snoozed
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.wohnzimmer_tv_bildschirm_aktiv
+        state: 'on'
+      - condition: template
+        value_template: >-
+          {% set p = trigger.entity_id %}
+          {% set ct = (state_attr(p, 'media_content_type') | default('') | lower) %}
+          {% set app = ((state_attr(p, 'app_id') or state_attr(p, 'app_name') or state_attr(p, 'source') or '') | lower) %}
+          {% set is_music = (ct == 'music') or ('spotify' in app) or ('ytmusic' in app) or ('youtube.tvmusic' in app) or ('soundcloud' in app) or ('music' in app) %}
+          {% set is_video = (ct in ['movie', 'tvshow', 'video', 'episode']) or ('netflix' in app) or ('disney' in app) or ('amazonvideo' in app) or ('jellyfin' in app) or ('smarttube' in app) or ('plex' in app) or ('crunchyroll' in app) %}
+          {{ is_music and not is_video }}
+      sequence:
+      - action: smarthome_launcher.send_notification
+        continue_on_error: true
+        data:
+          entry_id: 01MAKH4BA05BCQAZ63WKZKQXNJ
+          title: 'Strom sparen: Audio Only?'
+          message: "Es läuft schon {{ states('input_number.tv_music_audio_only_suggest_minutes') | int(15) }} Min. Musik. Bildschirm ausschalten, um Strom zu sparen?"
+          tag: tcl_audio_only_suggest
+          timeout: 45
+          actions:
+          - id: tcl_audio_only_on
+            label: Audio Only aktivieren
+          - id: tcl_audio_only_snooze
+            label: Später
+    - conditions:
+      - condition: trigger
+        id: action_on
+      sequence:
+      - action: switch.turn_on
+        continue_on_error: true
+        target:
+          entity_id: switch.wohnzimmer_tv_audio_only
+      - action: switch.turn_off
+        continue_on_error: true
+        target:
+          entity_id: switch.wohnzimmer_tv_ambilight_sync
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: light.fernseher_leds
+    - conditions:
+      - condition: trigger
+        id: action_snooze
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.tv_audio_only_auto_snoozed
+
+- id: tv_multiroom_music_auto_audio_only
+  alias: 'Wohnzimmer TV: Multiroom Musik Auto Audio-Only (Countdown)'
+  description: Aktiviert Audio Only automatisch nach abbrechbarem Countdown wenn Wohnzimmer und Küche gleichzeitig Musik spielen, pausiert Ambilight/TV-LEDs und stellt beim Beenden wieder her.
+  mode: restart
+  triggers:
+  - trigger: state
+    id: multiroom_music
+    entity_id:
+    - media_player.wohnzimmer_tv
+    - media_player.smart_tv_pro
+    - media_player.kuche_lautsprecher_3
+    - media_player.kuche_kuche_lautsprecher
+    to: playing
+  - trigger: state
+    id: audio_only_exit
+    entity_id: switch.wohnzimmer_tv_audio_only
+    from: 'on'
+    to: 'off'
+  - trigger: state
+    id: reset_snooze
+    entity_id:
+    - media_player.wohnzimmer_tv
+    - media_player.smart_tv_pro
+    to:
+    - idle
+    - 'off'
+    - paused
+    - standby
+    for:
+      minutes: 2
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: multiroom_music
+      - condition: state
+        entity_id: switch.wohnzimmer_tv_audio_only
+        state: 'off'
+      - condition: state
+        entity_id: input_boolean.tv_audio_only_auto_snoozed
+        state: 'off'
+      - condition: template
+        value_template: >-
+          {% set wz_ok = false %}
+          {% for p in ['media_player.wohnzimmer_tv', 'media_player.smart_tv_pro'] %}
+          {% if is_state(p, 'playing') %}
+          {% set ct = (state_attr(p, 'media_content_type') | default('') | lower) %}
+          {% set app = ((state_attr(p, 'app_id') or state_attr(p, 'app_name') or state_attr(p, 'source') or '') | lower) %}
+          {% if (ct == 'music' or 'spotify' in app or 'ytmusic' in app or 'soundcloud' in app or 'music' in app) and ('netflix' not in app and 'jellyfin' not in app and 'smarttube' not in app and 'disney' not in app) %}
+          {% set wz_ok = true %}
+          {% endif %}
+          {% endif %}
+          {% endfor %}
+          {% set ku_ok = is_state('media_player.kuche_lautsprecher_3', 'playing') or is_state('media_player.kuche_kuche_lautsprecher', 'playing') %}
+          {{ wz_ok and ku_ok }}
+      sequence:
+      - variables:
+          countdown_s: "{{ states('input_number.tv_multiroom_audio_only_countdown_seconds') | int(20) }}"
+      - action: smarthome_launcher.send_notification
+        continue_on_error: true
+        data:
+          entry_id: 01MAKH4BA05BCQAZ63WKZKQXNJ
+          title: "Auto Audio Only in {{ countdown_s }} s"
+          message: "Wohnzimmer & Küche spielen Musik — Bildschirm schaltet in {{ countdown_s }} s automatisch auf Audio Only."
+          tag: tcl_audio_only_countdown
+          timeout: "{{ countdown_s }}"
+          actions:
+          - id: tcl_audio_only_cancel
+            label: Abbrechen
+      - wait_for_trigger:
+        - trigger: event
+          event_type: smarthome_launcher_notification_action
+          event_data:
+            action: tcl_audio_only_cancel
+        timeout:
+          seconds: "{{ countdown_s }}"
+        continue_on_timeout: true
+      - choose:
+        - conditions:
+          - condition: template
+            value_template: "{{ wait.trigger is not none }}"
+          sequence:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.tv_audio_only_auto_snoozed
+        default:
+        - if:
+          - condition: template
+            value_template: "{{ (is_state('media_player.kuche_lautsprecher_3', 'playing') or is_state('media_player.kuche_kuche_lautsprecher', 'playing')) and (is_state('media_player.wohnzimmer_tv', 'playing') or is_state('media_player.smart_tv_pro', 'playing')) }}"
+          then:
+          - action: switch.turn_on
+            continue_on_error: true
+            target:
+              entity_id: switch.wohnzimmer_tv_audio_only
+          - action: switch.turn_off
+            continue_on_error: true
+            target:
+              entity_id: switch.wohnzimmer_tv_ambilight_sync
+          - action: light.turn_off
+            continue_on_error: true
+            target:
+              entity_id: light.fernseher_leds
+    - conditions:
+      - condition: trigger
+        id: audio_only_exit
+      - condition: state
+        entity_id: binary_sensor.wohnzimmer_tv_active
+        state: 'on'
+      sequence:
+      - action: script.apply_smart_lighting_context
+        continue_on_error: true
+        data:
+          room: wohnzimmer
+    - conditions:
+      - condition: trigger
+        id: reset_snooze
+      - condition: template
+        value_template: "{{ not is_state('media_player.wohnzimmer_tv', 'playing') and not is_state('media_player.smart_tv_pro', 'playing') }}"
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.tv_audio_only_auto_snoozed
