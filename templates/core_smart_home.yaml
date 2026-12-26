@@ -116,7 +116,8 @@
       unique_id: wohnzimmer_tv_active
       device_class: running
       state: >
-        {{ is_state('switch.fernseher', 'on')
+        {{ is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
+           or is_state('switch.wohnzimmer_tv_nur_audio', 'on')
            or (has_value('media_player.wohnzimmer_tv')
                and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
            or (has_value('media_player.smart_tv_pro')
