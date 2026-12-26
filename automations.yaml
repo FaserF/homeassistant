@@ -118,9 +118,14 @@
       - condition: state
         entity_id: binary_sensor.wohnzimmer_covers_open
         state: 'on'
-      - condition: state
-        entity_id: binary_sensor.daylight_bright_outside
-        state: 'on'
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.daylight_bright_outside
+          state: 'on'
+        - condition: state
+          entity_id: binary_sensor.weekend_sunup_auto_light_suppress
+          state: 'on'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -137,7 +142,7 @@
         entity_id: binary_sensor.nintendo_switch_game_running
         state: 'on'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -153,7 +158,7 @@
         entity_id: binary_sensor.wohnzimmer_tv_active
         state: 'on'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       sequence:
       - action: script.apply_smart_lighting_context
         data:
@@ -230,9 +235,14 @@
       - condition: state
         entity_id: binary_sensor.schlafzimmer_covers_open
         state: 'on'
-      - condition: state
-        entity_id: binary_sensor.daylight_bright_outside
-        state: 'on'
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.daylight_bright_outside
+          state: 'on'
+        - condition: state
+          entity_id: binary_sensor.weekend_sunup_auto_light_suppress
+          state: 'on'
       sequence:
       - action: switch.turn_off
         target:
@@ -320,7 +330,7 @@
           entity_id: binary_sensor.schlafzimmer_tv_active
           state: 'on'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
           }}'
       sequence:
       - if:
@@ -514,7 +524,7 @@
           or ''amazonvideo'' in app or ''prime'' in app or ''disney'' in app or ''cloudstream'' in app or ''crunchyroll'' in app or ''kodi'' in
           app) %}{{ not is_cinema and not is_music }}'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -532,6 +542,10 @@
         entity_id: binary_sensor.fabian_home
         state: 'on'
       - condition: template
+        value_template: '{{ not is_state(''media_player.smart_tv_pro'', ''off'') and not is_state(''media_player.smart_tv_pro'', ''unavailable'') }}'
+      - condition: template
+        value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+      - condition: template
         value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro'',
           ''app_id'') | default('''', true))) | lower %}{{ ''launcher'' in app or ''dream'' in app or ''screensaver'' in app or ''backdrop'' in
           app or ''ambient'' in app or app.strip() == '''' }}'
@@ -539,7 +553,7 @@
         value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'',
           ''playing'') }}'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -556,7 +570,7 @@
         entity_id: input_boolean.cinema_mode_active
         state: 'on'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
           | float(60)) * 60) }}'
@@ -575,7 +589,7 @@
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
           | float(60)) * 60) }}'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       - condition: or
         conditions:
         - condition: trigger
@@ -654,7 +668,7 @@
               transition: 4
         - conditions:
           - condition: template
-            value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'')
+            value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'')
               }}'
           - condition: state
             entity_id: binary_sensor.someone_home
@@ -675,7 +689,7 @@
         entity_id: binary_sensor.fabian_home
         state: 'on'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
           }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
@@ -699,7 +713,7 @@
       - condition: trigger
         id: sz_media_paused
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
           }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
@@ -723,7 +737,7 @@
           entity_id: input_boolean.sleep_mode_active
           state: 'off'
         - condition: template
-          value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
+          value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
             }}'
         - condition: state
           entity_id: binary_sensor.schlafzimmer_pc_active
@@ -4626,6 +4640,11 @@
     event_data:
       action: AIRFRYER_TURN_ACK
     id: turn_ack_px
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: AIRFRYER_DONE_ACK
+    id: done_ack_px
   conditions: []
   actions:
   - if:
@@ -4756,6 +4775,10 @@
           category: kitchen
           pixel_push: true
           pixel_group: haushalt_kueche
+          pixel_timeout: 3600
+          pixel_actions:
+          - action: AIRFRYER_DONE_ACK
+            title: ✅ Erledigt
       - if:
         - condition: state
           entity_id: binary_sensor.fabian_home
@@ -4771,6 +4794,21 @@
           notice_id: kitchen_airfryer_hud
           title: 🍟 Airfryer
           message: Essen ist fertig!
+          duration_s: 20
+    - conditions:
+      - condition: trigger
+        id: done_ack_px
+      sequence:
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: kitchen_airfryer
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: kitchen_airfryer_hud
     - conditions:
       - condition: trigger
         id: fault
@@ -10904,3 +10942,30 @@
         continue_on_error: true
         target:
           entity_id: '{{ sz_open_targets }}'
+- id: airfryer_notification_auto_clear_60m
+  alias: 'Küche: Airfryer-Benachrichtigung nach 60 Min. entfernen'
+  description: Entfernt die Pixel-10-Pro-Benachrichtigung (tag kitchen_airfryer) und das TV-HUD automatisch 60 Minuten nach Kochende über Home Assistant.
+  mode: restart
+  triggers:
+  - trigger: state
+    entity_id: input_text.airfryer_last_done_ts
+    not_to:
+    - unavailable
+    - unknown
+    - ''
+    - '0'
+  conditions:
+  - condition: template
+    value_template: '{{ (states(''input_text.airfryer_last_done_ts'') | float(0)) > 0 }}'
+  actions:
+  - delay: 01:00:00
+  - action: notify.mobile_app_pixel_10_pro
+    continue_on_error: true
+    data:
+      message: clear_notification
+      data:
+        tag: kitchen_airfryer
+  - action: script.notify_ambient_hud
+    continue_on_error: true
+    data:
+      dismiss_id: kitchen_airfryer_hud

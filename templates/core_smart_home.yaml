@@ -175,6 +175,14 @@
            or (has_value('sensor.dwd_illuminance')
                and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1800)))) }}
 
+    - name: "Weekend Sunup Auto Light Suppress"
+      unique_id: weekend_sunup_auto_light_suppress
+      device_class: light
+      state: >
+        {{ is_state('binary_sensor.workday_sensor', 'off')
+           and is_state('sun.sun', 'above_horizon')
+           and (state_attr('sun.sun', 'elevation') | float(-10) > 3) }}
+
     - name: "Solar Heat Load High"
       unique_id: solar_heat_load_high
       device_class: heat
