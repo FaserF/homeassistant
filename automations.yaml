@@ -136,7 +136,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.regal''] | select(''has_value'') | list }}'
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.regal'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
       - condition: state
         entity_id: binary_sensor.nintendo_switch_game_running
@@ -2688,6 +2688,13 @@
         continue_on_error: true
         data:
           dismiss_id: kitchen_airfryer_hud
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: clear
       - action: button.press
         continue_on_error: true
         target:
@@ -4495,6 +4502,14 @@
             title: ⏹️ Aus
           inline_keyboard:
           - ⏹️ Warmhalten beenden:/rice_cooker_off
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: info
+            duration_s: 300
       - if:
         - condition: state
           entity_id: binary_sensor.fabian_home
@@ -4607,6 +4622,8 @@
     - end
     - Finished
     - finished
+    - cooked
+    - Cooked
     - keep_warm
     - 'off'
     - 'Off'
@@ -4774,11 +4791,20 @@
           cooldown_minutes: 10
           category: kitchen
           pixel_push: true
+          pixel_high_priority: true
           pixel_group: haushalt_kueche
           pixel_timeout: 3600
           pixel_actions:
           - action: AIRFRYER_DONE_ACK
             title: ✅ Erledigt
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: info
+            duration_s: 300
       - if:
         - condition: state
           entity_id: binary_sensor.fabian_home
@@ -4795,6 +4821,7 @@
           title: 🍟 Airfryer
           message: Essen ist fertig!
           duration_s: 20
+          post_system_notification: true
     - conditions:
       - condition: trigger
         id: done_ack_px
@@ -4809,10 +4836,25 @@
         continue_on_error: true
         data:
           dismiss_id: kitchen_airfryer_hud
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: clear
     - conditions:
       - condition: trigger
         id: fault
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            duration_s: 300
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -4856,6 +4898,13 @@
         continue_on_error: true
         data:
           dismiss_id: kitchen_airfryer_hud
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: clear
       - action: button.press
         continue_on_error: true
         target:
@@ -4948,8 +4997,8 @@
             entity_id: switch.dmaker_p18_5e53_brightness
   max: 5
 - id: shelly_3em_power_anomaly_guard
-  alias: 'Energie: Shelly Pro 3EM Leistungs-Anomalie Wächter'
-  description: Überwacht Spitzenlast (>3500 W) und ungewöhnliche Abwesend-Grundlast (per UI-Helfer) inkl. Phasen-Aufschlüsselung A/B/C.
+  alias: 'Energie: Shelly Pro 3EM & Wohnung Leistungs-Anomalie Wächter'
+  description: Überwacht Haus-Spitzenlast (>3500 W) am Shelly 3EM und Fabians Abwesend-Grundlast getrennt vom Vermieter (Tasmota + Powercalc).
   mode: single
   triggers:
   - trigger: numeric_state
@@ -4959,7 +5008,7 @@
       minutes: 10
     id: high_load
   - trigger: numeric_state
-    entity_id: sensor.shellypro3em_007007427c18_leistung
+    entity_id: sensor.fabian_wohnung_leistung
     above: input_number.smart_shelly_away_watts
     for:
       minutes: 20
@@ -4970,23 +5019,39 @@
   actions:
   - variables:
       total_w: '{{ states(''sensor.shellypro3em_007007427c18_leistung'') | float(0) | round(0) }}'
+      fabian_w: '{{ states(''sensor.fabian_wohnung_leistung'') | float(0) | round(0) }}'
+      rest_w: '{{ states(''sensor.vermieter_und_haus_rest_leistung'') | float(0) | round(0) }}'
       phase_info: 'L1: {{ states(''sensor.shellypro3em_007007427c18_phase_a_leistung'') | float(0) | round(0) }} W | L2: {{ states(''sensor.shellypro3em_007007427c18_phase_b_leistung'')
         | float(0) | round(0) }} W | L3: {{ states(''sensor.shellypro3em_007007427c18_phase_c_leistung'') | float(0) | round(0) }} W'
-      active_consumers: '{% set c = [] %}{% if (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0)) >= 25 %}{% set c = c + [''Schreibtisch
+      active_consumers: '{% set c = [] %}{% if (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0)) >= 20 %}{% set c = c + [''Schreibtisch
         '' ~ (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0) | round(0)) ~ '' W''] %}{% endif %}{% if (states(''sensor.keller_steckdose_energy_power'')
         | float(0)) >= 15 %}{% set c = c + [''Keller/Waschmaschine '' ~ (states(''sensor.keller_steckdose_energy_power'') | float(0) | round(0))
-        ~ '' W''] %}{% endif %}{% if is_state(''switch.fernseher'', ''on'') %}{% set c = c + [''Wohnzimmer TV''] %}{% endif %}{% if is_state(''switch.schlafzimmer_schreibtisch_drucker'',
-        ''on'') %}{% set c = c + [''Drucker''] %}{% endif %}{{ c | join('', '') if c else ''Keine bekannten Großverbraucher erkannt'' }}'
+        ~ '' W''] %}{% endif %}{% if (states(''sensor.wohnzimmer_power_2'') | float(0)) >= 10 %}{% set c = c + [''Wohnzimmer '' ~ (states(''sensor.wohnzimmer_power_2'')
+        | float(0) | round(0)) ~ '' W''] %}{% endif %}{% if (states(''sensor.schlafzimmer_geschatzt_power'') | float(0)) >= 10 %}{% set c = c + [''SZ gesch.
+        '' ~ (states(''sensor.schlafzimmer_geschatzt_power'') | float(0) | round(0)) ~ '' W''] %}{% endif %}{% if (states(''sensor.kuche_haushalt_power'')
+        | float(0)) >= 10 %}{% set c = c + [''Küche '' ~ (states(''sensor.kuche_haushalt_power'') | float(0) | round(0)) ~ '' W''] %}{% endif %}{% if
+        (states(''sensor.netzwerk_ax3600_power'') | float(0)) >= 5 %}{% set c = c + [''Netzwerk '' ~ (states(''sensor.netzwerk_ax3600_power'') | float(0)
+        | round(0)) ~ '' W''] %}{% endif %}{{ c | join('', '') if c else ''Keine großen Verbraucher erkannt'' }}'
   - choose:
     - conditions:
       - condition: trigger
         id: high_load
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            duration_s: 300
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
-          title: ⚡ Hoher Stromverbrauch
-          message: 'Shelly 3EM meldet seit 10 Min. {{ total_w }} W ({{ phase_info }}).
+          title: ⚡ Hoher Stromverbrauch (Haus)
+          message: 'Haus (Shelly 3EM): {{ total_w }} W ({{ phase_info }}).
+
+            🏠 Fabian: <b>{{ fabian_w }} W</b> | Rest/Vermieter: <b>{{ rest_w }} W</b>
 
             🔎 Verbraucher: <b>{{ active_consumers }}</b>'
           urgent: false
@@ -5007,11 +5072,19 @@
         entity_id: binary_sensor.schlafzimmer_pc_active
         state: 'off'
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            duration_s: 300
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
           title: ⚡ Ungewöhnliche Grundlast (Abwesend)
-          message: 'Niemand zu Hause & PC aus, aber Shelly 3EM misst {{ total_w }} W seit 20 Min. ({{ phase_info }}).
+          message: 'Niemand zu Hause & PC aus, aber Fabians Wohnung zieht <b>{{ fabian_w }} W</b> seit 20 Min. (Haus gesamt: {{ total_w }} W, Rest/Vermieter: {{ rest_w }} W).
 
             🔎 Verbraucher: <b>{{ active_consumers }}</b>'
           tag: power_anomaly
@@ -9275,6 +9348,14 @@
           - 0
           - 220
           - 120
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: info
+            duration_s: 300
       - if:
         - condition: state
           entity_id: binary_sensor.fabian_home
@@ -10909,7 +10990,7 @@
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.regal''] | select(''has_value'') | list }}'
+        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.regal'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - variables:
         wz_open_targets: '{% set shaded = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | list %}{% set ns = namespace(t=[]) %}{% for c in [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts''] %}{% if c not in shaded and (state_attr(c, ''current_position'') | int(0)) < 90 %}{% set ns.t = ns.t + [c] %}{% endif %}{% endfor %}{{ ns.t }}'
     - if:
@@ -10969,3 +11050,32 @@
     continue_on_error: true
     data:
       dismiss_id: kitchen_airfryer_hud
+  - action: script.turn_on
+    continue_on_error: true
+    target:
+      entity_id: script.ax3600_led_notify
+    data:
+      variables:
+        level: clear
+- id: ax3600_led_default_off_guard
+  alias: 'Netzwerk: AX3600 Benachrichtigungs-LEDs Standard AUS'
+  description: Stellt sicher, dass die blauen und gelben OpenWrt-AX3600-LEDs unter dem TV nach Boot, bei Ruhezeit oder Schlafmodus immer ausgeschaltet sind.
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.ha_boot_settled
+    to: 'on'
+  - trigger: state
+    entity_id: binary_sensor.quiet_hours_active
+    to: 'on'
+  - trigger: state
+    entity_id: binary_sensor.fabian_sleeping
+    to: 'on'
+  actions:
+  - action: script.turn_on
+    continue_on_error: true
+    target:
+      entity_id: script.ax3600_led_notify
+    data:
+      variables:
+        level: clear

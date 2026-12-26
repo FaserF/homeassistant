@@ -19,6 +19,41 @@
           0
         {% endif %}
 
+    - name: "Fabian Wohnung Leistung"
+      unique_id: fabian_wohnung_leistung
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:home-lightning-bolt
+      state: >
+        {% set desk = states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) %}
+        {% set keller = states('sensor.keller_steckdose_energy_power') | float(0) %}
+        {% set pc = states('sensor.fabian_powercalc_gesamt_power') | float(0) %}
+        {{ (desk + keller + pc) | round(1) }}
+
+    - name: "Vermieter & Haus Rest Leistung"
+      unique_id: vermieter_und_haus_rest_leistung
+      unit_of_measurement: "W"
+      device_class: power
+      state_class: measurement
+      icon: mdi:home-group
+      state: >
+        {% set total = states('sensor.shellypro3em_007007427c18_leistung') | float(0) %}
+        {% set fabian = states('sensor.fabian_wohnung_leistung') | float(0) %}
+        {{ [0, total - fabian] | max | round(1) }}
+
+    - name: "Fabian Wohnung Energie Heute"
+      unique_id: fabian_wohnung_energie_heute
+      unit_of_measurement: "kWh"
+      device_class: energy
+      state_class: total_increasing
+      icon: mdi:lightning-bolt-outline
+      state: >
+        {% set desk = states('sensor.schlafzimmer_schreibtisch_energy_today') | float(0) %}
+        {% set keller = states('sensor.keller_steckdose_energy_today') | float(0) %}
+        {% set pc = states('sensor.fabian_powercalc_gesamt_energy_daily') | float(0) %}
+        {{ (desk + keller + pc) | round(3) }}
+
     - name: "Keller Waschmaschine Status"
       unique_id: keller_waschmaschine_status
       icon: mdi:washing-machine

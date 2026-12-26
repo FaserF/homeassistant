@@ -506,6 +506,12 @@ notify_hermes_smart:
       default: false
       selector:
         boolean: {}
+    pixel_high_priority:
+      name: High Priority Android Push (wake Doze immediately)
+      required: false
+      default: false
+      selector:
+        boolean: {}
     pixel_vibration:
       name: Optional Android Vibration Pattern (e.g. "100,100,300")
       required: false
@@ -618,6 +624,7 @@ notify_hermes_smart:
             fallback_text: "{{ message }}"
           response_variable: ai_res
     - variables:
+        owner_chat_id: !secret telegram_chat_fabian
         eff_message: >-
           {% if ai_res is defined and ai_res is mapping and (ai_res.get('text', '') | string | trim | length) >= 10 %}
             {{ ai_res.get('text') }}
@@ -659,8 +666,11 @@ notify_hermes_smart:
           {% else %}
             {{ eff_tier == 'normal' }}
           {% endif %}
-        target_chat: "{{ (chat_id | default('[REDACTED_SECRET]', true)) | string | trim }}"
-        is_fabian_dm: "{{ target_chat in ['[REDACTED_SECRET]', '649657901', ''] }}"
+        target_chat: >-
+          {% set raw = (chat_id | default('', true)) | string | trim %}
+          {% if raw == '' or raw | lower == 'fabian' %}{{ owner_chat_id | string }}
+          {% else %}{{ raw }}{% endif %}
+        is_fabian_dm: "{{ target_chat in [owner_chat_id | string, 'fabian', ''] }}"
         target_thread: "{{ topic_map.get(topic | default('smarthome', true), '305748') if is_fabian_dm else '' }}"
         silent_mode: >-
           {% if disable_notification is defined and disable_notification is not none %}
@@ -717,7 +727,7 @@ notify_hermes_smart:
           {% set p = {
             'message': eff_message,
             'title': title | default('', true),
-            'chat_id': target_chat if target_chat else '[REDACTED_SECRET]',
+            'chat_id': (target_chat | int) if (target_chat | string).lstrip('-').isdigit() else (owner_chat_id | int),
             'topic': topic | default('smarthome', true),
             'triage_tier': eff_tier,
             'parse_mode': eff_parse_mode,
@@ -838,9 +848,9 @@ notify_hermes_smart:
             'channel': 'Sicherheit & Alarm' if eff_urgent else pixel_group_label,
             'notification_icon': (pixel_icon | default('', true) | string | trim) or pixel_group_icon,
             'color': pixel_group_color,
-            'importance': 'high' if eff_urgent else ('low' if silent_mode else 'default'),
-            'ttl': 0 if eff_urgent else 3600,
-            'priority': 'high' if eff_urgent else 'normal',
+            'importance': 'high' if (eff_urgent or (pixel_high_priority | default(false) | bool)) else ('low' if silent_mode else 'default'),
+            'ttl': 0 if (eff_urgent or (pixel_high_priority | default(false) | bool)) else 3600,
+            'priority': 'high' if (eff_urgent or (pixel_high_priority | default(false) | bool)) else 'normal',
             'clickAction': eff_pixel_url,
             'url': eff_pixel_url,
             'alert_once': pixel_alert_once | default(true) | bool,
@@ -1171,7 +1181,7 @@ announce_google_home_smart:
     - parallel:
         - if:
             - condition: template
-              value_template: "{{ use_wz and has_value('media_player.wohnzimmer_wohnzimmer_uhr_2') and (is_urg or not is_state('media_player.wohnzimmer_wohnzimmer_uhr_2', 'playing')) }}"
+              value_template: "{{ use_wz and has_value('media_player.wohnzimmer_wohnzimmer_uhr') and (is_urg or not is_state('media_player.wohnzimmer_wohnzimmer_uhr', 'playing')) }}"
           then:
             - variables:
                 prev_wz: "{{ states('number.wohnzimmer_uhr_lautsprecher_lautstarke') | float(-1) }}"
@@ -1190,16 +1200,16 @@ announce_google_home_smart:
               target:
                 entity_id: tts.google_de_de
               data:
-                media_player_entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
+                media_player_entity_id: media_player.wohnzimmer_wohnzimmer_uhr
                 message: "{{ message }}"
             - if:
                 - condition: template
                   value_template: "{{ has_value('number.wohnzimmer_uhr_lautsprecher_lautstarke') and prev_wz >= 0 }}"
               then:
-                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr_2') in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr') in ['playing', 'buffering'] }}"
                   timeout: "00:00:04"
                   continue_on_timeout: true
-                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr_2') not in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.wohnzimmer_wohnzimmer_uhr') not in ['playing', 'buffering'] }}"
                   timeout: "00:00:20"
                   continue_on_timeout: true
                 - action: number.set_value
@@ -1210,7 +1220,7 @@ announce_google_home_smart:
                     value: "{{ prev_wz }}"
         - if:
             - condition: template
-              value_template: "{{ use_sz and has_value('media_player.schlafzimmer_schlafzimmer_audio') and (is_urg or not is_state('media_player.schlafzimmer_schlafzimmer_audio', 'playing')) }}"
+              value_template: "{{ use_sz and has_value('media_player.schlafzimmer') and (is_urg or not is_state('media_player.schlafzimmer', 'playing')) }}"
           then:
             - variables:
                 prev_sz: "{{ states('number.schlafzimmer_audio_lautsprecher_lautstarke') | float(-1) }}"
@@ -1229,16 +1239,16 @@ announce_google_home_smart:
               target:
                 entity_id: tts.google_de_de
               data:
-                media_player_entity_id: media_player.schlafzimmer_schlafzimmer_audio
+                media_player_entity_id: media_player.schlafzimmer
                 message: "{{ message }}"
             - if:
                 - condition: template
                   value_template: "{{ has_value('number.schlafzimmer_audio_lautsprecher_lautstarke') and prev_sz >= 0 }}"
               then:
-                - wait_template: "{{ states('media_player.schlafzimmer_schlafzimmer_audio') in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.schlafzimmer') in ['playing', 'buffering'] }}"
                   timeout: "00:00:04"
                   continue_on_timeout: true
-                - wait_template: "{{ states('media_player.schlafzimmer_schlafzimmer_audio') not in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.schlafzimmer') not in ['playing', 'buffering'] }}"
                   timeout: "00:00:20"
                   continue_on_timeout: true
                 - action: number.set_value
@@ -1249,7 +1259,7 @@ announce_google_home_smart:
                     value: "{{ prev_sz }}"
         - if:
             - condition: template
-              value_template: "{{ use_ku and has_value('media_player.kuche_lautsprecher_3') and (is_urg or not is_state('media_player.kuche_lautsprecher_3', 'playing')) }}"
+              value_template: "{{ use_ku and has_value('media_player.kuche_kuche_lautsprecher') and (is_urg or not is_state('media_player.kuche_kuche_lautsprecher', 'playing')) }}"
           then:
             - variables:
                 prev_ku: "{{ states('number.kuche_lautsprecher_lautsprecher_lautstarke_2') | float(-1) }}"
@@ -1268,16 +1278,16 @@ announce_google_home_smart:
               target:
                 entity_id: tts.google_de_de
               data:
-                media_player_entity_id: media_player.kuche_lautsprecher_3
+                media_player_entity_id: media_player.kuche_kuche_lautsprecher
                 message: "{{ message }}"
             - if:
                 - condition: template
                   value_template: "{{ has_value('number.kuche_lautsprecher_lautsprecher_lautstarke_2') and prev_ku >= 0 }}"
               then:
-                - wait_template: "{{ states('media_player.kuche_lautsprecher_3') in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.kuche_kuche_lautsprecher') in ['playing', 'buffering'] }}"
                   timeout: "00:00:04"
                   continue_on_timeout: true
-                - wait_template: "{{ states('media_player.kuche_lautsprecher_3') not in ['playing', 'buffering'] }}"
+                - wait_template: "{{ states('media_player.kuche_kuche_lautsprecher') not in ['playing', 'buffering'] }}"
                   timeout: "00:00:20"
                   continue_on_timeout: true
                 - action: number.set_value
@@ -1401,7 +1411,7 @@ notify_ambient_hud:
     - if:
         - condition: template
           value_template: >-
-            {{ has_value('notify.wohnzimmer_tv_benachrichtigung')
+            {{ states('notify.wohnzimmer_tv_benachrichtigung') not in ['unavailable', 'none', '']
                and (is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
                     or is_state('binary_sensor.wohnzimmer_tv_active', 'on')) }}
       then:
@@ -1416,7 +1426,7 @@ notify_ambient_hud:
         - condition: template
           value_template: >-
             {{ (pixel_toast | default(false) | bool)
-               and has_value('notify.pixel_10_pro_benachrichtigung')
+               and states('notify.pixel_10_pro_benachrichtigung') not in ['unavailable', 'none', '']
                and is_state('binary_sensor.pixel_10_pro_interactive', 'on') }}
       then:
         - action: notify.send_message
@@ -1827,6 +1837,46 @@ apply_smart_lighting_context:
                   data:
                     brightness_pct: "{{ tv_bri | int }}"
                     hs_color: "{{ accent_hs }}"
+            - if:
+                - condition: template
+                  value_template: "{{ has_value('light.wohnzimmer_uhr') }}"
+              then:
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ m in ['sleep', 'off'] }}"
+                      sequence:
+                        - action: light.turn_off
+                          continue_on_error: true
+                          target:
+                            entity_id: light.wohnzimmer_uhr
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ m == 'cinema' }}"
+                      sequence:
+                        - action: light.turn_on
+                          continue_on_error: true
+                          target:
+                            entity_id: light.wohnzimmer_uhr
+                          data:
+                            brightness_pct: 12
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ m in ['screensaver', 'pause'] }}"
+                      sequence:
+                        - action: light.turn_on
+                          continue_on_error: true
+                          target:
+                            entity_id: light.wohnzimmer_uhr
+                          data:
+                            brightness_pct: 25
+                  default:
+                    - action: light.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: light.wohnzimmer_uhr
+                      data:
+                        brightness_pct: 40
             - action: adaptive_lighting.set_manual_control
               continue_on_error: true
               data:
@@ -2016,6 +2066,7 @@ execute_night_shutdown:
             'light.stehlampe_esstisch',
             'light.fernseher_leds',
             'light.regal',
+            'light.wohnzimmer_uhr',
             'light.stehlampe_schlafzimmer',
             'light.yeelink_bslamp2_22e2_light',
             'light.bett_gluhbirne',
@@ -2691,3 +2742,106 @@ kitchen_done_tv_pause_and_announce:
         allow_during_cinema: "{{ allow_cin }}"
         urgent: "{{ is_urg }}"
         target_rooms: "{{ chosen_rooms }}"
+
+ax3600_led_notify:
+  alias: "AX3600 Benachrichtigungs-LEDs (Wohnzimmer unter TV)"
+  description: "Steuert die blauen (Info) und gelben (Warnung) OpenWrt-AX3600-LEDs unter dem TV. Standardzustand ist immer AUS."
+  mode: restart
+  fields:
+    level:
+      name: Level
+      required: false
+      default: info
+      selector:
+        select:
+          options:
+            - info
+            - warning
+            - clear
+    duration_s:
+      name: Leuchtdauer (Sekunden, 0 = dauerhaft bis clear)
+      required: false
+      default: 120
+      selector:
+        number:
+          min: 0
+          max: 3600
+    pulses:
+      name: Blink-Impulse zu Beginn
+      required: false
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 10
+    urgent:
+      name: Dringend (Ruhezeiten/Schlaf ignorieren)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+  sequence:
+    - variables:
+        lvl: "{{ (level | default('info', true)) | string | lower | trim }}"
+        dur: "{{ duration_s | default(120, true) | int(120) }}"
+        cnt: "{{ pulses | default(3, true) | int(3) }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+        all_leds:
+          - light.wohnzimmer_xiaomi_ax3600_led_blue_network
+          - light.wohnzimmer_xiaomi_ax3600_led_blue_system
+          - light.wohnzimmer_xiaomi_ax3600_led_yellow_network
+          - light.wohnzimmer_xiaomi_ax3600_led_yellow_system
+        target_leds: "{{ ['light.wohnzimmer_xiaomi_ax3600_led_yellow_network', 'light.wohnzimmer_xiaomi_ax3600_led_yellow_system'] if lvl == 'warning' else ['light.wohnzimmer_xiaomi_ax3600_led_blue_network', 'light.wohnzimmer_xiaomi_ax3600_led_blue_system'] }}"
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: "{{ all_leds | select('has_value') | list }}"
+    - if:
+        - condition: template
+          value_template: "{{ lvl == 'clear' }}"
+      then:
+        - stop: "ax3600_leds_cleared"
+    - condition: template
+      value_template: >-
+        {{ is_urg
+           or (is_state('binary_sensor.quiet_hours_active', 'off')
+               and is_state('binary_sensor.fabian_sleeping', 'off')
+               and is_state('binary_sensor.fabian_home', 'on')) }}
+    - if:
+        - condition: template
+          value_template: "{{ cnt > 0 }}"
+      then:
+        - repeat:
+            count: "{{ cnt }}"
+            sequence:
+              - action: light.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ target_leds | select('has_value') | list }}"
+              - delay:
+                  milliseconds: 600
+              - action: light.turn_off
+                continue_on_error: true
+                target:
+                  entity_id: "{{ target_leds | select('has_value') | list }}"
+              - delay:
+                  milliseconds: 400
+    - if:
+        - condition: template
+          value_template: "{{ dur == 0 }}"
+      then:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: "{{ target_leds | select('has_value') | list }}"
+      else:
+        - action: light.turn_on
+          continue_on_error: true
+          target:
+            entity_id: "{{ target_leds | select('has_value') | list }}"
+        - delay:
+            seconds: "{{ dur }}"
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: "{{ all_leds | select('has_value') | list }}"
