@@ -5020,7 +5020,7 @@
   - variables:
       total_w: '{{ states(''sensor.shellypro3em_007007427c18_leistung'') | float(0) | round(0) }}'
       fabian_w: '{{ states(''sensor.fabian_wohnung_leistung'') | float(0) | round(0) }}'
-      rest_w: '{{ states(''sensor.vermieter_und_haus_rest_leistung'') | float(0) | round(0) }}'
+      rest_w: '{{ states(''sensor.vermieter_haus_rest_leistung'') | float(0) | round(0) }}'
       phase_info: 'L1: {{ states(''sensor.shellypro3em_007007427c18_phase_a_leistung'') | float(0) | round(0) }} W | L2: {{ states(''sensor.shellypro3em_007007427c18_phase_b_leistung'')
         | float(0) | round(0) }} W | L3: {{ states(''sensor.shellypro3em_007007427c18_phase_c_leistung'') | float(0) | round(0) }} W'
       active_consumers: '{% set c = [] %}{% if (states(''sensor.schlafzimmer_schreibtisch_energy_power'') | float(0)) >= 20 %}{% set c = c + [''Schreibtisch
