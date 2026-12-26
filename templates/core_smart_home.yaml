@@ -136,14 +136,13 @@
       unique_id: schlafzimmer_pc_active
       device_class: running
       state: >
+        {% set desk_powered = is_state('switch.schlafzimmer_schreibtisch_strom_schreibtisch', 'on')
+           and has_value('sensor.schlafzimmer_schreibtisch_energy_power')
+           and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) >= 20) %}
         {{ is_state('device_tracker.fabian_pc_lan_fabian_pc_lan', 'home')
            or is_state('binary_sensor.fabian_pc_connected_to_control', 'on')
            or is_state('device_tracker.c_pf3d4g7l_c_pf3d4g7l', 'home')
-           or is_state('device_tracker.lenovo', 'home')
-           or (is_state('switch.schlafzimmer_schreibtisch_strom_schreibtisch', 'on')
-               and has_value('sensor.schlafzimmer_schreibtisch_energy_power')
-               and (states('sensor.schlafzimmer_schreibtisch_energy_power') | float(0) >= 20))
-           or is_state('switch.fabian_gaming_pc_display_power', 'on') }}
+           or desk_powered }}
 
     - name: "Schlafzimmer TV Active"
       unique_id: schlafzimmer_tv_active

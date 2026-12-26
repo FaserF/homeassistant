@@ -1467,13 +1467,16 @@
         value: ''
 - id: smart_covers_evening_and_sunset
   alias: 'Smart Covers: Sonnenuntergang & Abendschluss (Licht-Übergabe)'
-  description: Senkt offene Rollläden (>25%) zum Sonnenuntergang sanft ab und schließt alle verbleibenden Rollläden abends mit Licht-Übergabe.
+  description: Senkt offene Rollläden (>25%) zum Sonnenuntergang (frühestens 17:10 Uhr) sanft ab und schließt alle verbleibenden Rollläden abends mit Licht-Übergabe.
   mode: queued
   max: 5
   triggers:
   - trigger: sun
     event: sunset
     offset: -00:15:00
+    id: sunset_pre
+  - trigger: time
+    at: '17:10:00'
     id: sunset_pre
   - trigger: sun
     event: sunset
@@ -1490,11 +1493,15 @@
   - condition: state
     entity_id: input_boolean.rolladen_ssot_active
     state: 'on'
+  - condition: template
+    value_template: '{{ now().strftime(''%H:%M'') >= ''17:10'' }}'
   actions:
   - choose:
     - conditions:
       - condition: trigger
         id: sunset_pre
+      - condition: template
+        value_template: '{{ is_state(''sun.sun'', ''below_horizon'') or (state_attr(''sun.sun'', ''elevation'') | float(10)) <= 4 }}'
       sequence:
       - if:
         - condition: state
@@ -1511,12 +1518,7 @@
             transition: 3
             force_override: true
       - repeat:
-          for_each:
-          - cover.wohnzimmer_links
-          - cover.wohnzimmer_rechts
-          - cover.schlafzimmer_gross
-          - cover.schlafzimmer_klein
-          - cover.kuche
+          for_each: '{{ [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.kuche''] + ([''cover.schlafzimmer_klein''] if is_state(''input_boolean.allow_schlafzimmer_klein_movement'', ''on'') else []) }}'
           sequence:
           - if:
             - condition: template
