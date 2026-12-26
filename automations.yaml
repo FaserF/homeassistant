@@ -4431,10 +4431,20 @@
     entity_id: select.careli_maf05a_d482_turn_pot
     to:
     - Turn Pot
+    - turn pot
     not_from:
     - unavailable
     - unknown
     id: turn_pot
+  - trigger: state
+    entity_id: sensor.careli_maf05a_d482_left_time
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    id: turn_pot_halftime
   - trigger: state
     entity_id: select.careli_maf05a_d482_turn_pot
     from:
@@ -4527,8 +4537,28 @@
           title: 🍟 Airfryer läuft
           message: '{{ states(''number.careli_maf05a_d482_target_temperature'') }} °C · {{ states(''sensor.careli_maf05a_d482_left_time'') }} Min. verbleibend'
     - conditions:
-      - condition: trigger
-        id: turn_pot
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: turn_pot
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: turn_pot_halftime
+          - condition: state
+            entity_id: sensor.careli_maf05a_d482_air_fryer
+            state:
+            - cooking
+            - Cooking
+          - condition: state
+            entity_id: switch.careli_maf05a_d482_turn_pot_cfg
+            state: 'on'
+          - condition: template
+            value_template: >-
+              {% set target = states('number.careli_maf05a_d482_target_time') | int(0) %}
+              {% set left = states('sensor.careli_maf05a_d482_left_time') | int(-1) %}
+              {% set prev = trigger.from_state.state | int(-1) if trigger.from_state is not none else -1 %}
+              {{ target >= 6 and left == ((target / 2) | round(0, 'floor') | int) and prev > left }}
       sequence:
       - action: script.notify_hermes_smart
         data:
