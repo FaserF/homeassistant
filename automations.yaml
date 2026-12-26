@@ -4548,15 +4548,25 @@
   mode: queued
   triggers:
   - trigger: state
+    entity_id: sensor.careli_maf05a_d482_air_fryer
+    to:
+    - cooking
+    - Cooking
+    id: started
+  - trigger: state
     entity_id: select.careli_maf05a_d482_turn_pot
-    to: Turn Pot
+    to:
+    - Turn Pot
+    - turn pot
     not_from:
     - unavailable
     - unknown
     id: turn_pot
   - trigger: state
     entity_id: select.careli_maf05a_d482_turn_pot
-    from: Turn Pot
+    from:
+    - Turn Pot
+    - turn pot
     not_to:
     - unavailable
     - unknown
@@ -4578,9 +4588,14 @@
     - cooking
     to:
     - Standby
+    - standby
     - End
+    - end
     - Finished
+    - finished
     - keep_warm
+    - 'off'
+    - 'Off'
     id: finished_state
   - trigger: state
     entity_id: sensor.careli_maf05a_d482_device_fault
@@ -4591,6 +4606,7 @@
     - unavailable
     - unknown
     - No Faults
+    - no faults
     - '0'
     - none
     - ''
@@ -4622,6 +4638,16 @@
         user_id: '{{ trigger.event.data.get(''user_id'', '''') | string }}'
       response_variable: tg_sender
   - choose:
+    - conditions:
+      - condition: trigger
+        id: started
+      sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          notice_id: kitchen_airfryer_hud
+          title: 🍟 Airfryer läuft
+          message: '{{ states(''number.careli_maf05a_d482_target_temperature'') }} °C · {{ states(''sensor.careli_maf05a_d482_left_time'') }} Min. verbleibend'
     - conditions:
       - condition: trigger
         id: turn_pot
