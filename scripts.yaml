@@ -2452,6 +2452,26 @@ smart_urgent_alert:
         - condition: template
           value_template: "{{ home_or_guest }}"
       then:
+        - action: script.turn_on
+          continue_on_error: true
+          target:
+            entity_id: script.ax3600_led_notify
+          data:
+            variables:
+              level: "{{ 'warning' if is_doorbell else 'info' }}"
+              channel: "{{ 'both' if is_doorbell else 'network' }}"
+              pulses: "{{ 5 if is_doorbell else 4 }}"
+              duration_s: 45
+              urgent: "{{ is_doorbell }}"
+        - action: script.turn_on
+          continue_on_error: true
+          target:
+            entity_id: script.led_stehlampe_pulse
+          data:
+            variables:
+              hs_color: "{{ [38, 100] if is_doorbell else [195, 95] }}"
+              pulses: "{{ 3 if is_doorbell else 2 }}"
+              urgent: "{{ is_doorbell }}"
         - if:
             - condition: template
               value_template: "{{ pause_media | default(true) | bool }}"
@@ -2573,6 +2593,13 @@ smart_urgent_alert_end:
       default: true
       selector: { boolean: {} }
   sequence:
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.ax3600_led_notify
+      data:
+        variables:
+          level: clear
     - action: script.notify_ambient_hud
       continue_on_error: true
       data:
@@ -2730,7 +2757,7 @@ kitchen_done_tv_pause_and_announce:
 
 ax3600_led_notify:
   alias: "AX3600 Benachrichtigungs-LEDs (Wohnzimmer unter TV)"
-  description: "Steuert die blauen (Info) und gelben (Warnung) OpenWrt-AX3600-LEDs unter dem TV. Standardzustand ist immer AUS."
+  description: "Steuert die blauen (Info) und gelben (Warnung) OpenWrt-AX3600-LEDs unter dem TV (Kanal: both/system/network). Standardzustand ist immer AUS."
   mode: restart
   fields:
     level:
@@ -2743,6 +2770,16 @@ ax3600_led_notify:
             - info
             - warning
             - clear
+    channel:
+      name: LED-Kanal (both, system oder network)
+      required: false
+      default: both
+      selector:
+        select:
+          options:
+            - both
+            - system
+            - network
     duration_s:
       name: Leuchtdauer (Sekunden, 0 = dauerhaft bis clear)
       required: false
@@ -2768,6 +2805,7 @@ ax3600_led_notify:
   sequence:
     - variables:
         lvl: "{{ (level | default('info', true)) | string | lower | trim }}"
+        chn: "{{ (channel | default('both', true)) | string | lower | trim }}"
         dur: "{{ duration_s | default(120, true) | int(120) }}"
         cnt: "{{ pulses | default(3, true) | int(3) }}"
         is_urg: "{{ urgent | default(false) | bool }}"
@@ -2776,7 +2814,24 @@ ax3600_led_notify:
           - light.wohnzimmer_xiaomi_ax3600_led_blue_system
           - light.wohnzimmer_xiaomi_ax3600_led_yellow_network
           - light.wohnzimmer_xiaomi_ax3600_led_yellow_system
-        target_leds: "{{ ['light.wohnzimmer_xiaomi_ax3600_led_yellow_network', 'light.wohnzimmer_xiaomi_ax3600_led_yellow_system'] if lvl == 'warning' else ['light.wohnzimmer_xiaomi_ax3600_led_blue_network', 'light.wohnzimmer_xiaomi_ax3600_led_blue_system'] }}"
+        target_leds: >-
+          {% if lvl == 'warning' %}
+            {% if chn == 'system' %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_yellow_system'] }}
+            {% elif chn == 'network' %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_yellow_network'] }}
+            {% else %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_yellow_network', 'light.wohnzimmer_xiaomi_ax3600_led_yellow_system'] }}
+            {% endif %}
+          {% else %}
+            {% if chn == 'system' %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_blue_system'] }}
+            {% elif chn == 'network' %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_blue_network'] }}
+            {% else %}
+              {{ ['light.wohnzimmer_xiaomi_ax3600_led_blue_network', 'light.wohnzimmer_xiaomi_ax3600_led_blue_system'] }}
+            {% endif %}
+          {% endif %}
     - action: light.turn_off
       continue_on_error: true
       target:
@@ -2830,3 +2885,95 @@ ax3600_led_notify:
           continue_on_error: true
           target:
             entity_id: "{{ all_leds | select('has_value') | list }}"
+
+led_stehlampe_pulse:
+  alias: "LED Stehlampe: Temporärer Farb-Impuls mit Szenen-Restore"
+  description: "Speichert den aktuellen Zustand von light.led_stehlampe, pulsiert kurz in der gewünschten HS-Farbe und stellt den Ursprungszustand sauber wieder her."
+  mode: restart
+  fields:
+    hs_color:
+      name: HS-Farbe [Hue 0-360, Sat 0-100]
+      required: false
+      default: [30, 100]
+      selector:
+        object: {}
+    brightness_pct:
+      name: Helligkeit (%)
+      required: false
+      default: 85
+      selector:
+        number:
+          min: 20
+          max: 100
+    pulses:
+      name: Anzahl Impulse
+      required: false
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 5
+    pulse_ms:
+      name: Impulsdauer (ms)
+      required: false
+      default: 650
+      selector:
+        number:
+          min: 250
+          max: 2000
+    urgent:
+      name: Dringend (Ruhezeiten/Schlaf ignorieren)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+  sequence:
+    - variables:
+        target_hs: "{{ hs_color | default([30, 100], true) }}"
+        bri: "{{ brightness_pct | default(85, true) | int(85) }}"
+        cnt: "{{ pulses | default(2, true) | int(2) }}"
+        p_ms: "{{ pulse_ms | default(650, true) | int(650) }}"
+        is_urg: "{{ urgent | default(false) | bool }}"
+    - condition: template
+      value_template: >-
+        {{ has_value('light.led_stehlampe')
+           and (is_state('binary_sensor.fabian_home', 'on')
+                or (is_urg and is_state('input_boolean.gast_modus', 'on')))
+           and (is_urg
+                or (is_state('binary_sensor.quiet_hours_active', 'off')
+                    and is_state('binary_sensor.fabian_sleeping', 'off'))) }}
+    - action: scene.create
+      continue_on_error: true
+      data:
+        scene_id: led_stehlampe_pre_pulse
+        snapshot_entities:
+          - light.led_stehlampe
+    - repeat:
+        count: "{{ cnt }}"
+        sequence:
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.led_stehlampe
+            data:
+              hs_color: "{{ target_hs }}"
+              brightness_pct: "{{ bri }}"
+              transition: 0.2
+          - delay:
+              milliseconds: "{{ p_ms }}"
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.led_stehlampe
+            data:
+              hs_color: "{{ target_hs }}"
+              brightness_pct: 20
+              transition: 0.2
+          - delay:
+              milliseconds: 350
+    - action: scene.turn_on
+      continue_on_error: true
+      target:
+        entity_id: scene.led_stehlampe_pre_pulse
+      data:
+        transition: 0.5

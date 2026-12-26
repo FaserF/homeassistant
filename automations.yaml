@@ -3192,6 +3192,17 @@
             notice_id: night_sweep_warn
             duration_s: 25
             urgent: false
+        - action: script.turn_on
+          continue_on_error: true
+          target:
+            entity_id: script.ax3600_led_notify
+          data:
+            variables:
+              level: info
+              channel: both
+              pulses: 2
+              duration_s: 15
+              urgent: false
         - delay:
             minutes: 20
         - condition: state
@@ -5272,10 +5283,32 @@
           urgent: true
           title: 🔥 Shisha
           message: Kohlen fertig! Anzünder AUS!
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.led_stehlampe_pulse
+        data:
+          variables:
+            hs_color:
+            - 0
+            - 100
+            pulses: 3
+            urgent: true
     - conditions:
       - condition: trigger
         id: nag_fired
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.led_stehlampe_pulse
+        data:
+          variables:
+            hs_color:
+            - 0
+            - 100
+            pulses: 3
+            urgent: true
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
@@ -6868,6 +6901,17 @@
       - condition: template
         value_template: '{{ cmd == ''/agy_resume'' }}'
       sequence:
+      - action: input_boolean.turn_off
+        continue_on_error: true
+        target:
+          entity_id: input_boolean.agy_led_alert_active
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: clear
       - action: agy_headless.resume_task
         continue_on_error: true
       - action: script.notify_hermes_smart
@@ -7428,6 +7472,17 @@
       - condition: trigger
         id: openwrt_down
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            channel: network
+            pulses: 5
+            duration_s: 1800
+            urgent: false
       - if:
         - condition: template
           value_template: '{{ has_value(''binary_sensor.fritz_box_7490_verbindung'') and is_state(''binary_sensor.fritz_box_7490_verbindung'', ''on'') }}'
@@ -7467,6 +7522,13 @@
       - condition: trigger
         id: openwrt_up
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: clear
       - action: script.notify_hermes_smart
         data:
           topic: infra
@@ -7497,6 +7559,17 @@
       - condition: trigger
         id: router_hot
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            channel: network
+            pulses: 5
+            duration_s: 1800
+            urgent: false
       - action: script.notify_hermes_smart
         data:
           topic: infra
@@ -7514,6 +7587,17 @@
       - condition: trigger
         id: reboot_req
       sequence:
+      - action: script.turn_on
+        continue_on_error: true
+        target:
+          entity_id: script.ax3600_led_notify
+        data:
+          variables:
+            level: warning
+            channel: network
+            pulses: 2
+            duration_s: 600
+            urgent: false
       - action: script.notify_hermes_smart
         data:
           topic: infra
@@ -9429,13 +9513,94 @@
     event_type: agy_headless_unfinished_task
     id: unfinished_task
   - trigger: event
+    event_type: agy_headless_approval_required
+    id: approval_required
+  - trigger: event
+    event_type: agy_headless_recovery_escalation
+    id: recovery_escalation
+  - trigger: event
     event_type:
     - agy_headless_account_switched
     - agy_headless_account_reactivated
     id: account_switched
   conditions: []
   actions:
+  - if:
+    - condition: state
+      entity_id: binary_sensor.wohnzimmer_tv_active
+      state: 'on'
+    - condition: template
+      value_template: '{{ trigger.id in [''approval_required'', ''unfinished_task'', ''failure_diag'', ''tos_alert'', ''reauth'', ''recovery_escalation''] }}'
+    then:
+    - variables:
+        agy_is_question: '{{ trigger.id in [''approval_required'', ''unfinished_task''] }}'
+    - action: input_boolean.turn_on
+      continue_on_error: true
+      target:
+        entity_id: input_boolean.agy_led_alert_active
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.ax3600_led_notify
+      data:
+        variables:
+          level: '{{ ''info'' if agy_is_question else ''warning'' }}'
+          channel: system
+          pulses: '{{ 4 if agy_is_question else 6 }}'
+          duration_s: 1800
+          urgent: false
+    - action: script.turn_on
+      continue_on_error: true
+      target:
+        entity_id: script.led_stehlampe_pulse
+      data:
+        variables:
+          hs_color: '{{ [275, 90] if agy_is_question else [22, 100] }}'
+          pulses: '{{ 2 if agy_is_question else 3 }}'
+          urgent: false
   - choose:
+    - conditions:
+      - condition: trigger
+        id: approval_required
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: code
+          tag: agy_approval_{{ trigger.event.data.get('entry_id', 'fleet') | slugify }}
+          replace_tag: true
+          triage_tier: urgent
+          parse_mode: HTML
+          urgent: true
+          pixel_push: true
+          pixel_group: system_netzwerk
+          pixel_url: /agy-headless
+          dedup_key: agy_approval_{{ trigger.event.data.get('session_id', 'default') }}
+          cooldown_minutes: 10
+          title: ❓ Antigravity wartet auf Freigabe
+          message: '🤖 Runtime: <b>{{ trigger.event.data.get(''runtime'', ''agy'') | e }}</b>
+
+            📝 Frage: {{ trigger.event.data.get(''question'', ''Rückfrage offen'') | e }}'
+          inline_keyboard:
+          - ▶️ Task fortsetzen:/agy_resume
+    - conditions:
+      - condition: trigger
+        id: recovery_escalation
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: infra
+          tag: agy_recovery_esc
+          replace_tag: true
+          triage_tier: urgent
+          parse_mode: HTML
+          urgent: true
+          pixel_push: true
+          pixel_group: system_netzwerk
+          pixel_url: /agy-headless
+          dedup_key: agy_recovery_esc_{{ trigger.event.data.get('incident_id', 'fleet') }}
+          cooldown_minutes: 15
+          title: 🚨 Antigravity Recovery eskaliert
+          message: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''reason'', ''Auto-Recovery fehlgeschlagen'')) | e }}'
     - conditions:
       - condition: trigger
         id:
@@ -11006,6 +11171,43 @@
     entity_id: binary_sensor.fabian_sleeping
     to: 'on'
   actions:
+  - action: input_boolean.turn_off
+    continue_on_error: true
+    target:
+      entity_id: input_boolean.agy_led_alert_active
+  - action: script.turn_on
+    continue_on_error: true
+    target:
+      entity_id: script.ax3600_led_notify
+    data:
+      variables:
+        level: clear
+- id: agy_led_alert_auto_clear
+  alias: 'Antigravity: AX3600 LED-Hinweis automatisch zurücksetzen'
+  description: Löscht den aktiven AGY-Headless-LED-Hinweis automatisch 30 s nach TV-AUS oder nach 30 Min. Timeout.
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    to: 'off'
+    for:
+      seconds: 30
+    id: tv_off
+  - trigger: state
+    entity_id: input_boolean.agy_led_alert_active
+    to: 'on'
+    for:
+      minutes: 30
+    id: timeout_30m
+  conditions:
+  - condition: state
+    entity_id: input_boolean.agy_led_alert_active
+    state: 'on'
+  actions:
+  - action: input_boolean.turn_off
+    continue_on_error: true
+    target:
+      entity_id: input_boolean.agy_led_alert_active
   - action: script.turn_on
     continue_on_error: true
     target:
