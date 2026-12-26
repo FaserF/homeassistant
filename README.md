@@ -1,17 +1,16 @@
 <!-- readme:header-start -->
 <!-- ha-marketplace:exclude-start -->
 <p align="center">
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=03a9f4&height=200&section=header&text=homeassistant&fontSize=44&fontColor=ffffff&fontAlignY=40&desc=my%20personal%20homeassistant%20config%20files.&descAlignY=68&descSize=18" alt="homeassistant Banner" width="100%">
+  <img src="https://opengraph.githubassets.com/1/FaserF/homeassistant" alt="homeassistant Banner" width="100%">
 </p>
 <!-- ha-marketplace:exclude-end -->
 
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
-[![CI](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml/badge.svg)](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/FaserF/homeassistant/linter.yml?label=CI&style=flat-square)](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml)
+[![Last Commit](https://img.shields.io/github/last-commit/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/commits)
 [![License](https://img.shields.io/github/license/FaserF/homeassistant.svg?style=flat-square)](LICENSE)
-[![Hermes Agent](https://img.shields.io/badge/managed_by-Hermes_Fleet_AI-blue.svg)](https://github.com/apps/faserf-hermes-agent)
 [![Documentation](https://img.shields.io/badge/docs-Astro_Starlight-blue.svg?style=flat-square)](https://faserf.github.io/homeassistant/)
 <!-- ha-marketplace:exclude-end -->
 
@@ -19,10 +18,7 @@ my personal homeassistant config files.
 
 ## 🧭 Quick Links
 
-| | | | |
-| :--- | :--- | :--- | :--- |
-| [📖 Docs](https://faserf.github.io/homeassistant/) | [✨ Features](#-features) | [📦 Installation](#-installation) | [🐛 Issues](https://github.com/FaserF/homeassistant/issues) |
-| [🛡️ Security](SECURITY.md) | [🤝 Contributing](#-contributing) | [❤️ Support](#-support-this-project) | [📄 License](#-license) |
+[📖 Docs](https://faserf.github.io/homeassistant/) · [✨ Features](#-features) · [📦 Installation](#-installation) · [🐛 Issues](https://github.com/FaserF/homeassistant/issues) · [🛡️ Security](SECURITY.md) · [🤝 Contributing](#-contributing) · [❤️ Support](#-support-this-project) · [📄 License](#-license)
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
