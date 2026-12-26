@@ -1425,20 +1425,6 @@ notify_ambient_hud:
     - if:
         - condition: template
           value_template: >-
-            {{ (pixel_toast | default(false) | bool)
-               and states('notify.pixel_10_pro_benachrichtigung') not in ['unavailable', 'none', '']
-               and is_state('binary_sensor.pixel_10_pro_interactive', 'on') }}
-      then:
-        - action: notify.send_message
-          continue_on_error: true
-          target:
-            entity_id: notify.pixel_10_pro_benachrichtigung
-          data:
-            title: "{{ (title | default('', true)) | truncate(60, true, '') }}"
-            message: "{{ (message | default('', true)) | truncate(240, true, '') }}"
-    - if:
-        - condition: template
-          value_template: >-
             {{ is_state('binary_sensor.schlafzimmer_pc_active', 'on')
                and has_value('text.gamakay_tk75_he_v2_iso_tft_screen_notification') }}
       then:

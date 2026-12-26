@@ -684,77 +684,6 @@
               transition: 5
     - conditions:
       - condition: trigger
-        id: sz_media_playing
-      - condition: state
-        entity_id: binary_sensor.fabian_home
-        state: 'on'
-      - condition: template
-        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
-          }}'
-      - condition: template
-        value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
-          | float(60)) * 60) }}'
-      sequence:
-      - variables:
-          sz_app: '{{ (state_attr(''media_player.schlafzimmer'', ''app_name'') | default('''', true)) | lower }}'
-          sz_is_music: '{{ ''spotify'' in sz_app or ''soundcloud'' in sz_app or ''youtube music'' in sz_app or ''deezer'' in sz_app or ''tidal''
-            in sz_app or ''mediahub'' in sz_app or ''music'' in sz_app }}'
-      - action: light.turn_off
-        continue_on_error: true
-        target:
-          entity_id: light.stehlampe_schlafzimmer
-      - action: script.apply_smart_lighting_context
-        data:
-          room: schlafzimmer
-          mode: '{{ ''music'' if sz_is_music else ''cinema'' }}'
-          transition: 3
-      - stop: handled_by_context_script
-    - conditions:
-      - condition: trigger
-        id: sz_media_paused
-      - condition: template
-        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
-          }}'
-      - condition: template
-        value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
-          | float(60)) * 60) }}'
-      sequence:
-      - action: script.apply_smart_lighting_context
-        data:
-          room: schlafzimmer
-          mode: pause
-          transition: 2
-      - stop: handled_by_context_script
-    - conditions:
-      - condition: trigger
-        id: sz_media_stopped
-      - condition: template
-        value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'')
-          | float(60)) * 60) }}'
-      sequence:
-      - if:
-        - condition: state
-          entity_id: input_boolean.sleep_mode_active
-          state: 'off'
-        - condition: template
-          value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.schlafzimmer_covers_open'', ''off'')
-            }}'
-        - condition: state
-          entity_id: binary_sensor.schlafzimmer_pc_active
-          state: 'on'
-        then:
-        - action: switch.turn_off
-          target:
-            entity_id: switch.adaptive_lighting_sleep_mode_schlafzimmer
-        - action: adaptive_lighting.apply
-          continue_on_error: true
-          data:
-            entity_id: switch.adaptive_lighting_schlafzimmer
-            adapt_brightness: true
-            adapt_color: true
-            transition: 4
-    - conditions:
-      - condition: trigger
         id: cmd_kino
       - condition: template
         value_template: '{{ (tg_sender.is_owner | default(false)) }}'
@@ -3559,6 +3488,13 @@
     for:
       seconds: 15
     id: pc_detected_online
+  - trigger: state
+    entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
+    from: home
+    to: not_home
+    for:
+      minutes: 2
+    id: pc_detected_offline
   - trigger: numeric_state
     entity_id: sensor.schlafzimmer_schreibtisch_energy_power
     below: input_number.smart_desk_idle_watts
@@ -4586,7 +4522,6 @@
     entity_id: select.careli_maf05a_d482_turn_pot
     to:
     - Turn Pot
-    - turn pot
     not_from:
     - unavailable
     - unknown
@@ -4595,7 +4530,6 @@
     entity_id: select.careli_maf05a_d482_turn_pot
     from:
     - Turn Pot
-    - turn pot
     not_to:
     - unavailable
     - unknown
@@ -5487,10 +5421,9 @@
       pixel_url: /todo
       title: 🛒 Einkaufs-Assistent (Zorneding)
       ai_instructions: 'Fasse Fabians Einkaufs-Briefing knapp in kurzen Bullet Points zusammen (kein Intro, kein Hype): aktivierte Coupons,
-        REWE Bonus, aktive Angebote, eventuelle Produktrückrufe, offene Einkaufsliste und optional 1 Rezept-Tipp.'
+        aktive Angebote, offene Einkaufsliste und optional 1 Rezept-Tipp.'
       ai_context: 'Coupons aktiviert: Lidl Plus {{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}, NORMA {{ states(''sensor.norma_konto_aktivierte_coupons'')
-        }} | REWE Bonus: {{ states(''sensor.rewe_rewe_markt_georg_wimmer_ring_6_rewe_bonus'') }}, REWE Angebote: {{ states(''sensor.rewe_440421'')
-        }}, REWE Rückrufe: {{ states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'') }} | Edeka Angebote: {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'')
+        }} | Edeka Angebote: {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'')
         }} | Lidl Angebote: {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA Angebote: {{ states(''sensor.norma_filiale_zorneding_wochenangebote'')
         }} | Foodsharing Zorneding Körbe: {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} | Chefkoch Idee: {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'')
         }}'
@@ -5498,14 +5431,10 @@
         in shop_items) else [] %}🎟️ <b>Coupons aktiviert:</b> Lidl Plus ({{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}) & NORMA
         ({{ states(''sensor.norma_konto_aktivierte_coupons'') }})
 
-        🏷️ <b>Angebote:</b> REWE {{ states(''sensor.rewe_440421'') }} (Bonus: {{ states(''sensor.rewe_rewe_markt_georg_wimmer_ring_6_rewe_bonus'')
-        }}) | Edeka {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA
+        🏷️ <b>Angebote:</b> Edeka {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA
         {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }}
 
-        {% if (states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'') | int(0)) > 0 %}🚨 <b>REWE Produktrückrufe:</b> {{
-        states(''sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls'') }}
-
-        {% endif %}🍳 <b>Chefkoch-Idee:</b> {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') | e }}
+        🍳 <b>Chefkoch-Idee:</b> {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') | e }}
 
         🧺 <b>Foodsharing Zorneding:</b> {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} Körbe
 
@@ -5809,7 +5738,7 @@
             message: 📱 Such-Signal an Fabians iPad Pro gesendet.
     default:
     - condition: template
-      value_template: '{{ trigger is not defined or trigger.id is not defined or trigger.id in [none, ''''] }}'
+      value_template: '{{ trigger is not defined or not (trigger.id | default('''', true)) }}'
     - action: notify.mobile_app_pixel_10_pro
       data:
         title: 📱 Gerät suchen
@@ -9577,8 +9506,8 @@
             tag: tado_mfa
 - id: smart_infra_and_sentinel_guardian
   alias: 'Infra & HA Sentinel: Flotten-, Sync-, Speicher-, WLAN- & Rückruf-Wächter'
-  description: Überwacht HA Sentinel Config-Sync & Security Findings, Oracle VM Speicher (<30 GB), Hermes/OmniRoute Gateway-Health, neue WLAN-Geräte
-    am OpenWrt AX3600 und REWE-Produktrückrufe.
+  description: Überwacht HA Sentinel Config-Sync & Security Findings, Oracle VM Speicher (<30 GB), Hermes/OmniRoute Gateway-Health und neue WLAN-Geräte
+    am OpenWrt AX3600.
   mode: queued
   max: 10
   triggers:
@@ -9623,15 +9552,6 @@
     event_data:
       action: ENABLE_GUEST_MODE_WIFI
     id: enable_guest_wifi_px
-  - trigger: state
-    entity_id: sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls
-    not_from:
-    - unavailable
-    - unknown
-    not_to:
-    - unavailable
-    - unknown
-    id: rewe_recall
   - trigger: numeric_state
     entity_id: sensor.oracle_vm_freier_speicherplatz
     below: 30
@@ -9758,24 +9678,6 @@
           message: clear_notification
           data:
             tag: ax3600_new_device
-    - conditions:
-      - condition: trigger
-        id: rewe_recall
-      - condition: template
-        value_template: '{{ (trigger.to_state.state | int(0)) > (trigger.from_state.state | int(0)) }}'
-      sequence:
-      - action: script.notify_hermes_smart
-        data:
-          topic: comms
-          tag: rewe_recall
-          replace_tag: true
-          triage_tier: normal
-          parse_mode: HTML
-          pixel_push: false
-          dedup_key: rewe_product_recall
-          cooldown_minutes: 720
-          title: 🚨 REWE Produktrückruf
-          message: REWE Zorneding meldet <b>{{ states('sensor.kuche_rewe_rewe_markt_georg_wimmer_ring_6_product_recalls') }}</b> aktive(n) Produktrückruf(e).
     - conditions:
       - condition: trigger
         id: sentinel_security
@@ -10718,7 +10620,7 @@
   mode: restart
   triggers:
   - trigger: state
-    entity_id: input_boolean.gaming_pc
+    entity_id: input_boolean.fabian_pc_strom
     from: 'off'
     to: 'on'
     id: pc_helper_on
@@ -10747,7 +10649,7 @@
   - condition: template
     value_template: '{{ (is_state(''switch.fernseher'', ''on'') or (states(''media_player.wohnzimmer_tv'') not in [''off'', ''unavailable'', ''unknown'', ''standby''])) and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
   - condition: template
-    value_template: '{{ is_state(''input_boolean.gaming_pc'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') }}'
+    value_template: '{{ is_state(''input_boolean.fabian_pc_strom'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') }}'
   - action: media_player.turn_off
     continue_on_error: true
     target:
@@ -10940,7 +10842,7 @@
     id: wz_tv_on
   - trigger: state
     entity_id:
-    - input_boolean.gaming_pc
+    - input_boolean.fabian_pc_strom
     - device_tracker.fabian_pc_lan_fabian_pc_lan
     - binary_sensor.fabian_pc_connected_to_control
     not_from:
@@ -11003,7 +10905,7 @@
           entity_id: '{{ wz_open_targets }}'
   - if:
     - condition: template
-      value_template: '{{ trigger.id in [''sz_pc_on'', ''sun_up''] and (is_state(''input_boolean.gaming_pc'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') or is_state(''binary_sensor.fabian_pc_connected_to_control'', ''on'')) and (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+      value_template: '{{ trigger.id in [''sz_pc_on'', ''sun_up''] and (is_state(''input_boolean.fabian_pc_strom'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') or is_state(''binary_sensor.fabian_pc_connected_to_control'', ''on'')) and (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
     then:
     - action: switch.turn_off
       continue_on_error: true

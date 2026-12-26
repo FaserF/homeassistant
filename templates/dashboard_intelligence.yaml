@@ -118,7 +118,7 @@
       icon: mdi:cart-percent
       state: >
         {% set ns = namespace(total=0) %}
-        {% for integ, pattern in [('rewe', 'offers$|^sensor\.rewe_[0-9]+$'), ('lidl', 'offers$'), ('edeka', 'offers$'), ('norma', 'wochenangebote$')] %}
+        {% for integ, pattern in [('lidl', 'offers$'), ('edeka', 'offers$'), ('norma', 'wochenangebote$')] %}
           {% for e in integration_entities(integ) | select('match', '^sensor\.') | list %}
             {% if e is search(pattern) and 'preview' not in e and has_value(e) %}
               {% set ns.total = ns.total + (states(e) | int(0)) %}
@@ -132,9 +132,6 @@
           {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
         norma_coupons_active: >
           {% set matches = integration_entities('norma') | select('search', 'aktivierte_coupons') | list %}
-          {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
-        rewe_bonus_count: >
-          {% set matches = integration_entities('rewe') | select('search', 'rewe_bonus$') | list %}
           {{ (states(matches[0]) | int(0)) if matches and has_value(matches[0]) else 0 }}
 
     - name: "Smart Incoming Parcels Total"
