@@ -3025,7 +3025,7 @@
     - idle
     - paused
     for:
-      minutes: 45
+      minutes: 60
     id: tv_idle_check
   - trigger: event
     event_type: aegisbot_telegram_callback
@@ -3071,6 +3071,10 @@
       - condition: template
         value_template: '{{ tg_sender.is_owner | default(false) }}'
       sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: night_sweep_warn
       - action: script.execute_night_shutdown
       - action: script.notify_hermes_smart
         data:
@@ -3087,6 +3091,10 @@
       - condition: template
         value_template: '{{ tg_sender.is_owner | default(false) }}'
       sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: night_sweep_warn
       - action: input_datetime.set_datetime
         target:
           entity_id: input_datetime.night_sweep_snooze_until
@@ -3106,6 +3114,10 @@
       - condition: template
         value_template: '{{ tg_sender.is_owner | default(false) }}'
       sequence:
+      - action: script.notify_ambient_hud
+        continue_on_error: true
+        data:
+          dismiss_id: night_sweep_warn
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.night_sweep_keep_on_tonight
@@ -3141,9 +3153,21 @@
             ''on'')) %}{% set items = items + [''Schreibtisch-Peripherie''] %}{% endif %}{{ items }}'
           tv_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.wohnzimmer_tv'', ''playing'') or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) }}'
           tv_paused: '{{ is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.wohnzimmer_tv'', ''paused'') }}'
+          tv_recently_active: >-
+            {% set now_ts = now().timestamp() %}
+            {% set win = 1800 %}
+            {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
+            {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
+            {% set mp1 = states.media_player.smart_tv_pro %}
+            {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
+            {% set mp2 = states.media_player.wohnzimmer_tv %}
+            {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
+            {% set med = states.binary_sensor.wohnzimmer_tv_medienwiedergabe %}
+            {% set med_recent = med is not none and med.state not in ['unavailable', 'unknown'] and (now_ts - as_timestamp(med.last_changed, 0)) < win %}
+            {{ app_recent or mp1_recent or mp2_recent or med_recent }}
           notebook_home: '{{ is_state(''binary_sensor.latitude_7490_connected_to_control'', ''on'') }}'
-          any_active_media: '{{ tv_playing or (tv_paused and trigger.id != ''tv_idle_check'') }}'
-          is_confident_off: '{{ is_state(''binary_sensor.someone_home'', ''off'') or (is_state(''binary_sensor.fabian_sleeping'', ''on'') and not tv_playing and not tv_paused and not notebook_home and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'')) }}'
+          any_active_media: '{{ tv_playing or (tv_paused and trigger.id != ''tv_idle_check'') or (tv_recently_active and trigger.id in [''slot_check'', ''slot_check_late'', ''tv_idle_check'']) }}'
+          is_confident_off: '{{ is_state(''binary_sensor.someone_home'', ''off'') or (is_state(''binary_sensor.fabian_sleeping'', ''on'') and not tv_playing and not tv_paused and not tv_recently_active and not notebook_home and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'')) }}'
       - condition: template
         value_template: '{{ active_items | count > 0 }}'
       - condition: template
@@ -3171,14 +3195,18 @@
             title: 🌙 Noch wach? Abschaltung in 20 Min.
             message: 'Noch aktiv: <b>{{ active_items | join('', '') }}</b>.
 
-              Ohne Antwort wird in 20 Minuten ausgeschaltet.'
+              Ohne Antwort (oder TV-Aktivität) wird in 20 Minuten ausgeschaltet.'
             inline_keyboard:
             - ✅ Jetzt aus:/nightsweep_now, ⏰ +60 Min.:/nightsweep_snooze60
             - 🌙 Heute Nacht anlassen:/nightsweep_keep
             parse_mode: HTML
             category: night_sweep
             urgent: false
+            disable_notification: false
             pixel_push: true
+            pixel_high_priority: true
+            pixel_sticky: true
+            pixel_timeout: 1200
             pixel_group: haushalt_kueche
             dedup_key: night_sweep_ask
             cooldown_minutes: 30
@@ -3186,25 +3214,30 @@
           continue_on_error: true
           data:
             title: Nacht-Abschaltung in 20 Min.
-            message: 'Noch an: {{ active_items | join('', '') }} — Antwort in Telegram möglich.'
+            message: 'Noch an: {{ active_items | join('', '') }} — Antwort in Telegram/Pixel oder TV weiter nutzen.'
             badge: NACHT
             accent_hex: '#7C8BFF'
             notice_id: night_sweep_warn
-            duration_s: 25
-            urgent: false
-        - action: script.turn_on
-          continue_on_error: true
-          target:
-            entity_id: script.ax3600_led_notify
-          data:
-            variables:
-              level: info
-              channel: both
-              pulses: 2
-              duration_s: 15
-              urgent: false
+            duration_s: 45
+            urgent: true
+        - if:
+          - condition: state
+            entity_id: binary_sensor.fabian_sleeping
+            state: 'off'
+          then:
+          - action: script.turn_on
+            continue_on_error: true
+            target:
+              entity_id: script.ax3600_led_notify
+            data:
+              variables:
+                level: info
+                channel: both
+                pulses: 2
+                duration_s: 15
+                urgent: true
         - delay:
-            minutes: 20
+            minutes: 15
         - condition: state
           entity_id: input_boolean.gast_modus
           state: 'off'
@@ -3213,8 +3246,94 @@
           state: 'off'
         - condition: template
           value_template: '{{ not has_value(''input_datetime.night_sweep_snooze_until'') or now().timestamp() > (state_attr(''input_datetime.night_sweep_snooze_until'', ''timestamp'') | float(0)) }}'
+        - variables:
+            active_mid: >-
+              {% set now_ts = now().timestamp() %}
+              {% set win = 900 %}
+              {% set tv_playing_now = is_state('media_player.smart_tv_pro', 'playing') or is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
+              {% set tv_paused_now = is_state('media_player.smart_tv_pro', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
+              {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
+              {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
+              {% set mp1 = states.media_player.smart_tv_pro %}
+              {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
+              {% set mp2 = states.media_player.wohnzimmer_tv %}
+              {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
+              {% set med = states.binary_sensor.wohnzimmer_tv_medienwiedergabe %}
+              {% set med_recent = med is not none and med.state not in ['unavailable', 'unknown'] and (now_ts - as_timestamp(med.last_changed, 0)) < win %}
+              {{ tv_playing_now or (tv_paused_now and trigger.id != 'tv_idle_check') or app_recent or mp1_recent or mp2_recent or med_recent }}
+        - if:
+          - condition: template
+            value_template: '{{ active_mid }}'
+          then:
+          - action: script.notify_ambient_hud
+            continue_on_error: true
+            data:
+              dismiss_id: night_sweep_warn
+          - stop: aborted_tv_activity_15m
+        - action: script.notify_ambient_hud
+          continue_on_error: true
+          data:
+            title: Nacht-Abschaltung in 5 Min.
+            message: Letzte Warnung — TV & Lichter gehen gleich aus. Taste drücken oder in Telegram/Pixel abbrechen.
+            badge: 5 MIN
+            accent_hex: '#F59E0B'
+            notice_id: night_sweep_warn
+            duration_s: 30
+            urgent: true
+        - if:
+          - condition: state
+            entity_id: binary_sensor.fabian_sleeping
+            state: 'off'
+          then:
+          - action: script.turn_on
+            continue_on_error: true
+            target:
+              entity_id: script.ax3600_led_notify
+            data:
+              variables:
+                level: warning
+                channel: both
+                pulses: 3
+                duration_s: 15
+                urgent: true
+        - delay:
+            minutes: 5
+        - condition: state
+          entity_id: input_boolean.gast_modus
+          state: 'off'
+        - condition: state
+          entity_id: input_boolean.night_sweep_keep_on_tonight
+          state: 'off'
         - condition: template
-          value_template: '{% set tv_playing_now = is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.wohnzimmer_tv'', ''playing'') or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) %} {% set tv_paused_now = is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.wohnzimmer_tv'', ''paused'') %} {{ not tv_playing_now and not (tv_paused_now and trigger.id != ''tv_idle_check'') }}'
+          value_template: '{{ not has_value(''input_datetime.night_sweep_snooze_until'') or now().timestamp() > (state_attr(''input_datetime.night_sweep_snooze_until'', ''timestamp'') | float(0)) }}'
+        - variables:
+            active_final: >-
+              {% set now_ts = now().timestamp() %}
+              {% set win = 1200 %}
+              {% set tv_playing_now = is_state('media_player.smart_tv_pro', 'playing') or is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
+              {% set tv_paused_now = is_state('media_player.smart_tv_pro', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
+              {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
+              {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
+              {% set mp1 = states.media_player.smart_tv_pro %}
+              {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
+              {% set mp2 = states.media_player.wohnzimmer_tv %}
+              {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
+              {% set med = states.binary_sensor.wohnzimmer_tv_medienwiedergabe %}
+              {% set med_recent = med is not none and med.state not in ['unavailable', 'unknown'] and (now_ts - as_timestamp(med.last_changed, 0)) < win %}
+              {{ tv_playing_now or (tv_paused_now and trigger.id != 'tv_idle_check') or app_recent or mp1_recent or mp2_recent or med_recent }}
+        - if:
+          - condition: template
+            value_template: '{{ active_final }}'
+          then:
+          - action: script.notify_ambient_hud
+            continue_on_error: true
+            data:
+              dismiss_id: night_sweep_warn
+          - stop: aborted_tv_activity_20m
+        - action: script.notify_ambient_hud
+          continue_on_error: true
+          data:
+            dismiss_id: night_sweep_warn
         - action: script.execute_night_shutdown
         - action: script.notify_hermes_smart
           data:
