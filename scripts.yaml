@@ -827,7 +827,7 @@ notify_hermes_smart:
                     {% set lbl = segs[0] | trim %}
                     {% set val = segs[1] | trim %}
                     {% if lbl and val %}
-                      {% if val.startswith('http://') or val.startswith('https://') %}
+                      {% if val.startswith('http://') or val.startswith('https://') or val.startswith('app://') %}
                         {% set ns.items = ns.items + [{'action': 'URI', 'title': lbl | truncate(24, true, ''), 'uri': val}] %}
                       {% else %}
                         {% set ns.items = ns.items + [{'action': 'TG_CB:' ~ val, 'title': lbl | truncate(24, true, '')}] %}
@@ -1028,6 +1028,198 @@ hermes_voice_dispatch:
         title: "🎤 Google Home Auftrag"
         message: "<b>Frage:</b> {{ prompt | e }}\n\n🤖 <b>Hermes:</b> {{ final_speech | e }}"
         parse_mode: HTML
+
+notify_agy_fleet:
+  alias: "Antigravity: Einheitliche Flotten-Benachrichtigung (Pixel + Telegram)"
+  description: >
+    Zentraler Wrapper um script.notify_hermes_smart für alle Antigravity-Automationen.
+    Liefert einheitliches Layout, optionale Live-Flotten-Matrix (Oracle/Dell/HA),
+    standardisierte Icon/Farbe/Gruppe sowie Android-Direktöffnen-Buttons
+    (app://com.google.android.apps.antigravity, AccountChooser/Verify, /agy-headless).
+  mode: parallel
+  max: 15
+  fields:
+    title:
+      name: Title
+      required: true
+      selector:
+        text: {}
+    body:
+      name: HTML Body
+      required: true
+      selector:
+        text:
+          multiline: true
+    node_name:
+      name: Node Name (highlighted in Fleet Matrix)
+      required: false
+      selector:
+        text: {}
+    topic:
+      name: Hermes Topic
+      required: false
+      default: infra
+      selector:
+        select:
+          options: [infra, code, qa, devices]
+    tag:
+      name: Replace Tag
+      required: false
+      default: agy_fleet
+      selector:
+        text: {}
+    dedup_key:
+      name: Dedup Key
+      required: false
+      selector:
+        text: {}
+    cooldown_minutes:
+      name: Cooldown Minutes
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 1440
+    urgent:
+      name: Urgent (High Priority + Bypass Quiet Hours)
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    send_telegram:
+      name: Send Telegram Notification
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    pixel_push:
+      name: Send Pixel 10 Pro Push
+      required: false
+      default: true
+      selector:
+        boolean: {}
+    include_fleet_matrix:
+      name: Append Live Fleet Account Matrix
+      required: false
+      default: false
+      selector:
+        boolean: {}
+    fleet_accounts:
+      name: Optional Fleet Accounts List from Event
+      required: false
+      selector:
+        object: {}
+    android_app_uri:
+      name: Android App URI
+      required: false
+      default: "app://com.google.android.apps.antigravity"
+      selector:
+        text: {}
+    remote_control_url:
+      name: Optional Google AccountChooser URL
+      required: false
+      selector:
+        text: {}
+    validation_url:
+      name: Optional ToS/Auth Verification URL
+      required: false
+      selector:
+        text: {}
+    pixel_url:
+      name: Tap URL Override
+      required: false
+      selector:
+        text: {}
+    inline_keyboard:
+      name: Optional Telegram Inline Keyboard
+      required: false
+      selector:
+        object: {}
+  sequence:
+    - variables:
+        eff_urgent: "{{ urgent | default(false) | bool }}"
+        eff_app_uri: "{{ (android_app_uri | default('app://com.google.android.apps.antigravity', true) | string | trim) or 'app://com.google.android.apps.antigravity' }}"
+        eff_tap_url: "{{ (pixel_url | default('', true) | string | trim) or eff_app_uri }}"
+        eff_node: "{{ (node_name | default('', true) | string | trim) }}"
+        eff_rc_url: "{{ (remote_control_url | default('', true) | string | trim) }}"
+        eff_val_url: "{{ (validation_url | default('', true) | string | trim) }}"
+        eff_matrix: >-
+          {% if not (include_fleet_matrix | default(false) | bool) %}
+          {% else %}
+            {% set items = fleet_accounts if (fleet_accounts is defined and fleet_accounts is iterable and fleet_accounts is not string and (fleet_accounts | length) > 0) else [] %}
+            {% set ns = namespace(lines=[]) %}
+            {% if items | length > 0 %}
+              {% for n in items %}
+                {% set nname = (n.get('node_name') or n.get('entry_id') or 'Node') | string %}
+                {% set nacct = (n.get('active_account') or 'unknown') | string %}
+                {% set nq = n.get('gemini_rem') %}
+                {% set mark = '👉 ' if (eff_node and eff_node | lower == nname | lower) else '• ' %}
+                {% set qtxt = (' (' ~ (nq | round(0) | int) ~ '%)') if (nq is not none and nq != '') else '' %}
+                {% set ontxt = '' if n.get('online', true) else ' [offline]' %}
+                {% set ns.lines = ns.lines + [mark ~ '<b>' ~ (nname | e) ~ ':</b> <code>' ~ (nacct | e) ~ '</code>' ~ qtxt ~ ontxt] %}
+              {% endfor %}
+            {% else %}
+              {% set fallback = [
+                ('Oracle VM', 'sensor.oracle_vm_active_account', 'sensor.oracle_vm_gemini_quota'),
+                ('Dell Worker', 'sensor.dell_worker_active_account', 'sensor.dell_worker_gemini_quota'),
+                ('HA Add-on', 'sensor.antigravity_headless_active_account', 'sensor.antigravity_headless_gemini_quota')
+              ] %}
+              {% for nname, aeid, qeid in fallback %}
+                {% set nacct = states(aeid) %}
+                {% set nq = states(qeid) %}
+                {% set mark = '👉 ' if (eff_node and eff_node | lower == nname | lower) else '• ' %}
+                {% set qtxt = (' (' ~ nq ~ '%)') if (nq not in ['unknown', 'unavailable', '']) else '' %}
+                {% set ns.lines = ns.lines + [mark ~ '<b>' ~ nname ~ ':</b> <code>' ~ (nacct | e) ~ '</code>' ~ qtxt] %}
+              {% endfor %}
+            {% endif %}
+            {{ '\n\n🖥️ <b>Flotte:</b>\n' ~ (ns.lines | join('\n')) }}
+          {% endif %}
+        eff_message: "{{ (body | default('', true) | string) ~ eff_matrix }}"
+        eff_actions: >-
+          {% set btns = [] %}
+          {% if eff_val_url.startswith('http://') or eff_val_url.startswith('https://') %}
+            {% set btns = [
+              {'action': 'URI', 'title': '🔐 Verifizieren', 'uri': eff_val_url},
+              {'action': 'URI', 'title': '📱 AGY App', 'uri': eff_app_uri},
+              {'action': 'URI', 'title': '📊 AGY Hub', 'uri': '/agy-headless'}
+            ] %}
+          {% elif eff_rc_url.startswith('http://') or eff_rc_url.startswith('https://') %}
+            {% set btns = [
+              {'action': 'URI', 'title': '📱 AGY App', 'uri': eff_app_uri},
+              {'action': 'URI', 'title': '🌐 AccountChooser', 'uri': eff_rc_url},
+              {'action': 'URI', 'title': '📊 AGY Hub', 'uri': '/agy-headless'}
+            ] %}
+          {% else %}
+            {% set btns = [
+              {'action': 'URI', 'title': '📱 AGY App', 'uri': eff_app_uri},
+              {'action': 'URI', 'title': '📊 AGY Hub', 'uri': '/agy-headless'}
+            ] %}
+          {% endif %}
+          {{ btns }}
+    - action: script.notify_hermes_smart
+      data:
+        topic: "{{ topic | default('infra', true) }}"
+        category: agy_headless
+        tag: "{{ tag | default('agy_fleet', true) }}"
+        replace_tag: true
+        triage_tier: "{{ 'urgent' if eff_urgent else 'normal' }}"
+        priority: "{{ 'urgent' if eff_urgent else 'normal' }}"
+        parse_mode: HTML
+        urgent: "{{ eff_urgent }}"
+        send_telegram: "{{ send_telegram | default(true) | bool(true) }}"
+        pixel_push: "{{ pixel_push | default(true) | bool(true) }}"
+        pixel_group: system_netzwerk
+        pixel_icon: mdi:robot-outline
+        pixel_color: "{{ '#EF4444' if eff_urgent else '#6366F1' }}"
+        pixel_sticky: false
+        pixel_url: "{{ eff_tap_url }}"
+        pixel_actions: "{{ eff_actions }}"
+        dedup_key: "{{ dedup_key | default('', true) }}"
+        cooldown_minutes: "{{ cooldown_minutes | default(0, true) | int(0) }}"
+        title: "{{ title | default('Antigravity', true) }}"
+        message: "{{ eff_message }}"
+        inline_keyboard: "{{ inline_keyboard | default([], true) }}"
 
 notify_hermes_poll:
   alias: Hermes Telegram Poll

@@ -8101,20 +8101,16 @@
   - condition: template
     value_template: '{{ (as_timestamp(now()) - as_timestamp(this.attributes.last_triggered, 0)) > 900 }}'
   actions:
-  - action: script.notify_hermes_smart
+  - action: script.notify_agy_fleet
     data:
       topic: devices
       tag: agy_fleet
       urgent: true
-      message: '{% set outage_h = ((now() - trigger.from_state.last_changed).total_seconds() / 3600) | round(1) %}🟢 <b>Antigravity Gemini-Quota wieder verfügbar!</b>
-
-        Nach <b>{{ outage_h }} h</b> Pause hat wieder ein Account Quota.
-
-        • <b>Oracle VM:</b> {{ states(''sensor.oracle_vm_active_account'') }} ({{ states(''sensor.oracle_vm_gemini_quota'') }}% | Pool: {{ states(''sensor.oracle_vm_healthy_accounts'') }})
-
-        • <b>Dell Worker:</b> {{ states(''sensor.dell_worker_active_account'') }} ({{ states(''sensor.dell_worker_gemini_quota'') }}% | Pool: {{ states(''sensor.dell_worker_healthy_accounts'') }})
-
-        • <b>HA Add-on:</b> {{ states(''sensor.antigravity_headless_active_account'') }} ({{ states(''sensor.antigravity_headless_gemini_quota'') }}% | Pool: {{ states(''sensor.antigravity_headless_healthy_accounts'') }})'
+      send_telegram: true
+      pixel_push: true
+      include_fleet_matrix: true
+      title: 🟢 Antigravity Gemini-Quota wieder verfügbar!
+      body: '{% set outage_h = ((now() - trigger.from_state.last_changed).total_seconds() / 3600) | round(1) %}Nach <b>{{ outage_h }} h</b> Flotten-Pause hat wieder ein Account Quota.'
       inline_keyboard:
       - 📊 Status:/agy_status, 🔄 Refresh:/agy_refresh
 - id: morphe_autobuilds_telegram_notify
@@ -9659,7 +9655,7 @@
         • Ost: <b>{{ states(''sensor.boulderwelt_munchen_ost_occupancy'') }}%</b> | Süd: <b>{{ states(''sensor.boulderwelt_munchen_sud_occupancy'') }}%</b>'
 - id: agy_headless_fleet_events
   alias: 'Antigravity: Flotten-Events, ToS/Re-Auth, Quota-Handoff & Resume'
-  description: Leitet Events von ha-agy-headless (ToS/Re-Auth dringend mit Link, Quota-Handoff, Fehlerdiagnose, unterbrochene Tasks mit /agy_resume, Account-Wechsel im Digest) ohne Secret-Tags weiter.
+  description: Zentralisierte, einheitliche Benachrichtigungen über script.notify_agy_fleet (immer Pixel Push mit AGY Android App Direktöffnen & Live-Flotten-Matrix bei Account-Wechsel; Telegram für urgent/last-account sowie kritische Events).
   mode: queued
   max: 10
   triggers:
@@ -9731,21 +9727,18 @@
       - condition: trigger
         id: approval_required
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: code
           tag: agy_approval_{{ trigger.event.data.get('entry_id', 'fleet') | slugify }}
-          replace_tag: true
-          triage_tier: urgent
-          parse_mode: HTML
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
           urgent: true
+          send_telegram: true
           pixel_push: true
-          pixel_group: system_netzwerk
-          pixel_url: /agy-headless
           dedup_key: agy_approval_{{ trigger.event.data.get('session_id', 'default') }}
           cooldown_minutes: 10
           title: ❓ Antigravity wartet auf Freigabe
-          message: '🤖 Runtime: <b>{{ trigger.event.data.get(''runtime'', ''agy'') | e }}</b>
+          body: '🤖 Runtime: <b>{{ trigger.event.data.get(''runtime'', ''agy'') | e }}</b>
 
             📝 Frage: {{ trigger.event.data.get(''question'', ''Rückfrage offen'') | e }}'
           inline_keyboard:
@@ -9754,43 +9747,37 @@
       - condition: trigger
         id: recovery_escalation
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: infra
           tag: agy_recovery_esc
-          replace_tag: true
-          triage_tier: urgent
-          parse_mode: HTML
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
           urgent: true
+          send_telegram: true
           pixel_push: true
-          pixel_group: system_netzwerk
-          pixel_url: /agy-headless
           dedup_key: agy_recovery_esc_{{ trigger.event.data.get('incident_id', 'fleet') }}
           cooldown_minutes: 15
           title: 🚨 Antigravity Recovery eskaliert
-          message: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''reason'', ''Auto-Recovery fehlgeschlagen'')) | e }}'
+          body: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''reason'', ''Auto-Recovery fehlgeschlagen'')) | e }}'
     - conditions:
       - condition: trigger
         id:
         - tos_alert
         - reauth
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: infra
           tag: agy_auth_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}
-          replace_tag: true
-          triage_tier: urgent
-          parse_mode: HTML
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
           urgent: true
+          send_telegram: true
           pixel_push: true
-          pixel_group: system_netzwerk
-          pixel_url: /agy-headless
+          validation_url: "{{ trigger.event.data.get('validation_url', '') }}"
           dedup_key: agy_auth_{{ trigger.id }}_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
           cooldown_minutes: 15
-          pixel_actions: "{% set vurl = trigger.event.data.get('validation_url', '') | string | trim %} {% if vurl.startswith('http://') or vurl.startswith('https://') %}\n  {{ [{'action': 'URI', 'title': '\U0001F510 Verifizieren', 'uri': vurl}] }}\n{% else %}\n  {{ [{'action': 'URI', 'title': 'AGY Hub öffnen', 'uri': '/agy-headless'}] }}\n{% endif %}"
           title: ⚠️ Antigravity {{ 'ToS / Verification Alert' if trigger.id == 'tos_alert' else 'Re-Auth erforderlich' }}
-          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', trigger.event.data.get(''entry_id'', ''unknown''))) | e }}</b>
+          body: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', trigger.event.data.get(''entry_id'', ''unknown''))) | e }}</b>
 
             👤 Account: <code>{{ trigger.event.data.get(''email'', trigger.event.data.get(''active_account'', ''unknown'')) | e }}</code>
 
@@ -9801,18 +9788,20 @@
       - condition: trigger
         id: quota_handoff
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: infra
           tag: agy_quota
-          replace_tag: true
-          triage_tier: normal
-          parse_mode: HTML
-          priority: normal
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
+          urgent: false
+          send_telegram: true
+          pixel_push: true
+          include_fleet_matrix: true
+          fleet_accounts: "{{ trigger.event.data.get('fleet_accounts', []) }}"
           dedup_key: agy_quota_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
           cooldown_minutes: 30
           title: 🔄 Antigravity Quota / Handoff
-          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e }}</b>
+          body: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e }}</b>
 
             👤 Account: <code>{{ trigger.event.data.get(''active_account'', ''unknown'') | e }}</code>
 
@@ -9825,18 +9814,18 @@
       - condition: trigger
         id: unfinished_task
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: code
           tag: agy_unfinished
-          replace_tag: true
-          triage_tier: normal
-          parse_mode: HTML
-          priority: normal
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
+          urgent: false
+          send_telegram: true
+          pixel_push: true
           dedup_key: agy_unfinished_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}
           cooldown_minutes: 60
           title: ⏸️ Antigravity Task unterbrochen
-          message: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e }}</b>
+          body: '🖥️ Node: <b>{{ trigger.event.data.get(''node_name'', trigger.event.data.get(''node'', ''fleet'')) | e }}</b>
 
             📝 Details: {{ trigger.event.data.get(''reason'', trigger.event.data.get(''summary'', ''Bitte fortsetzen'')) | e }}'
           inline_keyboard:
@@ -9845,38 +9834,47 @@
       - condition: trigger
         id: failure_diag
       sequence:
-      - action: script.notify_hermes_smart
+      - action: script.notify_agy_fleet
         data:
           topic: qa
           tag: agy_diag
-          replace_tag: true
-          triage_tier: normal
-          parse_mode: HTML
-          priority: normal
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', '')) }}"
+          urgent: false
+          send_telegram: true
+          pixel_push: false
           dedup_key: agy_fail_diag
           cooldown_minutes: 30
           title: 🩺 Antigravity Fehlerdiagnose
-          message: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''diagnosis'', ''Diagnose verfügbar'')) | e }}'
+          body: '{{ trigger.event.data.get(''summary'', trigger.event.data.get(''diagnosis'', ''Diagnose verfügbar'')) | e }}'
     - conditions:
       - condition: trigger
         id: account_switched
       - condition: template
         value_template: '{% set frm = (trigger.event.data.get(''from_email'', '''') | string | trim | lower) %}{% set to_em = (trigger.event.data.get(''to_email'', trigger.event.data.get(''email'', '''')) | string | trim | lower) %}{{ to_em != '''' and frm != to_em }}'
       sequence:
-      - action: script.notify_hermes_smart
+      - variables:
+          sw_node: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}"
+          sw_healthy: "{{ trigger.event.data.get('healthy_accounts') }}"
+          sw_is_last: "{{ trigger.event.data.get('is_last_account', false) or (sw_healthy is not none and (sw_healthy | int(99)) <= 1) }}"
+          sw_reason_raw: "{{ trigger.event.data.get('reason', 'switch') | string }}"
+          sw_reason_badge: "{% set r = sw_reason_raw | lower %}{% if 'boot' in r %}🔁 Reboot{% elif 'tos' in r %}⚠️ ToS{% elif 'quota' in r or 'fallback' in r or 'exhaust' in r %}📉 Quota{% elif 'manual' in r or 'pin' in r or 'return' in r %}🎯 Policy/Manuell{% else %}🔀 {{ sw_reason_raw }}{% endif %}"
+      - action: script.notify_agy_fleet
         data:
           topic: infra
-          tag: agy_account_switch_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}
-          replace_tag: true
-          triage_tier: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ 'urgent' if (trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1)) else 'normal' }}"
-          priority: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ 'urgent' if (trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1)) else 'normal' }}"
-          parse_mode: HTML
-          pixel_push: "{% set h = trigger.event.data.get('healthy_accounts') %}{{ trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1) }}"
-          pixel_url: /agy-headless
-          dedup_key: agy_switch_{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) | slugify }}_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
-          cooldown_minutes: 2
-          title: 🔄 Antigravity Account-Wechsel ({{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }})
-          message: "{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set h = trigger.event.data.get('healthy_accounts') %}{% set is_last = trigger.event.data.get('is_last_account', false) or (h is not none and (h | int(99)) <= 1) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}👤 Neuer Account: <code>{{ to_em | e }}</code>\n▶️ Fortgesetzte Chats: <b>{{ resumed }}</b>{% if is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
+          tag: agy_account_switch_{{ sw_node | slugify }}
+          node_name: "{{ sw_node }}"
+          urgent: "{{ sw_is_last }}"
+          send_telegram: "{{ sw_is_last }}"
+          pixel_push: true
+          include_fleet_matrix: true
+          fleet_accounts: "{{ trigger.event.data.get('fleet_accounts', []) }}"
+          android_app_uri: "{{ trigger.event.data.get('android_app_uri', 'app://com.google.android.apps.antigravity') }}"
+          remote_control_url: "{{ trigger.event.data.get('remote_control_url', 'https://antigravity.google.com/') }}"
+          pixel_url: "{{ trigger.event.data.get('android_app_uri', 'app://com.google.android.apps.antigravity') }}"
+          dedup_key: agy_switch_{{ sw_node | slugify }}_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
+          cooldown_minutes: 0
+          title: "🔄 AGY Account-Wechsel: {{ sw_node }}"
+          body: "{% set frm = trigger.event.data.get('from_email', '') or 'unknown' %}{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set rem = trigger.event.data.get('gemini_rem') %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}<code>{{ frm | e }}</code> → <code>{{ to_em | e }}</code>{% if rem is not none and rem != '' %} (<b>{{ rem | round(0) | int }}%</b>){% endif %}\n🏷️ Grund: <b>{{ sw_reason_badge }}</b> · ▶️ Chats: <b>{{ resumed }}</b>{% if sw_is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
 - id: omnidesk_peripherals_state_sync
   alias: 'Smart Desk: OmniDesk Peripherie-Status bei PC-Offline zurücksetzen'
   description: Setzt beibehaltene MQTT-Zustände (RGB, Ambilight, Standby-Mode, Case Light, Logitech) sauber auf OFF zurück, sobald der Gaming-PC offline ist.
@@ -10122,52 +10120,6 @@
           - cover.kuche
       - delay:
           seconds: 4
-- id: agy_headless_account_rotation_push
-  alias: 'Antigravity: App-Benachrichtigung bei Account-Rotation (alle Nodes)'
-  description: Sendet eine klickbare HA Companion App Notification (öffnet /agy-headless), sobald ein Antigravity-Node automatisch oder manuell auf einen anderen Google-Account rotiert.
-  initial_state: true
-  mode: queued
-  max: 10
-  triggers:
-  - trigger: state
-    entity_id:
-    - sensor.oracle_vm_active_account
-    - sensor.dell_worker_active_account
-    - sensor.antigravity_headless_active_account
-    not_from:
-    - unknown
-    - unavailable
-    - ''
-    not_to:
-    - unknown
-    - unavailable
-    - ''
-  conditions:
-  - condition: template
-    value_template: '{{ (trigger.from_state.state | string | trim | lower) != (trigger.to_state.state | string | trim | lower) }}'
-  actions:
-  - variables:
-      node_label: '{% if ''oracle'' in trigger.entity_id %}Oracle VM {% elif ''dell'' in trigger.entity_id %}Dell Worker {% else %}HA Add-on{% endif %}'
-      quota_eid: '{% if ''oracle'' in trigger.entity_id %}sensor.oracle_vm_gemini_quota {% elif ''dell'' in trigger.entity_id %}sensor.dell_worker_gemini_quota {% else %}sensor.antigravity_headless_gemini_quota{% endif %}'
-      quota_val: '{{ states(quota_eid) }}'
-      node_tag: agy_account_switch_{{ node_label | slugify }}
-  - action: script.notify_hermes_smart
-    continue_on_error: true
-    data:
-      topic: infra
-      category: agy_headless
-      triage_tier: normal
-      send_telegram: false
-      pixel_push: true
-      pixel_group: system_netzwerk
-      pixel_url: /agy-headless
-      tag: '{{ node_tag }}'
-      title: '🔄 AGY Account rotiert: {{ node_label }}'
-      message: '{{ trigger.from_state.state }} → {{ trigger.to_state.state }}{% if quota_val not in [''unknown'', ''unavailable'', ''''] %} (Quota: {{ quota_val }}%){% endif %}'
-      pixel_actions:
-      - action: URI
-        title: AGY Hub öffnen
-        uri: /agy-headless
 - id: pixel_tg_callback_bridge
   alias: 'Benachrichtigungen: Pixel TG_CB Button-Bridge & Auto-Clear'
   description: Leitet automatisch gespiegelte Pixel-Companion-Buttons (TG_CB:...) als aegisbot_telegram_callback weiter und räumt den passenden Notification-Tag auf.
