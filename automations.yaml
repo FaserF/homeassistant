@@ -2966,7 +2966,7 @@
       duration:
         hours: 24
     response_variable: today_cals
-  - action: smarthome_launcher.get_briefing_context
+  - action: cevlon.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
@@ -3520,7 +3520,7 @@
       commute_tomorrow: '{{ (now() + timedelta(days=1)).weekday() < 5 and states(''input_select.work_mode'') in [''Auto'', ''Starnberg (S6)''] }}'
   - condition: template
     value_template: '{{ (q_count | int(0)) > 0 or (waste_tomorrow | length) > 0 or commute_tomorrow or is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') }}'
-  - action: smarthome_launcher.get_briefing_context
+  - action: cevlon.get_briefing_context
     continue_on_error: true
     response_variable: hermes_ctx
   - variables:
@@ -8786,7 +8786,7 @@
   max_exceeded: silent
   triggers:
   - trigger: event
-    event_type: smarthome_launcher_wallpaper_sync
+    event_type: cevlon_wallpaper_sync
     id: wallpaper_sync_event
   conditions: []
   actions:
@@ -10402,12 +10402,12 @@
       minutes: '{{ states(''input_number.tv_music_audio_only_suggest_minutes'') | int(15) }}'
   - trigger: event
     id: action_on
-    event_type: smarthome_launcher_notification_action
+    event_type: cevlon_notification_action
     event_data:
       action: tcl_audio_only_on
   - trigger: event
     id: action_snooze
-    event_type: smarthome_launcher_notification_action
+    event_type: cevlon_notification_action
     event_data:
       action: tcl_audio_only_snooze
   conditions: []
@@ -10428,7 +10428,7 @@
       - condition: template
         value_template: '{% set p = trigger.entity_id %} {% set ct = (state_attr(p, ''media_content_type'') | default('''') | lower) %} {% set app = ((state_attr(p, ''app_id'') or state_attr(p, ''app_name'') or state_attr(p, ''source'') or '''') | lower) %} {% set is_music = (ct == ''music'') or (''spotify'' in app) or (''ytmusic'' in app) or (''youtube.tvmusic'' in app) or (''soundcloud'' in app) or (''music'' in app) %} {% set is_video = (ct in [''movie'', ''tvshow'', ''video'', ''episode'']) or (''netflix'' in app) or (''disney'' in app) or (''amazonvideo'' in app) or (''jellyfin'' in app) or (''smarttube'' in app) or (''plex'' in app) or (''crunchyroll'' in app) %} {{ is_music and not is_video }}'
       sequence:
-      - action: smarthome_launcher.send_notification
+      - action: cevlon.send_notification
         continue_on_error: true
         data:
           entry_id: 01MAKH4BA05BCQAZ63WKZKQXNJ
@@ -10517,7 +10517,7 @@
       sequence:
       - variables:
           countdown_s: '{{ states(''input_number.tv_multiroom_audio_only_countdown_seconds'') | int(20) }}'
-      - action: smarthome_launcher.send_notification
+      - action: cevlon.send_notification
         continue_on_error: true
         data:
           entry_id: 01MAKH4BA05BCQAZ63WKZKQXNJ
@@ -10530,7 +10530,7 @@
             label: Abbrechen
       - wait_for_trigger:
         - trigger: event
-          event_type: smarthome_launcher_notification_action
+          event_type: cevlon_notification_action
           event_data:
             action: tcl_audio_only_cancel
         timeout:
