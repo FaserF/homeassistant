@@ -345,7 +345,7 @@
   - trigger: state
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.wohnzimmer_tv
     not_from:
     - unavailable
@@ -356,7 +356,7 @@
   - trigger: state
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.wohnzimmer_tv
     from: paused
     to: playing
@@ -364,7 +364,7 @@
   - trigger: state
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.wohnzimmer_tv
     not_from:
     - unavailable
@@ -382,7 +382,7 @@
     to: playing
     id: wz_music_playing
   - trigger: state
-    entity_id: media_player.smart_tv_pro
+    entity_id: media_player.wohnzimmer_tv
     attribute: app_name
     not_from:
     - unavailable
@@ -390,7 +390,7 @@
     id: wz_app_changed
     for: 00:00:08
   - trigger: state
-    entity_id: media_player.smart_tv_pro
+    entity_id: media_player.wohnzimmer_tv
     attribute: app_name
     not_from:
     - unavailable
@@ -403,7 +403,7 @@
   - trigger: state
     entity_id:
     - media_player.jellyha_jellyfin_user_fabian
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.wohnzimmer_tv
     - media_player.media_hub_127_0_0_1_player
     - media_player.wohnzimmer_wohnzimmer_uhr_2
@@ -510,11 +510,11 @@
         entity_id: binary_sensor.fabian_home
         state: 'on'
       - condition: template
-        value_template: '{{ not is_state(''media_player.smart_tv_pro'', ''off'') and not is_state(''media_player.smart_tv_pro'', ''unavailable'') }}'
+        value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''off'') and not is_state(''media_player.wohnzimmer_tv'', ''unavailable'') }}'
       - condition: template
         value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
       - condition: template
-        value_template: '{% set app = ((state_attr(''media_player.smart_tv_pro'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.smart_tv_pro'', ''app_id'') | default('''', true))) | lower %}{{ ''launcher'' in app or ''dream'' in app or ''screensaver'' in app or ''backdrop'' in app or ''ambient'' in app or app.strip() == '''' }}'
+        value_template: '{% set app = ((state_attr(''media_player.wohnzimmer_tv'', ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(''media_player.wohnzimmer_tv'', ''app_id'') | default('''', true))) | lower %}{{ ''launcher'' in app or ''dream'' in app or ''screensaver'' in app or ''backdrop'' in app or ''ambient'' in app or app.strip() == '''' }}'
       - condition: template
         value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'', ''playing'') }}'
       - condition: template
@@ -583,7 +583,7 @@
         - condition: trigger
           id: wz_credits_restore
         - condition: template
-          value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'', ''playing'') and not is_state(''media_player.wohnzimmer_wohnzimmer_uhr_2'', ''playing'') }}'
+          value_template: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'', ''playing'') and not is_state(''media_player.wohnzimmer_wohnzimmer_uhr_2'', ''playing'') }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -787,7 +787,7 @@
     for: 00:01:00
     id: tv_soft_off
   - trigger: state
-    entity_id: media_player.smart_tv_pro
+    entity_id: media_player.wohnzimmer_tv
     from:
     - playing
     - paused
@@ -818,7 +818,7 @@
     to: 'on'
     id: tv_soft_on
   - trigger: state
-    entity_id: media_player.smart_tv_pro
+    entity_id: media_player.wohnzimmer_tv
     not_from:
     - playing
     - paused
@@ -872,7 +872,7 @@
         entity_id: switch.lautsprecher
         state: 'on'
       - condition: template
-        value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')\n   and states('media_player.smart_tv_pro') not in ['playing', 'paused', 'idle', 'buffering', 'on']\n   and states('media_player.wohnzimmer_tv') not in ['playing', 'paused', 'idle', 'buffering', 'on'] }}"
+        value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')\n   and states('media_player.wohnzimmer_tv') not in ['playing', 'paused', 'idle', 'buffering', 'on'] }}"
       sequence:
       - action: switch.turn_off
         continue_on_error: true
@@ -987,7 +987,7 @@
             color_temp_kelvin: 2200
             transition: 3
         - variables:
-            wz_title: '{{ state_attr(''media_player.jellyha_jellyfin_user_fabian'', ''media_title'') or state_attr(''media_player.smart_tv_pro'', ''media_title'') or '''' }}'
+            wz_title: '{{ state_attr(''media_player.jellyha_jellyfin_user_fabian'', ''media_title'') or state_attr(''media_player.wohnzimmer_tv'', ''media_title'') or '''' }}'
         - if:
           - condition: template
             value_template: '{{ wz_title | length > 0 }}'
@@ -2224,7 +2224,7 @@
         continue_on_error: true
         target:
           entity_id:
-          - media_player.smart_tv_pro
+          - media_player.wohnzimmer_tv
           - media_player.wohnzimmer_tv
       - action: media_player.media_stop
         continue_on_error: true
@@ -2771,7 +2771,7 @@
         for:
           minutes: 10
       - condition: template
-        value_template: '{{ not is_state(''media_player.smart_tv_pro'', ''playing'') and not is_state(''media_player.wohnzimmer_tv'', ''playing'') }}'
+        value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') }}'
       - condition: or
         conditions:
         - condition: state
@@ -3063,7 +3063,7 @@
     id: away_detected
   - trigger: state
     entity_id:
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.wohnzimmer_tv
     not_from:
     - unavailable
@@ -3198,14 +3198,14 @@
       - variables:
           active_items: '{% set items = [] %}{% if is_state(''switch.fernseher'', ''on'') %}{% set items = items + [''Wohnzimmer-TV''] %}{% endif %}{% if is_state(''switch.schlafzimmer_schreibtisch_fernseher_schlafzimmer'', ''on'') %}{% set items = items + [''Schlafzimmer-TV''] %}{% endif %}{% for l in [''light.led_stehlampe'',''light.stehlampe'',''light.stehlampe_esstisch'',''light.fernseher_leds'',''light.wohnzimmer_uhr'',''light.stehlampe_schlafzimmer'',''light.yeelink_bslamp2_22e2_light'',''light.bett_gluhbirne'',''light.monitor_ambilight_ws2812b_monitor_ambilight''] %}{% if is_state(l, ''on'') %}{% set items = items + [state_attr(l, ''friendly_name'') or l] %}{% endif %}{% endfor %}{% if is_state(''fan.dmaker_p18_5e53_fan'', ''on'') or is_state(''fan.ventilator'', ''on'') %}{% set items = items + [''Ventilator''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'') and (is_state(''switch.schlafzimmer_schreibtisch_drucker'', ''on'') or is_state(''switch.schlafzimmer_schreibtisch_schreibtisch_usb_ports'',
             ''on'')) %}{% set items = items + [''Schreibtisch-Peripherie''] %}{% endif %}{{ items }}'
-          tv_playing: '{{ is_state(''media_player.smart_tv_pro'', ''playing'') or is_state(''media_player.wohnzimmer_tv'', ''playing'') or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) }}'
-          tv_paused: '{{ is_state(''media_player.smart_tv_pro'', ''paused'') or is_state(''media_player.wohnzimmer_tv'', ''paused'') }}'
+          tv_playing: '{{ is_state(''media_player.wohnzimmer_tv'', ''playing'') or (has_value(''binary_sensor.nintendo_switch_game_running'') and is_state(''binary_sensor.nintendo_switch_game_running'', ''on'')) }}'
+          tv_paused: '{{ is_state(''media_player.wohnzimmer_tv'', ''paused'') }}'
           tv_recently_active: >-
             {% set now_ts = now().timestamp() %}
             {% set win = 1800 %}
             {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
             {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
-            {% set mp1 = states.media_player.smart_tv_pro %}
+            {% set mp1 = states.media_player.wohnzimmer_tv %}
             {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
             {% set mp2 = states.media_player.wohnzimmer_tv %}
             {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
@@ -3297,11 +3297,11 @@
             active_mid: >-
               {% set now_ts = now().timestamp() %}
               {% set win = 900 %}
-              {% set tv_playing_now = is_state('media_player.smart_tv_pro', 'playing') or is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
-              {% set tv_paused_now = is_state('media_player.smart_tv_pro', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
+              {% set tv_playing_now = is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
+              {% set tv_paused_now = is_state('media_player.wohnzimmer_tv', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
               {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
               {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
-              {% set mp1 = states.media_player.smart_tv_pro %}
+              {% set mp1 = states.media_player.wohnzimmer_tv %}
               {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
               {% set mp2 = states.media_player.wohnzimmer_tv %}
               {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
@@ -3357,11 +3357,11 @@
             active_final: >-
               {% set now_ts = now().timestamp() %}
               {% set win = 1200 %}
-              {% set tv_playing_now = is_state('media_player.smart_tv_pro', 'playing') or is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
-              {% set tv_paused_now = is_state('media_player.smart_tv_pro', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
+              {% set tv_playing_now = is_state('media_player.wohnzimmer_tv', 'playing') or (has_value('binary_sensor.nintendo_switch_game_running') and is_state('binary_sensor.nintendo_switch_game_running', 'on')) %}
+              {% set tv_paused_now = is_state('media_player.wohnzimmer_tv', 'paused') or is_state('media_player.wohnzimmer_tv', 'paused') %}
               {% set app_st = states.sensor.wohnzimmer_tv_aktive_app %}
               {% set app_recent = app_st is not none and app_st.state not in ['unavailable', 'unknown', 'System UI', 'Android System'] and (now_ts - as_timestamp(app_st.last_changed, 0)) < win %}
-              {% set mp1 = states.media_player.smart_tv_pro %}
+              {% set mp1 = states.media_player.wohnzimmer_tv %}
               {% set mp1_recent = mp1 is not none and mp1.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp1.last_changed, 0)) < win %}
               {% set mp2 = states.media_player.wohnzimmer_tv %}
               {% set mp2_recent = mp2 is not none and mp2.state not in ['unavailable', 'unknown', 'off'] and (now_ts - as_timestamp(mp2.last_changed, 0)) < win %}
@@ -5636,7 +5636,7 @@
   triggers:
   - trigger: state
     entity_id:
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.kuche_lautsprecher_3
     - media_player.schlafzimmer_schlafzimmer_audio
     - media_player.wohnzimmer_wohnzimmer_uhr_2
@@ -8961,7 +8961,7 @@
     - 'on'
     - idle
     - playing
-    id: tv_adb_wake
+    id: tv_launcher_wake
   conditions:
   - condition: state
     entity_id: binary_sensor.someone_home
@@ -8995,7 +8995,7 @@
     - condition: state
       entity_id: media_player.wohnzimmer_wohnzimmer_uhr_2
       state: playing
-  - wait_template: '{{ not is_state(''media_player.smart_tv_pro'', ''unavailable'') and not is_state(''media_player.smart_tv_pro'', ''unknown'') }}'
+  - wait_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''unavailable'') and not is_state(''media_player.wohnzimmer_tv'', ''unknown'') }}'
     timeout: 00:00:12
     continue_on_timeout: true
   - choose:
@@ -9006,7 +9006,7 @@
       - action: media_player.play_media
         continue_on_error: true
         target:
-          entity_id: media_player.smart_tv_pro
+          entity_id: media_player.wohnzimmer_tv
         data:
           media_content_id: '{{ src_mid }}'
           media_content_type: '{{ src_mtype if src_mtype in [''music'', ''audio'', ''playlist''] else ''music'' }}'
@@ -9018,7 +9018,7 @@
         - action: media_player.media_seek
           continue_on_error: true
           target:
-            entity_id: media_player.smart_tv_pro
+            entity_id: media_player.wohnzimmer_tv
           data:
             seek_position: '{{ src_pos | float(0) }}'
       - action: media_player.media_stop
@@ -9031,7 +9031,7 @@
         data:
           name: Medien Handoff
           message: Direkt-Stream ({{ src_title }}) von Wohnzimmer Uhr auf Wohnzimmer TV übertragen & Uhr gestoppt.
-          entity_id: media_player.smart_tv_pro
+          entity_id: media_player.wohnzimmer_tv
     default:
     - action: google_assistant_sdk.send_text_command
       continue_on_error: true
@@ -9058,7 +9058,7 @@
       data:
         name: Medien Handoff
         message: Google-Home-Musikübergabe ({{ src_app or src_title }}) von Wohnzimmer Uhr auf Wohnzimmer TV ausgelöst & Uhr gestoppt.
-        entity_id: media_player.smart_tv_pro
+        entity_id: media_player.wohnzimmer_tv
   - if:
     - condition: template
       value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
@@ -10393,7 +10393,7 @@
     id: suggest_music
     entity_id:
     - media_player.wohnzimmer_tv
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     not_from:
     - unavailable
     - unknown
@@ -10473,7 +10473,7 @@
     id: multiroom_music
     entity_id:
     - media_player.wohnzimmer_tv
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     - media_player.kuche_lautsprecher_3
     - media_player.kuche_kuche_lautsprecher
     not_from:
@@ -10489,7 +10489,7 @@
     id: reset_snooze
     entity_id:
     - media_player.wohnzimmer_tv
-    - media_player.smart_tv_pro
+    - media_player.wohnzimmer_tv
     not_from:
     - unavailable
     - unknown
@@ -10513,7 +10513,7 @@
         entity_id: input_boolean.tv_audio_only_auto_snoozed
         state: 'off'
       - condition: template
-        value_template: '{% set wz_ok = false %} {% for p in [''media_player.wohnzimmer_tv'', ''media_player.smart_tv_pro''] %} {% if is_state(p, ''playing'') %} {% set ct = (state_attr(p, ''media_content_type'') | default('''') | lower) %} {% set app = ((state_attr(p, ''app_id'') or state_attr(p, ''app_name'') or state_attr(p, ''source'') or '''') | lower) %} {% if (ct == ''music'' or ''spotify'' in app or ''ytmusic'' in app or ''soundcloud'' in app or ''music'' in app) and (''netflix'' not in app and ''jellyfin'' not in app and ''smarttube'' not in app and ''disney'' not in app) %} {% set wz_ok = true %} {% endif %} {% endif %} {% endfor %} {% set ku_ok = is_state(''media_player.kuche_lautsprecher_3'', ''playing'') or is_state(''media_player.kuche_kuche_lautsprecher'', ''playing'') %} {{ wz_ok and ku_ok }}'
+        value_template: '{% set wz_ok = false %} {% for p in [''media_player.wohnzimmer_tv'', ''media_player.wohnzimmer_tv''] %} {% if is_state(p, ''playing'') %} {% set ct = (state_attr(p, ''media_content_type'') | default('''') | lower) %} {% set app = ((state_attr(p, ''app_id'') or state_attr(p, ''app_name'') or state_attr(p, ''source'') or '''') | lower) %} {% if (ct == ''music'' or ''spotify'' in app or ''ytmusic'' in app or ''soundcloud'' in app or ''music'' in app) and (''netflix'' not in app and ''jellyfin'' not in app and ''smarttube'' not in app and ''disney'' not in app) %} {% set wz_ok = true %} {% endif %} {% endif %} {% endfor %} {% set ku_ok = is_state(''media_player.kuche_lautsprecher_3'', ''playing'') or is_state(''media_player.kuche_kuche_lautsprecher'', ''playing'') %} {{ wz_ok and ku_ok }}'
       sequence:
       - variables:
           countdown_s: '{{ states(''input_number.tv_multiroom_audio_only_countdown_seconds'') | int(20) }}'
@@ -10547,7 +10547,7 @@
         default:
         - if:
           - condition: template
-            value_template: '{{ (is_state(''media_player.kuche_lautsprecher_3'', ''playing'') or is_state(''media_player.kuche_kuche_lautsprecher'', ''playing'')) and (is_state(''media_player.wohnzimmer_tv'', ''playing'') or is_state(''media_player.smart_tv_pro'', ''playing'')) }}'
+            value_template: '{{ (is_state(''media_player.kuche_lautsprecher_3'', ''playing'') or is_state(''media_player.kuche_kuche_lautsprecher'', ''playing'')) and (is_state(''media_player.wohnzimmer_tv'', ''playing'')) }}'
           then:
           - action: switch.turn_on
             continue_on_error: true
@@ -10576,7 +10576,7 @@
       - condition: trigger
         id: reset_snooze
       - condition: template
-        value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
+        value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') }}'
       sequence:
       - action: input_boolean.turn_off
         target:
@@ -10609,7 +10609,7 @@
   - condition: template
     value_template: '{{ (states.media_player.wohnzimmer_tv is not none and states.media_player.wohnzimmer_tv.last_changed < trigger.to_state.last_changed) or (states.switch.fernseher is not none and is_state(''switch.fernseher'', ''on'') and states.switch.fernseher.last_changed < trigger.to_state.last_changed) }}'
   - condition: template
-    value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
+    value_template: '{{ not is_state(''media_player.wohnzimmer_tv'', ''playing'') }}'
   actions:
   - delay:
       seconds: 20
@@ -10617,7 +10617,7 @@
     entity_id: input_boolean.gast_modus
     state: 'off'
   - condition: template
-    value_template: '{{ (is_state(''switch.fernseher'', ''on'') or (states(''media_player.wohnzimmer_tv'') not in [''off'', ''unavailable'', ''unknown'', ''standby''])) and not is_state(''media_player.wohnzimmer_tv'', ''playing'') and not is_state(''media_player.smart_tv_pro'', ''playing'') }}'
+    value_template: '{{ (is_state(''switch.fernseher'', ''on'') or (states(''media_player.wohnzimmer_tv'') not in [''off'', ''unavailable'', ''unknown'', ''standby''])) and not is_state(''media_player.wohnzimmer_tv'', ''playing'') }}'
   - condition: template
     value_template: '{{ is_state(''input_boolean.fabian_pc_strom'', ''on'') or is_state(''device_tracker.fabian_pc_lan_fabian_pc_lan'', ''home'') }}'
   - action: media_player.turn_off
@@ -11261,7 +11261,7 @@
     entity_id: switch.fernseher
     state: 'on'
   - condition: template
-    value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')\n   and not is_state('media_player.smart_tv_pro', 'playing')\n   and not is_state('media_player.wohnzimmer_tv', 'playing') }}"
+    value_template: "{{ not is_state('switch.wohnzimmer_tv_nur_audio', 'on')\n   and not is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')\n   and not is_state('media_player.wohnzimmer_tv', 'playing')\n   and not is_state('media_player.wohnzimmer_tv', 'playing') }}"
   actions:
   - action: switch.turn_off
     continue_on_error: true

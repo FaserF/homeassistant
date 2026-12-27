@@ -91,8 +91,7 @@
         {{ is_state('binary_sensor.fabian_phone_home', 'on')
            or is_state('device_tracker.google_home_smart_life_smart_life_anwesenheit', 'home')
            or (is_state('input_boolean.gast_modus', 'off')
-               and (is_state('media_player.smart_tv_pro', 'playing')
-                    or is_state('media_player.wohnzimmer_tv', 'playing')
+               and (is_state('media_player.wohnzimmer_tv', 'playing')
                     or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
                         and state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') == 'Wohnzimmer TV')
                     or is_state('binary_sensor.schlafzimmer_pc_active', 'on'))) }}
@@ -120,8 +119,8 @@
            or is_state('switch.wohnzimmer_tv_nur_audio', 'on')
            or (has_value('media_player.wohnzimmer_tv')
                and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
-           or (has_value('media_player.smart_tv_pro')
-               and states('media_player.smart_tv_pro') in ['playing', 'paused', 'idle', 'on']) }}
+           or (has_value('media_player.wohnzimmer_tv')
+               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
 
     - name: "Meeting Or Call Active"
       unique_id: meeting_or_call_active
@@ -251,8 +250,7 @@
         {% set night_win = (h >= 22 or h < 9) %}
         {% set sleep_seg = states('sensor.pixel_10_pro_sleep_segment') | default('', true) | lower %}
         {% set sleep_conf = states('sensor.pixel_10_pro_sleep_confidence') | float(0) %}
-        {% set tv_playing = is_state('media_player.smart_tv_pro', 'playing')
-                            or is_state('media_player.wohnzimmer_tv', 'playing') %}
+        {% set tv_playing = is_state('media_player.wohnzimmer_tv', 'playing') %}
         {{ is_state('input_boolean.sleep_mode_active', 'on')
            or (is_state('binary_sensor.fabian_home', 'on')
                and night_win

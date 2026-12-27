@@ -2003,12 +2003,12 @@ turn_off_tv_clean:
           sequence:
             - if:
                 - condition: template
-                  value_template: "{{ has_value('media_player.smart_tv_pro') }}"
+                  value_template: "{{ has_value('media_player.wohnzimmer_tv') }}"
               then:
                 - action: media_player.turn_off
                   continue_on_error: true
                   target:
-                    entity_id: media_player.smart_tv_pro
+                    entity_id: media_player.wohnzimmer_tv
             - delay:
                 seconds: 2
             - action: switch.turn_off
@@ -2390,7 +2390,6 @@ smart_urgent_alert:
         wz_active: >-
           {{ is_state('binary_sensor.wohnzimmer_tv_active', 'on')
              or is_state('media_player.wohnzimmer_tv', 'playing')
-             or is_state('media_player.smart_tv_pro', 'playing')
              or is_state('media_player.media_hub_127_0_0_1_player', 'playing') }}
         sz_active: >-
           {{ is_state('binary_sensor.schlafzimmer_tv_active', 'on')
@@ -2486,12 +2485,12 @@ smart_urgent_alert:
                   target: { entity_id: media_player.wohnzimmer_tv }
             - if:
                 - condition: state
-                  entity_id: media_player.smart_tv_pro
+                  entity_id: media_player.wohnzimmer_tv
                   state: playing
               then:
                 - action: media_player.media_pause
                   continue_on_error: true
-                  target: { entity_id: media_player.smart_tv_pro }
+                  target: { entity_id: media_player.wohnzimmer_tv }
             - if:
                 - condition: state
                   entity_id: media_player.jellyha_jellyfin_user_fabian
@@ -2641,16 +2640,16 @@ smart_urgent_alert_end:
               target: { entity_id: media_player.media_hub_127_0_0_1_player }
         - if:
             - condition: state
-              entity_id: media_player.smart_tv_pro
+              entity_id: media_player.wohnzimmer_tv
               state: paused
             - condition: template
               value_template: >-
-                {% set app = ((state_attr('media_player.smart_tv_pro', 'app_name') | default('', true)) ~ ' ' ~ (state_attr('media_player.smart_tv_pro', 'media_content_type') | default('', true))) | lower %}
+                {% set app = ((state_attr('media_player.wohnzimmer_tv', 'app_name') | default('', true)) ~ ' ' ~ (state_attr('media_player.wohnzimmer_tv', 'media_content_type') | default('', true))) | lower %}
                 {{ 'spotify' in app or 'soundcloud' in app or 'youtube music' in app or 'deezer' in app or 'tidal' in app or 'mediahub' in app or 'music' in app }}
           then:
             - action: media_player.media_play
               continue_on_error: true
-              target: { entity_id: media_player.smart_tv_pro }
+              target: { entity_id: media_player.wohnzimmer_tv }
 
 kitchen_done_tv_pause_and_announce:
   alias: "Küche/Haushalt: Raum-TV pausieren & gezielt ansagen"
@@ -2698,7 +2697,6 @@ kitchen_done_tv_pause_and_announce:
         do_pause: "{{ pause_tv | default(true) | bool }}"
         wz_tv_playing: >-
           {{ is_state('media_player.wohnzimmer_tv', 'playing')
-             or is_state('media_player.smart_tv_pro', 'playing')
              or (is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
                  and (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV') }}
         wz_active: "{{ wz_tv_playing or is_state('binary_sensor.wohnzimmer_tv_active', 'on') }}"
@@ -2729,13 +2727,13 @@ kitchen_done_tv_pause_and_announce:
                 entity_id: media_player.wohnzimmer_tv
         - if:
             - condition: state
-              entity_id: media_player.smart_tv_pro
+              entity_id: media_player.wohnzimmer_tv
               state: playing
           then:
             - action: media_player.media_pause
               continue_on_error: true
               target:
-                entity_id: media_player.smart_tv_pro
+                entity_id: media_player.wohnzimmer_tv
         - if:
             - condition: state
               entity_id: media_player.jellyha_jellyfin_user_fabian
