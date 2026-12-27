@@ -812,6 +812,9 @@
     id: tv_soft_off
   - trigger: state
     entity_id: binary_sensor.wohnzimmer_tv_bildschirm_aktiv
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     id: tv_soft_on
   - trigger: state
@@ -842,6 +845,9 @@
     id: tv_soft_on
   - trigger: state
     entity_id: switch.wohnzimmer_tv_nur_audio
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     id: tv_soft_on
   - trigger: state
@@ -4549,6 +4555,9 @@
   triggers:
   - trigger: state
     entity_id: sensor.careli_maf05a_d482_air_fryer
+    not_from:
+    - unavailable
+    - unknown
     to:
     - cooking
     - Cooking
@@ -10345,6 +10354,9 @@
     entity_id:
     - media_player.wohnzimmer_tv
     - media_player.smart_tv_pro
+    not_from:
+    - unavailable
+    - unknown
     to: playing
     for:
       minutes: '{{ states(''input_number.tv_music_audio_only_suggest_minutes'') | int(15) }}'
@@ -10424,6 +10436,9 @@
     - media_player.smart_tv_pro
     - media_player.kuche_lautsprecher_3
     - media_player.kuche_kuche_lautsprecher
+    not_from:
+    - unavailable
+    - unknown
     to: playing
   - trigger: state
     id: audio_only_exit
@@ -10435,6 +10450,9 @@
     entity_id:
     - media_player.wohnzimmer_tv
     - media_player.smart_tv_pro
+    not_from:
+    - unavailable
+    - unknown
     to:
     - idle
     - 'off'
@@ -10535,6 +10553,9 @@
     id: pc_helper_on
   - trigger: state
     entity_id: device_tracker.fabian_pc_lan_fabian_pc_lan
+    not_from:
+    - unavailable
+    - unknown
     to: home
     for:
       seconds: 15
@@ -10764,6 +10785,9 @@
     id: sz_pc_on
   - trigger: state
     entity_id: sun.sun
+    not_from:
+    - unavailable
+    - unknown
     to: above_horizon
     id: sun_up
   - trigger: numeric_state
@@ -10881,6 +10905,9 @@
     id: far_away
   - trigger: state
     entity_id: binary_sensor.someone_home
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     for: 86400
     id: away_24h
@@ -11160,6 +11187,9 @@
   triggers:
   - trigger: state
     entity_id: switch.staubsauger
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for: 04:00:00
   actions:
@@ -11181,6 +11211,9 @@
   triggers:
   - trigger: state
     entity_id: switch.lautsprecher
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     for: 00:45:00
   conditions:
@@ -11205,10 +11238,16 @@
   triggers:
   - trigger: state
     entity_id: binary_sensor.fabian_sleeping
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for: 00:30:00
   - trigger: state
     entity_id: binary_sensor.someone_home
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     for: 01:00:00
   conditions:
@@ -11229,6 +11268,9 @@
   triggers:
   - trigger: state
     entity_id: weather.ebersberg_ebersberg
+    not_from:
+    - unavailable
+    - unknown
     to:
     - rainy
     - pouring
@@ -11282,12 +11324,21 @@
   triggers:
   - trigger: state
     entity_id: binary_sensor.ha_boot_settled
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
   - trigger: state
     entity_id: binary_sensor.quiet_hours_active
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
   - trigger: state
     entity_id: binary_sensor.fabian_sleeping
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
   actions:
   - action: input_boolean.turn_off
@@ -11308,12 +11359,18 @@
   triggers:
   - trigger: state
     entity_id: binary_sensor.wohnzimmer_tv_active
+    not_from:
+    - unavailable
+    - unknown
     to: 'off'
     for:
       seconds: 30
     id: tv_off
   - trigger: state
     entity_id: input_boolean.agy_led_alert_active
+    not_from:
+    - unavailable
+    - unknown
     to: 'on'
     for:
       minutes: 30
