@@ -150,7 +150,7 @@ notify_whatsapp_alias:
             - volleyball_zorro_group
             - volleyball_orga
             - wurstlrunde
-            - [REDACTED_SECRET]
+            - placeholder_redacted
             - anton
     message:
       name: Message (Deterministic Fallback)
@@ -269,7 +269,7 @@ notify_whatsapp_alias:
                 message: "{{ final_msg }}"
         - conditions:
             - condition: template
-              value_template: "{{ target_alias == '[REDACTED_SECRET]' }}"
+              value_template: "{{ target_alias == 'placeholder_redacted' }}"
           sequence:
             - action: whatsapp.send_message
               data:
@@ -372,7 +372,7 @@ notify_hermes_smart:
     chat_id:
       name: Target Chat Alias or ID
       required: false
-      default: [REDACTED_SECRET]
+      default: placeholder_redacted
       selector:
         text: {}
     priority:
@@ -1076,7 +1076,7 @@ notify_hermes_poll:
   sequence:
     - variables:
         target_chat: "{{ chat_id | string | trim }}"
-        is_fabian_dm: "{{ target_chat in ['[REDACTED_SECRET]', '649657901', ''] }}"
+        is_fabian_dm: "{{ target_chat in ['placeholder_redacted', '000000000', ''] }}"
         silent_mode: >-
           {% if disable_notification is defined and disable_notification is not none %}
             {{ disable_notification | bool(false) }}
@@ -2351,7 +2351,7 @@ smart_urgent_alert:
     chat_id:
       name: Telegram Chat ID
       required: false
-      default: [REDACTED_SECRET]
+      default: placeholder_redacted
       selector: { text: {} }
     pause_media:
       name: Pause Active Media
@@ -2441,7 +2441,7 @@ smart_urgent_alert:
           continue_on_error: true
           data:
             topic: comms
-            chat_id: "{{ chat_id | default('[REDACTED_SECRET]', true) }}"
+            chat_id: "{{ chat_id | default('placeholder_redacted', true) }}"
             urgent: true
             pixel_push: false
             title: "{{ title }}"

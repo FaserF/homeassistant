@@ -688,7 +688,7 @@
         data:
           topic: smarthome
           tag: cinema_mode
-          chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+          chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
           message: '🎬 Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus'' }}'
     - conditions:
       - condition: trigger
@@ -732,7 +732,7 @@
         data:
           topic: smarthome
           tag: cinema_mode
-          chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+          chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
           message: ⚽ Matchday-Modus aktiviert (TV & Stadion-Beleuchtung an).
     - conditions:
       - condition: trigger
@@ -3940,7 +3940,7 @@
         after: '15:30:00'
         before: '19:30:00'
       - condition: state
-        entity_id: person.[REDACTED_SECRET]
+        entity_id: person.owner
         state: Arbeit Fabi
       sequence:
       - action: script.notify_hermes_smart
@@ -4607,7 +4607,6 @@
     entity_id: select.careli_maf05a_d482_turn_pot
     to:
     - Turn Pot
-    - turn pot
     not_from:
     - unavailable
     - unknown
@@ -5505,7 +5504,7 @@
   mode: single
   triggers:
   - trigger: state
-    entity_id: person.[REDACTED_SECRET]
+    entity_id: person.owner
     not_from:
     - unavailable
     - unknown
@@ -5776,7 +5775,7 @@
         - action: script.notify_hermes_smart
           data:
             topic: devices
-            chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+            chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
             message: 📱 Alarm-Signal an Pixel 10 Pro gesendet (alarm_stream).
     - conditions:
       - condition: or
@@ -5816,7 +5815,7 @@
         - action: script.notify_hermes_smart
           data:
             topic: devices
-            chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+            chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
             message: 📱 Such-Signal an Fabians iPad Pro gesendet.
     default:
     - condition: template
@@ -5862,7 +5861,7 @@
   - action: script.notify_hermes_smart
     data:
       topic: comms
-      chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+      chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
       message: 📢 Dringende Durchsage von {{ sender_name }} wird an die Lautsprecher gesendet.
       urgent: true
   - action: script.announce_google_home_smart
@@ -5905,7 +5904,7 @@
       - 158
       - 11
       notice_id: active_doorbell_hud
-      chat_id: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+      chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
       pause_media: true
       auto_resume_s: 45
       ring_pixel: true
@@ -5941,7 +5940,7 @@
       - 11
       notice_id: active_doorbell_hud
       chat_id:
-      - REDACTED_SECRET
+      - placeholder_redacted
       pause_media: true
       auto_resume_s: 45
       ring_pixel: true
@@ -6004,7 +6003,7 @@
   triggers:
   - trigger: webhook
     webhook_id:
-    - REDACTED_SECRET
+    - placeholder_redacted
     allowed_methods:
     - POST
     - PUT
@@ -6417,7 +6416,7 @@
           - condition: trigger
             id: basket_zorneding
           - condition: state
-            entity_id: person.[REDACTED_SECRET]
+            entity_id: person.owner
             state: home
           - condition: template
             value_template: '{{ ''zorneding'' in desc_low }}'
@@ -6777,7 +6776,7 @@
         🔗 https://www.wurstserver.de'
 - id: volleyball_new_training_inquiry_mail
   alias: 'Volleyball Training: Neue E-Mail-Anfrage an WhatsApp weiterleiten'
-  description: Leitet neue Trainingsanfragen aus [REDACTED_SECRET] an die Orga-WhatsApp-Gruppe weiter.
+  description: Leitet neue Trainingsanfragen aus placeholder_redacted an die Orga-WhatsApp-Gruppe weiter.
   mode: queued
   max: 10
   triggers:
@@ -6785,7 +6784,7 @@
     event_type: imap_content
   conditions:
   - condition: template
-    value_template: '{{ (trigger.event.data.get(''username'', '''') | string | lower | trim) == ''[REDACTED_SECRET]'' }}'
+    value_template: '{{ (trigger.event.data.get(''username'', '''') | string | lower | trim) == ''placeholder_redacted'' }}'
   - condition: template
     value_template: '{% set s = trigger.event.data.get(''sender'', '''') | string | lower %}{{ ''[REDACTED_EMAIL]'' not in s and not s.endswith(''@google.com'') }}'
   actions:
@@ -6812,7 +6811,7 @@
   triggers:
   - trigger: state
     entity_id:
-    - person.[REDACTED_SECRET]
+    - person.owner
     - person.kai
     - person.adri
     not_from:
@@ -6823,11 +6822,11 @@
   actions:
   - variables:
       chat_map:
-        person.[REDACTED_SECRET]:
-        - REDACTED_SECRET
+        person.owner:
+        - placeholder_redacted
         person.kai: user:kai
         person.adri: user:adrian
-      target_chat: '{{ chat_map.get(trigger.entity_id, ''[REDACTED_SECRET]'') }}'
+      target_chat: '{{ chat_map.get(trigger.entity_id, ''placeholder_redacted'') }}'
   - action: script.notify_hermes_smart
     data:
       topic: commute
@@ -7040,7 +7039,7 @@
     value_template: '{{ tg_sender.is_owner | default(false) }}'
   - variables:
       cmd: '{{ trigger.event.data.command | default(trigger.event.data.data, true) | default('''', true) }}'
-      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
   - choose:
     - conditions:
       - condition: template
@@ -7174,7 +7173,7 @@
       - sensor.psd2_bank_paypal_account_fabi_com_last_transaction
       min_amount: 0.01
       telegram_chat_id:
-      - REDACTED_SECRET
+      - placeholder_redacted
 - id: finance_hub_reauth_telegram_fabian
   alias: 'Finance Hub: Pending 2FA / Re-Auth -> Telegram (Fabian)'
   description: Meldet ausstehende Bank-2FA/Re-Auth-Anforderungen queued über das Finance-Hub Blueprint an Telegram.
@@ -7189,7 +7188,7 @@
       - binary_sensor.psd2_bank_trade_republic_bank_connection_2
       - binary_sensor.psd2_bank_paypal_bank_connection
       telegram_chat_id:
-      - REDACTED_SECRET
+      - placeholder_redacted
 - id: finance_hub_budget_telegram_fabian
   alias: 'Finance Hub: Budget Alert -> Telegram (Fabian)'
   description: Benachrichtigt per Telegram, wenn der 30-Tage-Netto-Cashflow negativ wird.
@@ -7200,7 +7199,7 @@
       budget_remaining_entity: sensor.wealth_portfolio_hub_net_cashflow_30d_2
       threshold_eur: 0
       telegram_chat_id:
-      - REDACTED_SECRET
+      - placeholder_redacted
 - id: komodo_scheduled_procedures
   alias: 'Komodo: Geplante Wartungs-Prozeduren (Gestaffelt)'
   description: Führt Komodo Core DB Backup (01:00), Host Maintenance (03:45), Global Auto Update (04:45) und Key-Rotation (06:00) fehlerresistent aus.
@@ -8404,7 +8403,7 @@
   actions:
   - *id001
   - variables:
-      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''[REDACTED_SECRET]'') }}'
+      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
       is_owner: '{{ (tg_sender.is_owner | default(false)) }}'
   - choose:
     - conditions:
@@ -8780,7 +8779,7 @@
       - action: homeassistant.restart
 - id: smart_tv_screensaver_wallpaper_sync
   alias: 'Smart Lighting: TV Screensaver Wallpaper Sync (Govee H6199 Hybrid)'
-  description: 'Empfaengt Wallpaper-Farben (rgb, segments oder image_url) vom TV-Launcher (de.[REDACTED_SECRET].launcher) ueber lokalen Webhook, aktualisiert die 15 H6199-Segmente hybrid per Govee OpenAPI v2 (mit Fallback) und blendet Stehlampen in 5s sanft mit der 3-stufigen Zeit/Wetter/Rolladen-Helligkeitskurve ueber.
+  description: 'Empfaengt Wallpaper-Farben (rgb, segments oder image_url) vom TV-Launcher (de.example.launcher) ueber lokalen Webhook, aktualisiert die 15 H6199-Segmente hybrid per Govee OpenAPI v2 (mit Fallback) und blendet Stehlampen in 5s sanft mit der 3-stufigen Zeit/Wetter/Rolladen-Helligkeitskurve ueber.
 
     '
   mode: single
