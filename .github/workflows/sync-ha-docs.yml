@@ -1,0 +1,27 @@
+name: Sync HA Docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "configuration.yaml"
+      - "automations.yaml"
+      - "scripts.yaml"
+      - "scripts/**"
+      - "templates/**"
+      - "themes/**"
+      - ".github/repo-config.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  sync-docs:
+    uses: FaserF/repo-template/.github/workflows/reusable-ha-docs-sync.yml@main
+    with:
+      template_ref: main

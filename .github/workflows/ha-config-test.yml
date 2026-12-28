@@ -3,8 +3,22 @@ name: HA Config Check
 on:
   push:
     branches: [main, master]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "AGENTS.md"
+      - "SECURITY.md"
+      - "HA_Antigravity_Protocol.md"
+      - ".pages.yml"
   pull_request:
     branches: [main, master]
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "AGENTS.md"
+      - "SECURITY.md"
+      - "HA_Antigravity_Protocol.md"
+      - ".pages.yml"
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -20,5 +34,5 @@ concurrency:
 
 jobs:
   ha-config:
-    uses: FaserF/repo-template/.github/workflows/reusable-ha-config-test.yml@v12
+    uses: FaserF/repo-template/.github/workflows/reusable-ha-config-test.yml@main
     secrets: inherit

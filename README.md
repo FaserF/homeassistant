@@ -8,39 +8,87 @@
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
+[![CI](https://img.shields.io/github/actions/workflow/status/FaserF/homeassistant/ha-config-test.yml?label=CI&style=flat-square)](https://github.com/FaserF/homeassistant/actions/workflows/ha-config-test.yml)
 [![Last Commit](https://img.shields.io/github/last-commit/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/commits)
 [![License](https://img.shields.io/github/license/FaserF/homeassistant?style=flat-square)](LICENSE)
-[![Documentation](https://img.shields.io/badge/docs-Documentation-blue?style=flat-square)](https://faserf.github.io/homeassistant/)
+[![Documentation](https://img.shields.io/badge/docs-Documentation-blue?style=flat-square)](docs/index.md)
 <!-- ha-marketplace:exclude-end -->
 
-my personal homeassistant config files.
+Personal Home Assistant configuration with HA Sentinel bidirectional sync, automated beta CI, and modular templates.
 
 ## 🧭 Quick Links
 
-[📖 Docs](https://faserf.github.io/homeassistant/) · [📦 Installation](#-installation) · [🐛 Issues](https://github.com/FaserF/homeassistant/issues) · [🛡️ Security](SECURITY.md) · [🤝 Contributing](#-contributing) · [❤️ Support](#-support-this-project) · [📄 License](#-license)
+[📖 Docs](docs/index.md) · [📦 Installation](#-installation) · [🐛 Issues](https://github.com/FaserF/homeassistant/issues) · [🛡️ Security](SECURITY.md) · [🤝 Contributing](#-contributing) · [❤️ Support](#-support-this-project) · [📄 License](#-license)
 <!-- readme:header-end -->
 
 <!-- readme:docs-start -->
-## 📖 Website, Live Demo & Documentation
+## 📖 Documentation
 
-> Explore the documentation at **[https://faserf.github.io/homeassistant/](https://faserf.github.io/homeassistant/)** — configuration guides, usage examples, and troubleshooting.
+> Browse the structured documentation inside this repository at **[docs/index.md](docs/index.md)** (GitHub-Pages-ready, linked directly within GitHub).
 
-[🛡️ Security](https://faserf.github.io/homeassistant/security/)
+[🏗️ Architecture](docs/architecture.md) · [🤖 Automations](docs/automations.md) · [🧰 Scripts](docs/scripts.md) · [🔄 CI & Sync](docs/ci-and-sync.md) · [🛡️ Security](docs/security.md)
 <!-- readme:docs-end -->
 
 <!-- readme:auto-start -->
 
 ## 🏗️ Overview
 
-my personal homeassistant config files.
+Personal Home Assistant configuration with HA Sentinel bidirectional sync, automated beta CI, and modular templates.
 
-## 📋 Prerequisites
+## 📊 Configuration Snapshot
 
-- Git
+| Component | Count / Target | Details |
+| :--- | :---: | :--- |
+| **Automations** | `109` | [Full catalog](docs/automations.md) |
+| **HA Scripts** | `28` | [Scripts catalog](docs/scripts.md) |
+| **Python Helpers** | `6` | `scripts/*.py` |
+| **Templates** | `2` files | `44` template entities |
+| **Input Helpers** | `31` | Defined in `configuration.yaml` |
+| **Themes** | `5` | `themes/*.yaml` |
+| **CI Target** | `beta` | Latest HA validation |
+
+## 🤖 Top Automation Categories
+
+| Category | Count |
+| :--- | :---: |
+| **Volleyball** | `7` |
+| **Smart Lighting** | `6` |
+| **Haushalt** | `6` |
+| **System** | `5` |
+| **Rolladen SSOT** | `4` |
+| **Telegram** | `4` |
+| **Sport** | `4` |
+| **Antigravity** | `4` |
+| **Finance Hub** | `4` |
+| **Wohnzimmer TV** | `4` |
+| **Küche** | `3` |
+| **Netzwerk** | `3` |
+
+See [docs/automations.md](docs/automations.md) for the complete generated catalog.
+
+## 🧰 Python Scripts & Helpers
+
+| Script | Purpose |
+| :--- | :--- |
+| `check_tahoma_exec.py` | Check Somfy Overkiz cloud for recent non-HA executions targeting shutters. |
+| `govee_wallpaper_sync.py` | Hybrid Govee H6199 RGBIC segment sync for tv_screensaver_wallpaper webhook. |
+| `infisical_run.py` | Load runtime secrets from Infisical JSON (or secrets.yaml) and run a local script. |
+| `jellyfin_ai_recommender.py` | Autonomous Jellyfin AI Recommender. |
+| `paperless_ai_enrich.py` | Paperless post-consumption AI enrichment helper powered by OmniRoute. |
+| `validate_automations.py` | Static schema & regression guard for Home Assistant YAML configs & local scripts. |
+
+See [docs/scripts.md](docs/scripts.md) for HA scripts and `shell_command` entries.
+
+## 🔄 Architecture, Sync & CI
+
+- **Validation Matrix:** Home Assistant `beta` (zero-LLM deterministic checks).
+- **Redaction Dummies:** `[REDACTED_*]` tokens are substituted in CI from `dummy_files/redaction_dummies.json`.
+- **Secret Boundary:** Real secrets stay outside Git (no GitHub Gist or Repo Secret mirroring).
+- **Docs:** [Architecture](docs/architecture.md) · [CI & Sync](docs/ci-and-sync.md) · [Security](docs/security.md) · [Docs Hub](docs/index.md)
 
 ## 🛠️ Troubleshooting
 
-- Check application or Home Assistant logs with debug logging enabled.
+- Inspect the **HA Config Check** workflow run logs for YAML/template validation errors.
 - Open an issue at `https://github.com/FaserF/homeassistant/issues` with relevant log output.
 
 <!-- readme:auto-end -->

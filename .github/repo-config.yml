@@ -3,9 +3,9 @@ eco: ha
 deprecated: false
 ha_config:
   versions:
-  - stable
   - beta
   secrets_file: secrets.fake.yaml
+  redaction_dummies_file: dummy_files/redaction_dummies.json
   strip_marker: '## Custom Components'
   auto_merge: true
   dummy_files:
@@ -20,7 +20,7 @@ ha_config:
   - notify/notify_custom_components.yaml
   - device_tracker/device_tracker_custom_components.yaml
 pages:
-  enabled: true
+  enabled: false
 sponsors:
   enabled: true
   github: FaserF
@@ -30,8 +30,9 @@ readme:
   owner: FaserF
   repo_name: homeassistant
   title: homeassistant
-  tagline: my personal homeassistant config files.
-  docs_url: https://faserf.github.io/homeassistant/
+  tagline: Personal Home Assistant configuration with HA Sentinel bidirectional sync, automated beta CI, and modular templates.
+  docs_mode: repo
+  docs_url: ""
   banner:
     mode: github
   quick_links: true
@@ -44,7 +45,7 @@ preflight:
   profile: generic
   autofix: true
   checks:
-    ruff: false
+    ruff: true
     mypy: false
     markdownlint: true
     line_limit: true
