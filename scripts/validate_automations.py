@@ -210,7 +210,7 @@ def _check_hygiene_and_secrets(root: Path, yaml_files: list[Path], errors: list[
     fake_secrets_path = root / "secrets.fake.yaml"
     known_secrets: set[str] = set()
     if fake_secrets_path.is_file():
-        data = yaml.load(fake_secrets_path.read_text(encoding="utf-8"), Loader=_HASafeLoader)
+        data = yaml.load(fake_secrets_path.read_text(encoding="utf-8"), Loader=_HASafeLoader)  # nosec B506
         if isinstance(data, dict):
             known_secrets = set(data.keys())
 
@@ -256,7 +256,7 @@ def validate_repo(root: Path) -> list[str]:
     for path in yaml_files:
         rel_str = path.relative_to(root).as_posix()
         try:
-            parsed[rel_str] = yaml.load(path.read_text(encoding="utf-8"), Loader=_HASafeLoader)
+            parsed[rel_str] = yaml.load(path.read_text(encoding="utf-8"), Loader=_HASafeLoader)  # nosec B506
         except (yaml.YAMLError, OSError) as exc:
             errors.append(f"{rel_str}: YAML error: {exc}")
 
@@ -354,7 +354,7 @@ def main() -> int:
     stats = {"total": 0, "with_tag": 0, "with_category": 0, "with_buttons": 0, "with_url": 0}
     auto_path = root / "automations.yaml"
     if auto_path.exists():
-        data = yaml.load(auto_path.read_text(encoding="utf-8"), Loader=_HASafeLoader)
+        data = yaml.load(auto_path.read_text(encoding="utf-8"), Loader=_HASafeLoader)  # nosec B506
         _count_notify_stats(data, stats)
     print(
         "OK: configuration.yaml, scripts.yaml, automations.yaml, templates, blueprints & scripts/*.py passed guards. "
