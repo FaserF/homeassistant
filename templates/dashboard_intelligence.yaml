@@ -6,37 +6,27 @@
       minutes: /5
     - trigger: homeassistant
       event: start
+  actions:
+    - variables:
+        unavailable_data: >
+          {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
+          {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
+          {% set ns = namespace(items=[], counts={}) %}
+          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
+            {% set ns.items = ns.items + [s.entity_id] %}
+            {% set prev = ns.counts.get(s.domain, 0) %}
+            {% set ns.counts = dict(ns.counts, **{s.domain: prev + 1}) %}
+          {% endfor %}
+          {{ {'count': ns.items | count, 'sample': ns.items[:20], 'by_domain': ns.counts} }}
   sensor:
     - name: "Smart Unavailable Entities Count"
       unique_id: smart_unavailable_entities_count
       icon: mdi:alert-rhombus-outline
       state_class: measurement
-      state: >
-        {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
-        {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
-        {% set ns = namespace(items=[]) %}
-        {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
-          {% set ns.items = ns.items + [s.entity_id] %}
-        {% endfor %}
-        {{ ns.items | count }}
+      state: "{{ unavailable_data.count }}"
       attributes:
-        sample_entities: >
-          {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
-          {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
-          {% set ns = namespace(items=[]) %}
-          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
-            {% set ns.items = ns.items + [s.entity_id] %}
-          {% endfor %}
-          {{ ns.items[:20] }}
-        by_domain: >
-          {% set skip_domains = ['button', 'input_button', 'event', 'tts', 'stt', 'conversation', 'update'] %}
-          {% set ignored = expand('group.ignored_entities') | map(attribute='entity_id') | list %}
-          {% set ns = namespace(counts={}) %}
-          {% for s in states if s.state == 'unavailable' and s.domain not in skip_domains and s.entity_id not in ignored %}
-            {% set prev = ns.counts.get(s.domain, 0) %}
-            {% set ns.counts = dict(ns.counts, **{s.domain: prev + 1}) %}
-          {% endfor %}
-          {{ ns.counts }}
+        sample_entities: "{{ unavailable_data.sample }}"
+        by_domain: "{{ unavailable_data.by_domain }}"
 
 - sensor:
     - name: "Smart Portfolio Unrealized PnL"

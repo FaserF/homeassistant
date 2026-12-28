@@ -1,39 +1,80 @@
 #!/usr/bin/env python3
 """Hybrid Govee H6199 RGBIC segment sync for tv_screensaver_wallpaper webhook.
 
-Reads the existing Govee OpenAPI key locally from /config/.storage/core.config_entries,
-never prints secrets, samples 15 perimeter edge zones from image_url when Pillow is
-available, groups segments into up to 5 smooth zones to minimize API calls, and returns
-a JSON status object with fallback=true on any error so HA falls back to whole-strip RGB.
+Reads GOVEE_DEVICE from the environment and the Govee OpenAPI key from
+/config/.storage/core.config_entries, samples 15 perimeter edge zones from an
+SSRF-checked image_url (5 MB cap), groups them into 5 zones, and POSTs all 5
+zones in parallel. Returns JSON with fallback=true on error.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import colorsys
 import io
+import ipaddress
 import json
+import os
+import socket
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
-GOVEE_DEVICE = "62:C1:C7:33:34:36:77:6D"
-GOVEE_SKU = "H6199"
+GOVEE_DEVICE = os.environ.get("GOVEE_DEVICE", "").strip()
+GOVEE_SKU = os.environ.get("GOVEE_SKU", "H6199").strip() or "H6199"
 GOVEE_URL = "https://openapi.api.govee.com/router/api/v1/device/control"
 CONFIG_ENTRIES = "/config/.storage/core.config_entries"
 NUM_SEGMENTS = 15
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+_CGNAT_NET = ipaddress.IPv4Network(((100 << 24) | (64 << 16), 10))
 
 
 def _clamp_rgb(rgb: list[int] | tuple[int, ...], sat_cap: float = 0.85) -> list[int]:
     r, g, b = (max(0, min(255, int(v))) for v in rgb[:3])
     h, s, v = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    s = min(s, sat_cap)
-    rr, gg, bb = colorsys.hsv_to_rgb(h, s, max(v, 0.12))
-    return [int(round(rr * 255)), int(round(gg * 255)), int(round(bb * 255))]
+    rr, gg, bb = colorsys.hsv_to_rgb(h, min(s, sat_cap), max(v, 0.12))
+    return [round(rr * 255), round(gg * 255), round(bb * 255)]
 
 
 def _pack_rgb(rgb: list[int]) -> int:
     return (int(rgb[0]) << 16) | (int(rgb[1]) << 8) | int(rgb[2])
+
+
+def _validate_public_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("unsupported or malformed image_url")
+    host = parsed.hostname
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as err:
+        raise ValueError(f"dns lookup failed: {err}") from err
+    if not infos:
+        raise ValueError("dns returned no addresses")
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+            or (ip.version == 4 and ip in _CGNAT_NET)
+        ):
+            raise ValueError(f"blocked non-public ip for image_url: {ip}")
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        _validate_public_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _load_api_key() -> str:
@@ -52,9 +93,14 @@ def _sample_edge_zones(image_url: str) -> tuple[list[list[int]], list[int]] | No
         from PIL import Image
     except ImportError:
         return None
+    _validate_public_url(image_url)
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
     req = urllib.request.Request(image_url, headers={"User-Agent": "HA-WallpaperSync/1.0"})
-    with urllib.request.urlopen(req, timeout=5) as resp:
-        data = resp.read()
+    with opener.open(req, timeout=5) as resp:
+        data = resp.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("image exceeds 5 MB limit")
+
     img = Image.open(io.BytesIO(data)).convert("RGB")
     img.thumbnail((160, 90))
     w, h = img.size
@@ -67,92 +113,74 @@ def _sample_edge_zones(image_url: str) -> tuple[list[list[int]], list[int]] | No
         n = len(px)
         return [sum(p[0] for p in px) // n, sum(p[1] for p in px) // n, sum(p[2] for p in px) // n]
 
-    band_x = max(1, w // 6)
-    band_y = max(1, h // 6)
+    band_x, band_y = max(1, w // 6), max(1, h // 6)
     segs: list[list[int]] = []
-    # 5 left (bottom -> top)
     for i in range(5):
-        y1 = h - int(i * (h / 5))
-        y0 = h - int((i + 1) * (h / 5))
-        segs.append(avg_box(0, y0, band_x, y1))
-    # 5 top (left -> right)
+        segs.append(avg_box(0, h - int((i + 1) * (h / 5)), band_x, h - int(i * (h / 5))))
     for i in range(5):
-        x0 = int(i * (w / 5))
-        x1 = int((i + 1) * (w / 5))
-        segs.append(avg_box(x0, 0, x1, band_y))
-    # 5 right (top -> bottom)
+        segs.append(avg_box(int(i * (w / 5)), 0, int((i + 1) * (w / 5)), band_y))
     for i in range(5):
-        y0 = int(i * (h / 5))
-        y1 = int((i + 1) * (h / 5))
-        segs.append(avg_box(w - band_x, y0, w, y1))
-
-    avg_all = avg_box(0, 0, w, h)
-    return segs, avg_all
+        segs.append(avg_box(w - band_x, int(i * (h / 5)), w, int((i + 1) * (h / 5))))
+    return segs, avg_box(0, 0, w, h)
 
 
-def _expand_segments(raw_segs: list[list[int]], fallback_rgb: list[int], sat_cap: float) -> list[list[int]]:
-    if not raw_segs:
-        return [_clamp_rgb(fallback_rgb, sat_cap) for _ in range(NUM_SEGMENTS)]
+def _expand_segments(raw_segs: list[Any], fallback_rgb: list[int], sat_cap: float) -> list[list[int]]:
     cleaned = [_clamp_rgb(s, sat_cap) for s in raw_segs if isinstance(s, (list, tuple)) and len(s) >= 3]
     if not cleaned:
         return [_clamp_rgb(fallback_rgb, sat_cap) for _ in range(NUM_SEGMENTS)]
     if len(cleaned) == NUM_SEGMENTS:
         return cleaned
-    # Nearest/linear stretch to 15 segments
-    out: list[list[int]] = []
     m = len(cleaned)
-    for i in range(NUM_SEGMENTS):
-        idx = int(round(i * (m - 1) / (NUM_SEGMENTS - 1))) if NUM_SEGMENTS > 1 else 0
-        out.append(cleaned[idx])
-    return out
+    return [cleaned[round(i * (m - 1) / (NUM_SEGMENTS - 1))] for i in range(NUM_SEGMENTS)]
 
 
 def _group_into_zones(segs: list[list[int]]) -> list[tuple[list[int], list[int]]]:
-    # Group 15 segments into 5 smooth zones of 3 segments each to respect OpenAPI rate limits.
     zones: list[tuple[list[int], list[int]]] = []
     for z in range(0, NUM_SEGMENTS, 3):
         idxs = list(range(z, min(z + 3, NUM_SEGMENTS)))
         chunk = [segs[i] for i in idxs]
         n = len(chunk)
-        avg = [
-            sum(c[0] for c in chunk) // n,
-            sum(c[1] for c in chunk) // n,
-            sum(c[2] for c in chunk) // n,
-        ]
-        zones.append((idxs, avg))
+        zones.append((idxs, [sum(c[k] for c in chunk) // n for k in range(3)]))
     return zones
 
 
-def _govee_post(api_key: str, capability: dict) -> tuple[int, str]:
+def _govee_post(api_key: str, device: str, idxs: list[int], z_rgb: list[int]) -> int:
     body = json.dumps(
         {
             "requestId": str(uuid.uuid4()),
             "payload": {
                 "sku": GOVEE_SKU,
-                "device": GOVEE_DEVICE,
-                "capability": capability,
+                "device": device,
+                "capability": {
+                    "type": "devices.capabilities.segment_color_setting",
+                    "instance": "segmentedColorRgb",
+                    "value": {"segment": idxs, "rgb": _pack_rgb(z_rgb)},
+                },
             },
         }
     ).encode("utf-8")
     req = urllib.request.Request(
         GOVEE_URL,
         data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Govee-API-Key": api_key,
-        },
+        headers={"Content-Type": "application/json", "Govee-API-Key": api_key},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=6) as resp:
-        return resp.status, resp.read().decode("utf-8", errors="replace")
+        resp.read()
+        return int(resp.status)
+
+
+def _parse_raw_payload(argv: list[str]) -> str:
+    if len(argv) >= 3 and argv[1] == "--b64":
+        return base64.b64decode(argv[2]).decode("utf-8")
+    return argv[1] if len(argv) > 1 else "{}"
 
 
 def main() -> None:
-    raw = sys.argv[1] if len(sys.argv) > 1 else "{}"
     try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError as err:
-        print(json.dumps({"ok": False, "fallback": True, "avg_rgb": [255, 175, 110], "error": f"bad json: {err}"}))
+        payload = json.loads(_parse_raw_payload(sys.argv))
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as err:
+        print(json.dumps({"ok": False, "fallback": True, "avg_rgb": [255, 175, 110], "error": f"bad payload: {err}"}))
         return
 
     sat_cap = float(payload.get("sat_cap", 0.80))
@@ -169,41 +197,32 @@ def main() -> None:
                 raw_segs, img_avg = sampled
                 if not raw_rgb:
                     avg_rgb = _clamp_rgb(img_avg, sat_cap)
-        except Exception as err:
-            # Continue with supplied avg_rgb
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as err:
             sys.stderr.write(f"image sample failed: {err}\n")
 
-    segs = _expand_segments(raw_segs, avg_rgb, sat_cap)
-    zones = _group_into_zones(segs)
-
+    zones = _group_into_zones(_expand_segments(raw_segs, avg_rgb, sat_cap))
     if dry_run:
         print(json.dumps({"ok": True, "mode": "dry_run", "avg_rgb": avg_rgb, "zones": len(zones), "sample_zone0": zones[0]}))
         return
 
+    if not GOVEE_DEVICE:
+        print(json.dumps({"ok": False, "fallback": True, "avg_rgb": avg_rgb, "error": "GOVEE_DEVICE env not set"}))
+        return
+
     try:
         api_key = _load_api_key()
-        for idxs, z_rgb in zones:
-            status, _ = _govee_post(
-                api_key,
-                {
-                    "type": "devices.capabilities.segment_color_setting",
-                    "instance": "segmentedColorRgb",
-                    "value": {
-                        "segment": idxs,
-                        "rgb": _pack_rgb(z_rgb),
-                    },
-                },
-            )
-            if status >= 400:
-                print(json.dumps({"ok": False, "fallback": True, "avg_rgb": avg_rgb, "error": f"http {status}"}))
-                return
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            statuses = list(pool.map(lambda z: _govee_post(api_key, GOVEE_DEVICE, z[0], z[1]), zones))
+        bad = [s for s in statuses if s >= 400]
+        if bad:
+            print(json.dumps({"ok": False, "fallback": True, "avg_rgb": avg_rgb, "error": f"http {bad[0]}"}))
+            return
         print(json.dumps({"ok": True, "mode": "segments", "avg_rgb": avg_rgb, "zones": len(zones)}))
     except urllib.error.HTTPError as err:
         print(json.dumps({"ok": False, "fallback": True, "avg_rgb": avg_rgb, "error": f"http {err.code}"}))
-    except Exception as err:
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError, ValueError, json.JSONDecodeError) as err:
         print(json.dumps({"ok": False, "fallback": True, "avg_rgb": avg_rgb, "error": str(err)[:120]}))
 
 
 if __name__ == "__main__":
     main()
-
