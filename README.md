@@ -41,7 +41,7 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 | :--- | :---: | :--- |
 | **Automations** | `109` | [Full catalog](docs/automations.md) |
 | **HA Scripts** | `28` | [Scripts catalog](docs/scripts.md) |
-| **Python Helpers** | `6` | `scripts/*.py` |
+| **Python Helpers** | `5` | `scripts/*.py` |
 | **Templates** | `2` files | `44` template entities |
 | **Input Helpers** | `31` | Defined in `configuration.yaml` |
 | **Themes** | `5` | `themes/*.yaml` |
@@ -74,7 +74,6 @@ See [docs/automations.md](docs/automations.md) for the complete generated catalo
 | `govee_wallpaper_sync.py` | Hybrid Govee H6199 RGBIC segment sync for tv_screensaver_wallpaper webhook. |
 | `infisical_run.py` | Load runtime secrets from Infisical JSON (or secrets.yaml) and run a local script. |
 | `jellyfin_ai_recommender.py` | Autonomous Jellyfin AI Recommender. |
-| `paperless_ai_enrich.py` | Paperless post-consumption AI enrichment helper powered by OmniRoute. |
 | `validate_automations.py` | Static schema & regression guard for Home Assistant YAML configs & local scripts. |
 
 See [docs/scripts.md](docs/scripts.md) for HA scripts and `shell_command` entries.

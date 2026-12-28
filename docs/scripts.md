@@ -3,7 +3,7 @@
 This page is automatically kept up to date by the zero-LLM **Sync HA Docs** workflow whenever `scripts.yaml`, `scripts/*.py`, or `configuration.yaml` changes.
 
 <!-- ha-docs:auto-start -->
-**HA scripts:** `28` · **Python helpers:** `6` · **Shell commands:** `3`
+**HA scripts:** `28` · **Python helpers:** `5` · **Shell commands:** `3`
 
 ### Python Helpers (`scripts/*.py`)
 
@@ -13,7 +13,6 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | `govee_wallpaper_sync.py` | Hybrid Govee H6199 RGBIC segment sync for tv_screensaver_wallpaper webhook. |
 | `infisical_run.py` | Load runtime secrets from Infisical JSON (or secrets.yaml) and run a local script. |
 | `jellyfin_ai_recommender.py` | Autonomous Jellyfin AI Recommender. |
-| `paperless_ai_enrich.py` | Paperless post-consumption AI enrichment helper powered by OmniRoute. |
 | `validate_automations.py` | Static schema & regression guard for Home Assistant YAML configs & local scripts. |
 
 ### `shell_command` Entries
