@@ -3,12 +3,12 @@
 This page is automatically kept up to date by the zero-LLM **Sync HA Docs** workflow whenever `automations.yaml` changes.
 
 <!-- ha-docs:auto-start -->
-**Total automations:** `109` across `57` categories.
+**Total automations:** `110` across `57` categories.
 
 | Category | Count |
 | :--- | :---: |
+| **Smart Lighting** | `7` |
 | **Volleyball** | `7` |
-| **Smart Lighting** | `6` |
 | **Haushalt** | `6` |
 | **System** | `5` |
 | **Rolladen SSOT** | `4` |
@@ -127,11 +127,12 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | Smart Desk | Smart Desk: Schreibtisch-Strom Fail-Safe & Gaming-PC Steuerung | `parallel` |
 | Smart Home | Smart Home: Leiser Modus nach 12 Stunden automatisch beenden | `single` |
 | Smart Lighting | Smart Lighting: Bett-Glühbirne nach Stromausfall ausschalten | `single` |
-| Smart Lighting | Smart Lighting: Manuelle Übersteuerung erkennen (60 Min.) | `parallel` |
+| Smart Lighting | Smart Lighting: Manuelle Übersteuerung erkennen (60 Min. + Per-Lamp OFF-Lock) | `parallel` |
 | Smart Lighting | Smart Lighting: Schlafzimmer (PC, TV, Rollläden, Adaptive Lighting & Lux) | `restart` |
 | Smart Lighting | Smart Lighting: TV Screensaver Wallpaper Sync (Govee H6199 Hybrid) | `single` |
 | Smart Lighting | Smart Lighting: TV/Media State Machine (Wohnzimmer & Schlafzimmer, Apps, Pause, Credits & AL) | `restart` |
 | Smart Lighting | Smart Lighting: Wohnzimmer (TV, Switch, Rollläden, Adaptive Lighting & Lux) | `restart` |
+| Smart Lighting | Smart Lighting: Wohnzimmer Session-Reset & Ambilight Watchdog | `single` |
 | Smart Night | Smart Night: Vergessene Lichter & TV abschalten (Hybrid + 20m Opt-Out) | `restart` |
 | Smart Presence | Smart Presence: Gast-Modus automatisch verwalten | `restart` |
 | Smart Presence | Smart Presence: Gehen, 30-Min PC Auto-Sleep, Pre-Arrival & Heimkommen | `queued` |
