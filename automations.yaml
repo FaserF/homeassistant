@@ -3226,6 +3226,14 @@
           notebook_home: '{{ is_state(''binary_sensor.latitude_7490_connected_to_control'', ''on'') }}'
           any_active_media: '{{ tv_playing or (tv_paused and trigger.id != ''tv_idle_check'') or (tv_recently_active and trigger.id in [''slot_check'', ''slot_check_late'', ''tv_idle_check'']) }}'
           is_confident_off: '{{ is_state(''binary_sensor.someone_home'', ''off'') or (is_state(''binary_sensor.fabian_sleeping'', ''on'') and not tv_playing and not tv_paused and not tv_recently_active and not notebook_home and is_state(''binary_sensor.schlafzimmer_pc_active'', ''off'')) }}'
+      - if:
+        - condition: template
+          value_template: '{{ not any_active_media and is_state(''switch.fernseher'', ''off'') and has_value(''light.wohnzimmer_uhr'') and (is_confident_off or trigger.id == ''slot_check_late'') }}'
+        then:
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: light.wohnzimmer_uhr
       - condition: template
         value_template: '{{ active_items | count > 0 }}'
       - condition: template
