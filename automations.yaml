@@ -74,6 +74,9 @@
     id: tv_off
   - trigger: state
     entity_id: media_player.wohnzimmer_tv
+    not_from:
+    - unavailable
+    - unknown
     to:
     - 'off'
     - unavailable
@@ -4280,7 +4283,7 @@
           - 🌱 Gegossen!:/telegrampouringdone, ⏰ Morgen:/telegrampouringsnooze
 - id: remind_for_waste_collection
   alias: 'Haushalt: Zorneding Müllabfuhr-Erinnerung & Bestätigung (WhatsApp + Telegram)'
-  description: Erinnert um 16:00 per WhatsApp (Vermieter via OmniRoute AI + Fallback) und um 19:00 per Telegram + Pixel 10 Pro Action-Push an die morgige Müllabfuhr und synchronisiert Rausgestellt-Bestätigungen.
+  description: Erinnert um 16:00 (Catch-up bis 18:00, idempotent) per WhatsApp-Gruppe Vermieter mit interaktiven Buttons & intelligentem Telegram-Fallback und um 19:00 per Telegram + Pixel 10 Pro Action-Push an die morgige Müllabfuhr; synchronisiert Bestätigungen aus Gruppe, DM, Telegram und Pixel.
   mode: queued
   max: 5
   triggers:
@@ -4290,6 +4293,13 @@
   - trigger: time
     at: '16:00:00'
     id: wa_vermieter
+  - trigger: time
+    at:
+    - '16:30:00'
+    - '17:00:00'
+    - '17:30:00'
+    - '18:00:00'
+    id: wa_vermieter_retry
   - trigger: time
     at: '19:00:00'
     id: tg_fabian
@@ -4306,6 +4316,16 @@
   - trigger: event
     event_type: whatsapp_message_received
     id: done_wa
+  - trigger: event
+    event_type: whatsapp_button_pressed
+    event_data:
+      button_id: müll_erledigt
+    id: done_wa_btn
+  - trigger: event
+    event_type: whatsapp_button_pressed
+    event_data:
+      button_id: müllabholung
+    id: info_wa_btn
   - trigger: event
     event_type: mobile_app_notification_action
     event_data:
@@ -4324,16 +4344,38 @@
           entity_id: input_boolean.waste_put_out_confirmed
     - conditions:
       - condition: trigger
-        id: wa_vermieter
+        id:
+        - wa_vermieter
+        - wa_vermieter_retry
+      - condition: state
+        entity_id: input_boolean.waste_put_out_confirmed
+        state: 'off'
       - condition: template
-        value_template: '{{ state_attr(''sensor.nachste_abholungen'', (now() + timedelta(days=1)).strftime(''%Y-%m-%d'')) is not none }}'
+        value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{{ state_attr(''sensor.nachste_abholungen'', tomorrow) is not none and states(''input_text.waste_wa_reminded_date'') != tomorrow }}'
       sequence:
+      - variables:
+          tomorrow_date: '{{ (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') }}'
       - action: script.notify_whatsapp_alias
         continue_on_error: true
+        response_variable: wa_res
         data:
           target_alias: vermieter
-          message: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set pickup = state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) %}{% set weekdays = {''Monday'': ''Montag'', ''Tuesday'': ''Dienstag'', ''Wednesday'': ''Mittwoch'', ''Thursday'': ''Donnerstag'', ''Friday'': ''Freitag'', ''Saturday'': ''Samstag'', ''Sunday'': ''Sonntag''} %}{% set day_name = weekdays.get(strptime(tomorrow, ''%Y-%m-%d'', now()).strftime(''%A''), ''Morgen'') %}{% set date_german = as_timestamp(tomorrow) | timestamp_custom(''%d.%m.%Y'') %}{% set verb = ''werden'' if ('','' in pickup or '' und '' in pickup) else ''wird'' %}{% set items = pickup | replace(''Restmüll'', ''🗑️ *Restmüll*'') | replace(''Biotonne'', ''🌿 *Biotonne*'') | replace(''Gelber Sack'', ''♻️ *Gelber Sack*'') | replace(''Altpapier'', ''📄 *Altpapier*'') | replace(''Papiersamml'', ''📄 *Papiersammlung*'') | replace(''Problemmüll'', ''⚠️ *Problemmüll*'') | replace(''Gartenabfall'', ''🍂 *Gartenabfall*'')
-            %}📣 {{ day_name }}, {{ date_german }} (morgen) {{ verb }} {{ items }} abgeholt. Bitte rechtzeitig rausstellen! 🚛'
+          fallback_notify: '{{ trigger.id == ''wa_vermieter'' or now().hour >= 18 }}'
+          buttons:
+          - id: müll_erledigt
+            displayText: ✅ Müll rausgestellt
+          - id: müllabholung
+            displayText: 📅 Nächste Termine
+          message: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set pickup = state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) %}{% set weekdays = {''Monday'': ''Montag'', ''Tuesday'': ''Dienstag'', ''Wednesday'': ''Mittwoch'', ''Thursday'': ''Donnerstag'', ''Friday'': ''Freitag'', ''Saturday'': ''Samstag'', ''Sunday'': ''Sonntag''} %}{% set day_name = weekdays.get(strptime(tomorrow, ''%Y-%m-%d'', now()).strftime(''%A''), ''Morgen'') %}{% set date_german = as_timestamp(tomorrow, 0) | timestamp_custom(''%d.%m.%Y'') %}{% set verb = ''werden'' if ('','' in pickup or '' und '' in pickup) else ''wird'' %}{% set items = pickup | replace(''Restmüll'', ''🗑️ *Restmüll*'') | replace(''Biotonne'', ''🌿 *Biotonne*'') | replace(''Gelber Sack'', ''♻️ *Gelber Sack*'') | replace(''Altpapier'', ''📄 *Altpapier*'') | replace(''Papiersamml'', ''📄 *Papiersammlung*'') | replace(''Problemmüll'', ''⚠️ *Problemmüll*'') | replace(''Gartenabfall'', ''🍂 *Gartenabfall*'') %}📣 {{ day_name }}, {{ date_german }} (morgen) {{ verb }} {{ items }} abgeholt. Bitte rechtzeitig rausstellen! 🚛'
+      - if:
+        - condition: template
+          value_template: '{{ wa_res is defined and wa_res is mapping and (wa_res.get(''sent'', false) | bool) }}'
+        then:
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.waste_wa_reminded_date
+          data:
+            value: '{{ tomorrow_date }}'
     - conditions:
       - condition: trigger
         id: tg_fabian
@@ -4383,24 +4425,55 @@
           tag: waste
           message: 🗑️ Müll als rausgestellt markiert ✓
     - conditions:
-      - condition: trigger
-        id: done_wa
-      - condition: template
-        value_template: '{% set txt = (trigger.event.data.get(''content'', '''') | default('''', true) | string | lower) %}{% set is_group = (trigger.event.data.get(''isGroup'', false) | bool) %}{{ (not is_group) and ((''müll'' in txt and (''erledigt'' in txt or ''raus'' in txt)) or txt == ''müll_erledigt'') }}'
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: done_wa_btn
+        - condition: and
+          conditions:
+          - condition: trigger
+            id: done_wa
+          - condition: template
+            value_template: '{% set txt = (trigger.event.data.get(''content'', '''') | default('''', true) | string | lower | trim) %}{% set from_me = (trigger.event.data.get(''fromMe'', false) | bool) or (trigger.event.data.get(''from_me'', false) | bool) %}{{ (not from_me) and ((''müll'' in txt and (''erledigt'' in txt or ''raus'' in txt or ''steht'' in txt or ''draußen'' in txt)) or (''tonne'' in txt and (''raus'' in txt or ''draußen'' in txt or ''erledigt'' in txt)) or txt in [''müll_erledigt'', ''müll erledigt'', ''müll raus'']) }}'
       sequence:
+      - variables:
+          reply_target: '{{ trigger.event.data.get(''raw'', {}).get(''key'', {}).get(''remoteJid'') or trigger.event.data.get(''group_id'') or trigger.event.data.get(''sender'', '''') }}'
       - action: input_boolean.turn_on
         target:
           entity_id: input_boolean.waste_put_out_confirmed
+      - action: notify.mobile_app_pixel_10_pro
+        continue_on_error: true
+        data:
+          message: clear_notification
+          data:
+            tag: waste
       - action: whatsapp.send_message
         continue_on_error: true
         data:
-          target: '{{ trigger.event.data.sender }}'
+          account: '4915902242000'
+          target: '{{ reply_target }}'
           message: Spitze! 🚛💨 Der Müll ist als rausgestellt vermerkt.
       - action: script.notify_hermes_smart
         data:
           topic: smarthome
           tag: waste
           message: 🗑️ Müll wurde per WhatsApp als rausgestellt gemeldet ✓
+    - conditions:
+      - condition: trigger
+        id: info_wa_btn
+      sequence:
+      - variables:
+          reply_target: '{{ trigger.event.data.get(''raw'', {}).get(''key'', {}).get(''remoteJid'') or trigger.event.data.get(''group_id'') or trigger.event.data.get(''sender'', '''') }}'
+      - action: whatsapp.send_message
+        continue_on_error: true
+        data:
+          account: '4915902242000'
+          target: '{{ reply_target }}'
+          message: '♻️ *Abfallkalender Zorneding:*
+
+            {% set attrs = states.sensor.nachste_abholungen.attributes if has_value(''sensor.nachste_abholungen'') else {} %}{% set dates = attrs.keys() | select(''match'', ''^\d{4}-\d{2}-\d{2}$'') | sort | list %}{% set weekdays = {''Monday'':''Montag'',''Tuesday'':''Dienstag'',''Wednesday'':''Mittwoch'',''Thursday'':''Donnerstag'',''Friday'':''Freitag'',''Saturday'':''Samstag'',''Sunday'':''Sonntag''} %}{% for date in dates[:5] %}{% set delta = ((as_timestamp(date, 0) - as_timestamp(now().strftime(''%Y-%m-%d''), 0)) / 86400) | int(0) %}{% set dn = weekdays.get(strptime(date, ''%Y-%m-%d'', now()).strftime(''%A''), '''') %}{% set dg = as_timestamp(date, 0) | timestamp_custom(''%d.%m.%Y'') %}• 📅 *{{ ''Heute'' if delta == 0 else (''Morgen'' if delta == 1 else dn) }} ({{ dg }}):* {{ attrs[date] }}
+
+            {% endfor %}'
 - id: smart_parcel_delivery_hub
   alias: 'Pakete: DHL, Amazon & Hermes Zustell- & Abholalarme'
   description: Benachrichtigt per Telegram, HUD und im Homeoffice per Google Home bei neuen zugestellten oder abholbereiten Paketen (DHL, Amazon, Hermes).
@@ -11572,3 +11645,43 @@
     data:
       variables:
         level: clear
+- id: remind_for_dst_change_winter_sommerzeit
+  alias: 'Haushalt: Zeitumstellung Erinnerung (Winter/Sommerzeit)'
+  description: Erinnert einen Tag vorab (12:00) sowie am Tag der Zeitumstellung (08:00) per Hermes/Telegram an den Wechsel zwischen Sommer- und Winterzeit.
+  mode: single
+  triggers:
+  - trigger: time
+    at: '12:00:00'
+    id: dst_tomorrow
+  - trigger: time
+    at: '08:00:00'
+    id: dst_today
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: dst_tomorrow
+      - condition: template
+        value_template: '{{ now().timetuple().tm_isdst != (now() + timedelta(days=1)).timetuple().tm_isdst }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: comms
+          chat_id: fabian
+          urgent: false
+          enrich: false
+          message: '{% if (now() + timedelta(days=1)).timetuple().tm_isdst > 0 %}⏰ Morgen ist Zeitumstellung auf *Sommerzeit*: Die Uhr wird um 1 Stunde vorgestellt (1 Stunde weniger Schlaf).{% else %}⏰ Morgen ist Zeitumstellung auf *Winterzeit*: Die Uhr wird um 1 Stunde zurückgestellt (1 Stunde mehr Schlaf).{% endif %}'
+    - conditions:
+      - condition: trigger
+        id: dst_today
+      - condition: template
+        value_template: '{{ now().timetuple().tm_isdst != (now() - timedelta(days=1)).timetuple().tm_isdst }}'
+      sequence:
+      - action: script.notify_hermes_smart
+        data:
+          topic: comms
+          chat_id: fabian
+          urgent: false
+          enrich: false
+          message: '{% if now().timetuple().tm_isdst > 0 %}☀️ Heute hat die *Sommerzeit* begonnen (Uhr 1 Stunde vorgestellt).{% else %}❄️ Heute hat die *Winterzeit* begonnen (Uhr 1 Stunde zurückgestellt).{% endif %}'

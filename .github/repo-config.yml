@@ -41,3 +41,12 @@ readme:
   show_agent_commands: false
   mode: auto
   has_releases: false
+preflight:
+  checks:
+    yamllint: false
+line_limit:
+  exclude:
+    - path: automations.yaml
+      reason: "Home Assistant GUI automation editor requires a single root automations.yaml file."
+    - path: scripts.yaml
+      reason: "Home Assistant GUI script editor requires a single root scripts.yaml file."

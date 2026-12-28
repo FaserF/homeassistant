@@ -133,8 +133,9 @@ notify_whatsapp_alias:
   alias: WhatsApp Group & Contact Alias Notify (OmniRoute AI + Fallback)
   description: >
     Encapsulates WhatsApp secret group/contact targets outside automations.yaml
-    for 100% HA GUI editability, explicitly targets account 4915902242000, and
-    optionally enriches messages via OmniRoute AI with deterministic fallback.
+    for 100% HA GUI editability, explicitly targets account 4915902242000, supports
+    optional poll-emulated buttons, retries once on failure, and sends an
+    intelligent Telegram fallback alert if delivery fails.
   mode: parallel
   max: 15
   fields:
@@ -158,6 +159,17 @@ notify_whatsapp_alias:
       selector:
         text:
           multiline: true
+    buttons:
+      name: Optional Interactive Buttons
+      required: false
+      selector:
+        object: {}
+    fallback_notify:
+      name: Send Telegram Fallback on Failure
+      required: false
+      default: true
+      selector:
+        boolean: {}
     ai_instructions:
       name: Optional OmniRoute AI Instructions
       required: false
@@ -191,6 +203,11 @@ notify_whatsapp_alias:
           {% else %}
             friendly_group
           {% endif %}
+        use_buttons: "{{ buttons is defined and buttons is iterable and buttons is not string and (buttons | length) > 0 }}"
+        do_fallback: "{{ fallback_notify | default(true) | bool }}"
+        wa_bridge_eid: "{{ (states.binary_sensor | map(attribute='entity_id') | select('match', '^binary_sensor\\.whatsapp_\\d+$') | list | first) | default('', true) }}"
+        wa_failed_eid: "{{ (states.sensor | map(attribute='entity_id') | select('match', '^sensor\\.whatsapp_\\d+_fehlgeschlagene_nachrichten$') | list | first) | default('', true) }}"
+        failed_before: "{{ (states(wa_failed_eid) | int(0)) if wa_failed_eid else 0 }}"
     - if:
         - condition: template
           value_template: "{{ ai_instructions is defined and (ai_instructions | default('', true) | string | trim | length) > 5 }}"
@@ -212,79 +229,313 @@ notify_whatsapp_alias:
           {% else %}
             {{ message }}
           {% endif %}
-    - choose:
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'vermieter' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_vermieter
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'volleyball_group' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_volleyball_group
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'volleyball_tischabwischer' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_volleyball_tischabwischer
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'volleyball_zorro_group' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_volleyball_zorro_group
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'volleyball_orga' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_volleyball_orga
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'wurstlrunde' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_wurstlrunde
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'fabian' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_fabian
-                message: "{{ final_msg }}"
-        - conditions:
-            - condition: template
-              value_template: "{{ target_alias == 'anton' }}"
-          sequence:
-            - action: whatsapp.send_message
-              data:
-                account: "4915902242000"
-                target: !secret whatsapp_anton
-                message: "{{ final_msg }}"
+    - if:
+        - condition: template
+          value_template: "{{ not (wa_bridge_eid != '' and is_state(wa_bridge_eid, 'on')) }}"
+      then:
+        - delay: "00:00:10"
+    - variables:
+        bridge_online_pre: "{{ wa_bridge_eid != '' and is_state(wa_bridge_eid, 'on') }}"
+    - if:
+        - condition: template
+          value_template: "{{ bridge_online_pre }}"
+      then:
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'vermieter' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_vermieter
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_vermieter
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_group' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_group
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_group
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_tischabwischer' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_tischabwischer
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_tischabwischer
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_zorro_group' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_zorro_group
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_zorro_group
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_orga' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_orga
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_volleyball_orga
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'wurstlrunde' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_wurstlrunde
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_wurstlrunde
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'fabian' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_fabian
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_fabian
+                        message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'anton' }}"
+              sequence:
+                - if:
+                    - condition: template
+                      value_template: "{{ use_buttons }}"
+                  then:
+                    - action: whatsapp.send_buttons
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_anton
+                        message: "{{ final_msg }}"
+                        buttons: "{{ buttons }}"
+                  else:
+                    - action: whatsapp.send_message
+                      continue_on_error: true
+                      data:
+                        account: "4915902242000"
+                        target: !secret whatsapp_anton
+                        message: "{{ final_msg }}"
+        - delay: "00:00:02"
+    - variables:
+        failed_after: "{{ (states(wa_failed_eid) | int(0)) if wa_failed_eid else 0 }}"
+        needs_retry: "{{ (not bridge_online_pre) or (failed_after > failed_before) or (not (wa_bridge_eid != '' and is_state(wa_bridge_eid, 'on'))) }}"
+    - if:
+        - condition: template
+          value_template: "{{ needs_retry }}"
+      then:
+        - delay: "00:00:10"
+        - choose:
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'vermieter' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_vermieter
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_group' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_volleyball_group
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_tischabwischer' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_volleyball_tischabwischer
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_zorro_group' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_volleyball_zorro_group
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'volleyball_orga' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_volleyball_orga
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'wurstlrunde' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_wurstlrunde
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'fabian' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_fabian
+                    message: "{{ final_msg }}"
+            - conditions:
+                - condition: template
+                  value_template: "{{ target_alias == 'anton' }}"
+              sequence:
+                - action: whatsapp.send_message
+                  continue_on_error: true
+                  data:
+                    account: "4915902242000"
+                    target: !secret whatsapp_anton
+                    message: "{{ final_msg }}"
+        - delay: "00:00:02"
+    - variables:
+        failed_final: "{{ (states(wa_failed_eid) | int(0)) if wa_failed_eid else 0 }}"
+        bridge_online_post: "{{ wa_bridge_eid != '' and is_state(wa_bridge_eid, 'on') }}"
+        delivery_ok: "{{ bridge_online_post and (failed_final <= failed_before) }}"
+        fallback_sent: "{{ (not delivery_ok) and do_fallback }}"
+    - if:
+        - condition: template
+          value_template: "{{ fallback_sent }}"
+      then:
+        - action: script.notify_hermes_smart
+          continue_on_error: true
+          data:
+            topic: smarthome
+            tag: "wa_fallback_{{ target_alias }}"
+            parse_mode: HTML
+            pixel_push: true
+            title: "⚠️ WhatsApp-Zustellung fehlgeschlagen ({{ target_alias }})"
+            message: >-
+              <b>Ziel:</b> {{ target_alias }}<br>
+              <b>Bridge-Status:</b> {{ states(wa_bridge_eid) if wa_bridge_eid else 'unknown' }}<br>
+              <b>Fehlgeschlagene Nachrichten (Δ):</b> {{ failed_final - failed_before }} (vorher: {{ failed_before }}, nachher: {{ failed_final }})<br>
+              <b>Ursprüngliche Nachricht:</b><br>{{ final_msg | e }}
+    - variables:
+        wa_result:
+          sent: "{{ delivery_ok }}"
+          fallback_sent: "{{ fallback_sent }}"
+    - stop: done
+      response_variable: wa_result
 
 automation_failure_alert:
   alias: Automation Failure Alert

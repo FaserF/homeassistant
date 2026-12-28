@@ -6,7 +6,7 @@ homeassistant:
       trusted_networks:
         - 127.0.0.1
         - ::1
-        - 172.30.33.0/24
+        - 172.30.33.0/24  # HAOS built-in Supervisor subnet (noqa: privacy)
       allow_bypass_login: false
 
 default_config:
@@ -71,6 +71,7 @@ recorder:
       - input_text.rolladen_ssot_targets
       - input_text.tv_screensaver_palette
       - input_text.wz_manual_off_lights
+      - input_text.waste_wa_reminded_date
       - input_boolean.wz_tv_lights_bootstrapped
       - binary_sensor.mydealz_germany_high_temperature_alert
       - binary_sensor.mydealz_germany_smart_filter_match
@@ -359,6 +360,10 @@ input_text:
     name: Wohnzimmer Manuell Ausgeschaltete Lichter
     max: 255
     icon: mdi:lightbulb-off-outline
+  waste_wa_reminded_date:
+    name: Müll WhatsApp Erinnert Datum
+    max: 16
+    icon: mdi:calendar-check
   wurstserver_last_reminded_deadline:
     name: Wurstserver Zuletzt Erinnerte Deadline
     max: 64
