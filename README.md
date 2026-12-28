@@ -8,6 +8,7 @@
 # homeassistant
 
 <!-- ha-marketplace:exclude-start -->
+[![CI](https://img.shields.io/github/actions/workflow/status/FaserF/homeassistant/linter.yml?label=CI&style=flat-square)](https://github.com/FaserF/homeassistant/actions/workflows/linter.yml)
 [![Last Commit](https://img.shields.io/github/last-commit/FaserF/homeassistant?style=flat-square)](https://github.com/FaserF/homeassistant/commits)
 [![License](https://img.shields.io/github/license/FaserF/homeassistant?style=flat-square)](LICENSE)
 [![Documentation](https://img.shields.io/badge/docs-Documentation-blue?style=flat-square)](https://faserf.github.io/homeassistant/)
