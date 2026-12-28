@@ -1673,7 +1673,7 @@
         %}{% set targets = all_keys if (''all'' in ns_a.eids) else (ns_a.eids | map(''replace'', ''cover.'', '''') | list) %}{% set pos = 100 if svc == ''open_cover'' else (0 if svc == ''close_cover'' else (sdata.get(''position'') if svc == ''set_cover_position'' else none)) %}{% set now_i = as_timestamp(now()) | int(0) %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set ns = namespace(d=dict(cur), ts=dict(cur_ts)) %}{% for k in all_keys %}{% if k in targets %}{% if pos is not none %}{% set ns.d = dict(ns.d, **{k: (pos | int(0))}) %}{% endif %}{% set ns.ts = dict(ns.ts, **{short_map[k]: now_i}) %}{% endif %}{% endfor %}{% set ns.d = dict(ns.d, **{''ha_ts'': now_i, ''ts'': ns.ts}) %}{{ ns.d | to_json | replace('' '', '''') }}'
 - id: rolladen_ssot_guard
   alias: 'Rolladen SSOT: Externe Bewegungen abfangen (4-Layer Schutz)'
-  description: 'Blockiert externe Somfy/TaHoma-Bewegungen zuverlässig über 4 Schutzschichten ohne Doppel-Stopp, mit 90s HA-Fenster und fortschritts-/richtungsbewussten Retries (2s Settle + 10s + 30s): Schlafzimmer immer zurück auf HA-Soll; Wohnzimmer morgens (06:50–07:45) oder bei Wach/Aktiv offen lassen; Küche morgens (06:50–07:45) oder bei Wach/Aktiv auf 23%, sonst auf HA-Soll (0%).'
+  description: 'Blockiert externe Somfy/TaHoma-Bewegungen zuverlässig über 4 Schutzschichten ohne Doppel-Stopp, mit 90s HA-Fenster und fortschritts-/richtungsbewussten Retries (2s Settle + 10s + 30s): Abends (Sonnenhöhe <= 10° / <= 45m vor Sonnenuntergang) werden Schließfahrten sofort gestoppt (kein Hochfahren) und bereits geschlossene Rollläden belassen; Schlafzimmer sonst zurück auf HA-Soll; Wohnzimmer morgens (06:50–07:45) oder bei Wach/Aktiv offen lassen; Küche morgens/Wach auf 23%. Bestätigte physische Einzeltaster an wohnzimmer_rechts werden auch nachts erlaubt und lösen den Links-Sync per Event aus.'
   mode: parallel
   max: 10
   triggers:
@@ -1742,31 +1742,39 @@
       desired_pos: '{% if shutter_key in parsed_meta %}{{ parsed_meta[shutter_key] | int(0) }}{% elif trigger.from_state is not none and trigger.from_state.attributes.get(''current_position'') is not none %}{{ trigger.from_state.attributes.get(''current_position'') | int(0) }}{% else %}0{% endif %}'
       cur_pos_raw: '{{ state_attr(trigger.entity_id, ''current_position'') }}'
       cur_pos: '{{ cur_pos_raw | int(0) if cur_pos_raw is not none else ''?'' }}'
-      ext_action: '{% set s = trigger.to_state.state %}{{ ''öffnet'' if s == ''opening'' else (''schließt'' if s == ''closing'' else (''wurde geöffnet'' if s == ''open'' else ''wurde geschlossen'')) }}'
+      old_pos_raw: '{{ trigger.from_state.attributes.get(''current_position'') if trigger.from_state is not none else none }}'
+      is_opening_move: '{{ trigger.to_state.state in [''opening'', ''open''] and not (trigger.id == ''pos_jump'' and old_pos_raw is not none and cur_pos_raw is not none and (cur_pos_raw | int(0)) < (old_pos_raw | int(0))) or (trigger.id == ''pos_jump'' and old_pos_raw is not none and cur_pos_raw is not none and (cur_pos_raw | int(0)) > (old_pos_raw | int(0))) }}'
+      is_closing_move: '{{ trigger.to_state.state in [''closing'', ''closed''] or (trigger.id == ''pos_jump'' and old_pos_raw is not none and cur_pos_raw is not none and (cur_pos_raw | int(0)) < (old_pos_raw | int(0))) }}'
+      ext_action: '{% set s = trigger.to_state.state %}{{ ''öffnet'' if s == ''opening'' else (''schließt'' if s == ''closing'' else (''wurde geschlossen'' if s == ''closed'' else (''wurde abgesenkt'' if is_closing_move else ''wurde geöffnet''))) }}'
       is_sleep_or_night: '{{ is_state(''input_boolean.sleep_mode_active'', ''on'') or now().hour >= 22 or now().hour < 7 or (now().hour == 7 and now().minute < 30) }}'
       is_morning_wz_window: '{{ (now().hour == 6 and now().minute >= 50) or (now().hour == 7 and now().minute <= 45) }}'
+      is_evening_close_window: '{% set elev = state_attr(''sun.sun'', ''elevation'') | float(10) %}{% set next_set = as_timestamp(state_attr(''sun.sun'', ''next_setting''), 0) %}{% set secs_to_set = next_set - as_timestamp(now()) %}{{ now().hour >= 12 and (elev <= 10 or (secs_to_set > 0 and secs_to_set <= 2700)) }}'
       simultaneous_count: '{% set covers = [''cover.wohnzimmer_links'',''cover.wohnzimmer_rechts'',''cover.schlafzimmer_gross'',''cover.schlafzimmer_klein'',''cover.kuche''] %}{% set now_ts = as_timestamp(now()) %}{% set ns = namespace(cnt=0) %}{% for c in covers %}{% set st = states[c] %}{% if st is not none and (st.state in [''opening'',''closing''] or (now_ts - as_timestamp(st.last_changed, 0)) <= 8) %}{% set ns.cnt = ns.cnt + 1 %}{% endif %}{% endfor %}{{ ns.cnt }}'
       is_multi_burst: '{{ (simultaneous_count | int(0)) >= 2 }}'
       last_trig: '{{ as_timestamp(this.attributes.last_triggered, 0) }}'
       should_alert: '{{ (as_timestamp(now()) - (last_trig | float(0))) > 120 }}'
+      should_refresh_siblings: '{{ (as_timestamp(now()) - (last_trig | float(0))) > 15 }}'
       guard_ts: '{{ as_timestamp(now()) | int(0) }}'
       is_user_active_awake: '{{ is_state(''binary_sensor.fabian_sleeping'', ''off'') and is_state(''input_boolean.sleep_mode_active'', ''off'') and is_state(''binary_sensor.someone_home'', ''on'') and (is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') or is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') or is_state(''input_boolean.fabian_pc_strom'', ''on'') or is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') or (now().hour >= 6 and is_state(''binary_sensor.pixel_10_pro_is_charging'', ''off''))) }}'
       active_reasons: '{% set r = [] %}{% if is_morning_wz_window %}{% set r = r + [''Morgenfenster''] %}{% endif %}{% if is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') %}{% set r = r + [''WZ-TV''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_pc_active'', ''on'') or is_state(''input_boolean.fabian_pc_strom'', ''on'') %}{% set r = r + [''PC/Schreibtisch''] %}{% endif %}{% if is_state(''binary_sensor.schlafzimmer_tv_active'', ''on'') %}{% set r = r + [''SZ-TV''] %}{% endif %}{% if now().hour >= 6 and is_state(''binary_sensor.pixel_10_pro_is_charging'', ''off'') %}{% set r = r + [''Handy aktiv''] %}{% endif %}{{ r | join('', '') }}'
-      is_opening_move: '{{ trigger.to_state.state in [''opening'', ''open''] or (trigger.id == ''pos_jump'' and trigger.from_state is not none and trigger.from_state.attributes.get(''current_position'') is not none and cur_pos_raw is not none and (cur_pos_raw | int(0)) > (trigger.from_state.attributes.get(''current_position'') | int(0))) }}'
       is_moving: '{{ trigger.to_state.state in [''opening'', ''closing''] }}'
       is_wz: '{{ shutter_key in [''wohnzimmer_links'', ''wohnzimmer_rechts''] }}'
       is_kuche: '{{ shutter_key == ''kuche'' }}'
+      evening_stop_or_leave: '{{ is_evening_close_window and is_closing_move }}'
+      evening_already_closed: '{{ evening_stop_or_leave and trigger.to_state.state == ''closed'' }}'
+      evening_stop_in_place: '{{ evening_stop_or_leave and not evening_already_closed }}'
       leave_open_wz: '{{ is_wz and is_opening_move and is_state(''input_boolean.gast_modus'', ''off'') and is_state(''input_boolean.abwesend_modus'', ''off'') and (is_morning_wz_window or is_user_active_awake) }}'
       set_kuche_23: '{{ is_kuche and is_opening_move and is_state(''input_boolean.gast_modus'', ''off'') and is_state(''input_boolean.abwesend_modus'', ''off'') and (is_morning_wz_window or is_user_active_awake) }}'
       effective_target_pos: '{% if leave_open_wz %}{{ cur_pos_raw | int(100) if (trigger.to_state.state == ''open'' and cur_pos_raw is not none and (cur_pos_raw | int(0)) >= 20) else 100 }}{% elif set_kuche_23 %}23{% else %}{{ desired_pos | int(0) }}{% endif %}'
-      fast_path_block: '{{ (is_sleep_or_night or is_multi_burst) and not leave_open_wz }}'
+      may_be_wz_rechts_physical: '{{ shutter_key == ''wohnzimmer_rechts'' and not is_multi_burst and trigger.to_state.context.user_id is none and trigger.to_state.context.parent_id is none }}'
+      fast_path_block: '{{ (is_sleep_or_night or is_multi_burst) and not leave_open_wz and not may_be_wz_rechts_physical }}'
   - if:
     - condition: template
       value_template: '{{ fast_path_block }}'
     then:
     - if:
       - condition: template
-        value_template: '{{ is_moving }}'
+        value_template: '{{ is_moving or evening_stop_in_place }}'
       then:
       - action: cover.stop_cover
         continue_on_error: true
@@ -1785,12 +1793,12 @@
       is_external_tahoma: '{{ tahoma_map.get(''external'', true) | bool }}'
       ext_label: '{{ (tahoma_map.get(''label'', '''') | string) | trim }}'
       ext_type: '{{ (tahoma_map.get(''type'', '''') | string) | trim }}'
-      ext_source: '{% if is_sleep_or_night and not leave_open_wz %}Nacht-/Schlafmodus-Schutz (externe Auslösung){% elif is_multi_burst %}Simultane Gruppen-Auslösung ({{ simultaneous_count }} Rollläden){% elif tahoma_err | length > 0 %}Overkiz Fail-Safe ({{ tahoma_err }}){% elif ext_type == ''Planning'' and ext_label %}TaHoma-Zeitplan „{{ ext_label }}“{% elif ext_label and ext_label != ''TaHoma'' %}TaHoma-App („{{ ext_label }}“){% else %}TaHoma / Externer Timer{% endif %}'
-      action_text: '{% if leave_open_wz %}Offen gelassen ({{ active_reasons }}){% elif set_kuche_23 %}Auf <b>23%</b> gestellt ({{ active_reasons }}){% elif is_moving %}Gestoppt &amp; auf HA-Soll (<b>{{ effective_target_pos }}%</b>) zurückgesetzt{% else %}Auf HA-Soll (<b>{{ effective_target_pos }}%</b>) zurückgesetzt{% endif %}'
+      ext_source: '{% if is_sleep_or_night and not leave_open_wz and not may_be_wz_rechts_physical %}Nacht-/Schlafmodus-Schutz (externe Auslösung){% elif is_multi_burst %}Simultane Gruppen-Auslösung ({{ simultaneous_count }} Rollläden){% elif tahoma_err | length > 0 %}Overkiz Fail-Safe ({{ tahoma_err }}){% elif ext_type == ''Planning'' and ext_label %}TaHoma-Zeitplan „{{ ext_label }}“{% elif ext_label and ext_label != ''TaHoma'' %}TaHoma-App („{{ ext_label }}“){% else %}TaHoma / Externer Timer{% endif %}'
+      action_text: '{% if leave_open_wz %}Offen gelassen ({{ active_reasons }}){% elif evening_already_closed %}Bereits geschlossen — belassen{% elif evening_stop_in_place %}Abends sofort gestoppt (bleibt bei Position, kein Hochfahren){% elif set_kuche_23 %}Auf <b>23%</b> gestellt ({{ active_reasons }}){% elif is_moving %}Gestoppt &amp; auf HA-Soll (<b>{{ effective_target_pos }}%</b>) zurückgesetzt{% else %}Auf HA-Soll (<b>{{ effective_target_pos }}%</b>) zurückgesetzt{% endif %}'
   - choose:
     - conditions:
       - condition: template
-        value_template: '{{ not is_sleep_or_night and not is_multi_burst and (tahoma_err | length == 0) and (not is_external_tahoma) }}'
+        value_template: '{{ (not is_sleep_or_night or shutter_key == ''wohnzimmer_rechts'') and not is_multi_burst and (tahoma_err | length == 0) and (not is_external_tahoma) }}'
       sequence:
       - if:
         - condition: template
@@ -1801,12 +1809,28 @@
             entity_id: input_text.rolladen_ssot_targets
           data:
             value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set short_map = {''schlafzimmer_gross'':''sg'',''schlafzimmer_klein'':''sk'',''wohnzimmer_links'':''wl'',''wohnzimmer_rechts'':''wr'',''kuche'':''ku''} %}{% set sk = short_map.get(shutter_key, '''') %}{% set now_i = as_timestamp(now()) | int(0) %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set new_ts = dict(cur_ts, **{sk: now_i}) if sk else cur_ts %}{% set d = dict(cur, **{''ha_ts'': now_i, ''ts'': new_ts}) %}{% if trigger.to_state.state in [''open'', ''closed''] %}{% set new_pos = (cur_pos_raw | int(0)) if cur_pos_raw is not none else (0 if trigger.to_state.state == ''closed'' else 100) %}{% set d = dict(d, **{shutter_key: new_pos}) %}{% endif %}{{ d | to_json | replace('' '', '''') }}'
+      - if:
+        - condition: template
+          value_template: '{{ shutter_key == ''wohnzimmer_rechts'' }}'
+        then:
+        - event: rolladen_wz_rechts_physical_button
+          event_data:
+            state: '{{ trigger.to_state.state }}'
+            position: '{{ cur_pos_raw }}'
       - action: logbook.log
         data:
           name: Rolladen SSOT
           message: 'Physischer Einzeltaster ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} erlaubt & HA-Soll aktualisiert.'
           entity_id: '{{ trigger.entity_id }}'
     default:
+    - if:
+      - condition: template
+        value_template: '{{ should_refresh_siblings }}'
+      then:
+      - action: homeassistant.update_entity
+        continue_on_error: true
+        target:
+          entity_id: '{{ [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts'', ''cover.schlafzimmer_gross'', ''cover.schlafzimmer_klein'', ''cover.kuche''] | reject(''equalto'', trigger.entity_id) | list }}'
     - if:
       - condition: template
         value_template: '{{ leave_open_wz }}'
@@ -1828,37 +1852,87 @@
       else:
       - if:
         - condition: template
-          value_template: '{{ is_moving and not fast_path_block }}'
+          value_template: '{{ evening_already_closed }}'
         then:
-        - action: cover.stop_cover
-          continue_on_error: true
-          target:
-            entity_id: '{{ trigger.entity_id }}'
-      - if:
-        - condition: template
-          value_template: '{{ is_moving }}'
-        then:
-        - delay: 00:00:02
-      - action: cover.set_cover_position
-        continue_on_error: true
-        target:
-          entity_id: '{{ trigger.entity_id }}'
-        data:
-          position: '{{ effective_target_pos | int(0) }}'
-      - if:
-        - condition: template
-          value_template: '{{ set_kuche_23 and has_value(''input_text.rolladen_ssot_targets'') }}'
-        then:
-        - action: input_text.set_value
-          target:
-            entity_id: input_text.rolladen_ssot_targets
+        - if:
+          - condition: template
+            value_template: '{{ has_value(''input_text.rolladen_ssot_targets'') }}'
+          then:
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.rolladen_ssot_targets
+            data:
+              value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set short_map = {''schlafzimmer_gross'':''sg'',''schlafzimmer_klein'':''sk'',''wohnzimmer_links'':''wl'',''wohnzimmer_rechts'':''wr'',''kuche'':''ku''} %}{% set sk = short_map.get(shutter_key, '''') %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set new_ts = dict(cur_ts, **{sk: guard_ts}) if sk else cur_ts %}{% set d = dict(cur, **{shutter_key: 0, ''ha_ts'': guard_ts, ''ts'': new_ts}) %}{{ d | to_json | replace('' '', '''') }}'
+        - action: logbook.log
           data:
-            value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set new_ts = dict(cur_ts, **{''ku'': guard_ts}) %}{% set d = dict(cur, **{shutter_key: 23, ''ha_ts'': guard_ts, ''ts'': new_ts}) %}{{ d | to_json | replace('' '', '''') }}'
-      - action: logbook.log
-        data:
-          name: Rolladen SSOT Schutz
-          message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} -> Ziel: {{ effective_target_pos }}%.'
-          entity_id: '{{ trigger.entity_id }}'
+            name: Rolladen SSOT Schutz
+            message: '{{ ext_source }} für {{ trigger.to_state.name }}: bereits geschlossen, belassen.'
+            entity_id: '{{ trigger.entity_id }}'
+        else:
+        - if:
+          - condition: template
+            value_template: '{{ evening_stop_in_place }}'
+          then:
+          - if:
+            - condition: template
+              value_template: '{{ not fast_path_block }}'
+            then:
+            - action: cover.stop_cover
+              continue_on_error: true
+              target:
+                entity_id: '{{ trigger.entity_id }}'
+          - delay: 00:00:02
+          - variables:
+              settled_pos_raw: '{{ state_attr(trigger.entity_id, ''current_position'') }}'
+              settled_pos: '{{ (settled_pos_raw | int(0)) if settled_pos_raw is not none else ((cur_pos_raw | int(0)) if cur_pos_raw is not none else 0) }}'
+          - if:
+            - condition: template
+              value_template: '{{ has_value(''input_text.rolladen_ssot_targets'') }}'
+            then:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.rolladen_ssot_targets
+              data:
+                value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set short_map = {''schlafzimmer_gross'':''sg'',''schlafzimmer_klein'':''sk'',''wohnzimmer_links'':''wl'',''wohnzimmer_rechts'':''wr'',''kuche'':''ku''} %}{% set sk = short_map.get(shutter_key, '''') %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set new_ts = dict(cur_ts, **{sk: guard_ts}) if sk else cur_ts %}{% set d = dict(cur, **{shutter_key: (settled_pos | int(0)), ''ha_ts'': guard_ts, ''ts'': new_ts}) %}{{ d | to_json | replace('' '', '''') }}'
+          - action: logbook.log
+            data:
+              name: Rolladen SSOT Schutz
+              message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }}: abends sofort gestoppt (bleibt bei {{ settled_pos }}%).'
+              entity_id: '{{ trigger.entity_id }}'
+          else:
+          - if:
+            - condition: template
+              value_template: '{{ is_moving and not fast_path_block }}'
+            then:
+            - action: cover.stop_cover
+              continue_on_error: true
+              target:
+                entity_id: '{{ trigger.entity_id }}'
+          - if:
+            - condition: template
+              value_template: '{{ is_moving }}'
+            then:
+            - delay: 00:00:02
+          - action: cover.set_cover_position
+            continue_on_error: true
+            target:
+              entity_id: '{{ trigger.entity_id }}'
+            data:
+              position: '{{ effective_target_pos | int(0) }}'
+          - if:
+            - condition: template
+              value_template: '{{ set_kuche_23 and has_value(''input_text.rolladen_ssot_targets'') }}'
+            then:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.rolladen_ssot_targets
+              data:
+                value: '{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set cur = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set cur_ts = cur.get(''ts'', {}) if cur.get(''ts'') is mapping else {} %}{% set new_ts = dict(cur_ts, **{''ku'': guard_ts}) %}{% set d = dict(cur, **{shutter_key: 23, ''ha_ts'': guard_ts, ''ts'': new_ts}) %}{{ d | to_json | replace('' '', '''') }}'
+          - action: logbook.log
+            data:
+              name: Rolladen SSOT Schutz
+              message: '{{ ext_source }} ({{ ext_action }}, Ist: {{ cur_pos }}%) für {{ trigger.to_state.name }} -> Ziel: {{ effective_target_pos }}%.'
+              entity_id: '{{ trigger.entity_id }}'
     - if:
       - condition: template
         value_template: '{{ should_alert }}'
@@ -1882,7 +1956,7 @@
           - ⬇️ Alle schließen:/rolladen_close_all, ⬆️ Alle öffnen:/rolladen_open_all
     - if:
       - condition: template
-        value_template: '{{ not leave_open_wz }}'
+        value_template: '{{ not leave_open_wz and not evening_stop_or_leave }}'
       then:
       - variables:
           pos_before_retry1: '{{ state_attr(trigger.entity_id, ''current_position'') | int(-1) }}'
@@ -10727,52 +10801,16 @@
         entity_id: cover.schlafzimmer_klein
 - id: wohnzimmer_rechts_taster_sync_links
   alias: 'Rolladen: Wohnzimmer rechts (Taster) -> links synchronisieren'
-  description: Wenn cover.wohnzimmer_rechts ausschließlich über den physischen Wandschalter bewegt wird (nicht HA/TaHoma-Zeitplan), fährt cover.wohnzimmer_links auf dieselbe Position.
+  description: Synchronisiert cover.wohnzimmer_links auf die Zielposition von cover.wohnzimmer_rechts, sobald rolladen_ssot_guard einen physischen Einzeltaster bestätigt (Event rolladen_wz_rechts_physical_button; keine Google-Home-/HA-/TaHoma-Auslösung).
   mode: restart
   triggers:
-  - trigger: state
-    entity_id: cover.wohnzimmer_rechts
-    not_from:
-    - unavailable
-    - unknown
-    to:
-    - opening
-    - closing
-    - open
-    - closed
-    id: state_change
-  - trigger: state
-    entity_id: cover.wohnzimmer_rechts
-    attribute: current_position
-    not_from:
-    - unavailable
-    - unknown
-    not_to:
-    - unavailable
-    - unknown
-    for: 00:00:02
-    id: pos_settled
+  - trigger: event
+    event_type: rolladen_wz_rechts_physical_button
   conditions:
   - condition: state
     entity_id: binary_sensor.ha_boot_settled
     state: 'on'
-  - condition: template
-    value_template: '{{ trigger.to_state.context.user_id is none and trigger.to_state.context.parent_id is none }}'
-  - condition: template
-    value_template: '{% set now_ts = as_timestamp(now()) %}{% set raw = states(''input_text.rolladen_ssot_targets'') %}{% set meta = raw if raw is mapping else ((raw | from_json({})) if (raw is string and raw.strip().startswith(''{'')) else {}) %}{% set ts_map = meta.get(''ts'', {}) if meta.get(''ts'') is mapping else {} %}{% set wr_ts = (ts_map.get(''wr'', meta.get(''ha_ts'', 0)) | float(0)) %}{{ (now_ts - wr_ts) > 25 }}'
-  - condition: template
-    value_template: '{% set covers = [''cover.wohnzimmer_links'',''cover.wohnzimmer_rechts'',''cover.schlafzimmer_gross'',''cover.schlafzimmer_klein'',''cover.kuche''] %}{% set now_ts = as_timestamp(now()) %}{% set ns = namespace(cnt=0) %}{% for c in covers %}{% set st = states[c] %}{% if st is not none and (st.state in [''opening'',''closing''] or (now_ts - as_timestamp(st.last_changed, 0)) <= 8) %}{% set ns.cnt = ns.cnt + 1 %}{% endif %}{% endfor %}{{ ns.cnt < 2 }}'
   actions:
-  - action: shell_command.check_tahoma_external_exec
-    continue_on_error: true
-    response_variable: tahoma_check
-    data:
-      entity_id: cover.wohnzimmer_rechts
-  - variables:
-      tahoma_res: '{% if tahoma_check is defined and (tahoma_check.returncode | default(1)) == 0 and (tahoma_check.stdout | default('''')) | trim %}{{ tahoma_check.stdout | from_json({''external'': true, ''error'': ''invalid_json''}) }}{% else %}{{ {''external'': true, ''error'': ''tahoma_check_failed''} }}{% endif %}'
-      is_physical_button: '{{ tahoma_res is mapping and (tahoma_res.get(''error'', '''') | string | length == 0) and not (tahoma_res.get(''external'', true) | bool) }}'
-  - condition: template
-    value_template: '{{ is_physical_button }}'
   - if:
     - condition: template
       value_template: '{{ states(''cover.wohnzimmer_rechts'') in [''opening'', ''closing''] }}'
