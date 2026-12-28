@@ -3,13 +3,13 @@
 This page is automatically kept up to date by the zero-LLM **Sync HA Docs** workflow whenever `automations.yaml` changes.
 
 <!-- ha-docs:auto-start -->
-**Total automations:** `110` across `57` categories.
+**Total automations:** `111` across `57` categories.
 
 | Category | Count |
 | :--- | :---: |
 | **Smart Lighting** | `7` |
+| **Haushalt** | `7` |
 | **Volleyball** | `7` |
-| **Haushalt** | `6` |
 | **System** | `5` |
 | **Rolladen SSOT** | `4` |
 | **Telegram** | `4` |
@@ -94,6 +94,7 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | Haushalt | Haushalt: Shisha Kohleanzünder-Timer (10 Min., Status & Sicherheit) | `queued` |
 | Haushalt | Haushalt: Waschmaschine Keller (Start, Fertig-Alarm, Pixel-Push & Ausleeren) | `queued` |
 | Haushalt | Haushalt: Xiaomi G20 Max Lade-Auto-Aus (4 Std.) | `single` |
+| Haushalt | Haushalt: Zeitumstellung Erinnerung (Winter/Sommerzeit) | `single` |
 | Haushalt | Haushalt: Zorneding Müllabfuhr-Erinnerung & Bestätigung (WhatsApp + Telegram) | `queued` |
 | Hermes AI | Hermes AI: Abend-Digest (Tagesrückblick, Finanzen, Morgen-Vorschau) | `single` |
 | Hermes AI | Hermes AI: Einheitliches Morgen-Briefing (Kalender, Wetter, Pendeln, Infra) | `single` |

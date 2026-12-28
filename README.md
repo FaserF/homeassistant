@@ -39,11 +39,11 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 
 | Component | Count / Target | Details |
 | :--- | :---: | :--- |
-| **Automations** | `110` | [Full catalog](docs/automations.md) |
+| **Automations** | `111` | [Full catalog](docs/automations.md) |
 | **HA Scripts** | `28` | [Scripts catalog](docs/scripts.md) |
 | **Python Helpers** | `5` | `scripts/*.py` |
 | **Templates** | `2` files | `44` template entities |
-| **Input Helpers** | `33` | Defined in `configuration.yaml` |
+| **Input Helpers** | `34` | Defined in `configuration.yaml` |
 | **Themes** | `5` | `themes/*.yaml` |
 | **CI Target** | `beta` | Latest HA validation |
 
@@ -52,8 +52,8 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 | Category | Count |
 | :--- | :---: |
 | **Smart Lighting** | `7` |
+| **Haushalt** | `7` |
 | **Volleyball** | `7` |
-| **Haushalt** | `6` |
 | **System** | `5` |
 | **Rolladen SSOT** | `4` |
 | **Telegram** | `4` |
