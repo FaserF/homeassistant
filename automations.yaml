@@ -9985,10 +9985,14 @@
     event_type: agy_headless_recovery_escalation
     id: recovery_escalation
   - trigger: event
-    event_type:
-    - agy_headless_account_switched
-    - agy_headless_account_reactivated
+    event_type: agy_headless_account_switched
     id: account_switched
+  - trigger: event
+    event_type: agy_headless_account_reactivated
+    id: account_reactivated
+  - trigger: event
+    event_type: agy_headless_quota_reset_detected
+    id: quota_reset_detected
   conditions: []
   actions:
   - if:
@@ -10152,7 +10156,7 @@
       - condition: trigger
         id: account_switched
       - condition: template
-        value_template: '{% set frm = (trigger.event.data.get(''from_email'', '''') | string | trim | lower) %}{% set to_em = (trigger.event.data.get(''to_email'', trigger.event.data.get(''email'', '''')) | string | trim | lower) %}{{ to_em != '''' and frm != to_em }}'
+        value_template: "{% set frm = (trigger.event.data.get('from_email') or '') | string | trim | lower %}{% set to_em = (trigger.event.data.get('to_email') or trigger.event.data.get('email') or '') | string | trim | lower %}{{ to_em != '' and frm != to_em }}"
       sequence:
       - variables:
           sw_node: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node', 'fleet')) }}"
@@ -10166,7 +10170,7 @@
           tag: agy_account_switch_{{ sw_node | slugify }}
           node_name: "{{ sw_node }}"
           urgent: "{{ sw_is_last }}"
-          send_telegram: "{{ sw_is_last }}"
+          send_telegram: true
           pixel_push: true
           include_fleet_matrix: true
           fleet_accounts: "{{ trigger.event.data.get('fleet_accounts', []) }}"
@@ -10177,6 +10181,40 @@
           cooldown_minutes: 0
           title: "🔄 AGY Account-Wechsel: {{ sw_node }}"
           body: "{% set frm = trigger.event.data.get('from_email', '') or 'unknown' %}{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set rem = trigger.event.data.get('gemini_rem') %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}<b>{{ sw_reason_badge }}</b>{% if rem is not none and rem != '' %} · Quota <b>{{ rem | round(0) | int }}%</b>{% endif %} · Chats: <b>{{ resumed }}</b>\n<code>{{ frm | e }}</code> → <code>{{ to_em | e }}</code>{% if sw_is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
+    - conditions:
+      - condition: trigger
+        id: account_reactivated
+      sequence:
+      - action: script.notify_agy_fleet
+        data:
+          topic: infra
+          tag: agy_reactivated_{{ (trigger.event.data.get('email') or trigger.event.data.get('to_email') or 'acct') | slugify }}
+          node_name: "{{ trigger.event.data.get('node_name', trigger.event.data.get('node_id', 'fleet')) }}"
+          urgent: false
+          send_telegram: true
+          pixel_push: true
+          dedup_key: agy_reactivated_{{ (trigger.event.data.get('email') or trigger.event.data.get('to_email') or 'acct') | slugify }}
+          cooldown_minutes: 30
+          title: "✅ AGY Account wieder verfügbar"
+          body: "🖥️ Node: <b>{{ (trigger.event.data.get('node_name') or trigger.event.data.get('node_id') or 'fleet') | e }}</b>\n👤 Account: <code>{{ (trigger.event.data.get('email') or trigger.event.data.get('to_email') or 'unknown') | e }}</code>\nℹ️ Status: {{ (trigger.event.data.get('reason') or 'tos_ban_cleared') | e }}"
+    - conditions:
+      - condition: trigger
+        id: quota_reset_detected
+      sequence:
+      - action: script.notify_agy_fleet
+        data:
+          topic: infra
+          tag: agy_quota_reset
+          urgent: false
+          send_telegram: true
+          pixel_push: true
+          include_fleet_matrix: true
+          dedup_key: agy_quota_reset_{{ trigger.event.data.get('reset_id', 'sync') }}
+          cooldown_minutes: 60
+          title: "🎉 Antigravity Gemini-Quota Reset!"
+          body: "{% set d = trigger.event.data %}{% set src = d.get('detection_source', 'external_api') %}{% set cleared = d.get('accounts_cleared', []) %}{% set skipped = d.get('skipped_free', []) %}<b>{{ 'Cluster-Sync (100%-Sprung)' if src == 'cluster_sync_100' else ('API: ' ~ (d.get('provider', 'reset-feed') | string)) }}</b>\n{{ (d.get('summary') or d.get('title') or 'Gemini-Kontingente wurden zurückgesetzt.') | e }}\n\n✅ Zurückgesetzt: <b>{{ cleared | length }}</b>{% if skipped | length > 0 %} · ⏭️ Free übersprungen: <b>{{ skipped | length }}</b>{% endif %}{% if d.get('source_url') %}\n🔗 Quelle: {{ d.get('source_url') | e }}{% endif %}{% if d.get('credits') %}\n<i>{{ d.get('credits') | e }}</i>{% endif %}"
+          inline_keyboard:
+          - "📊 Status:/agy_status, 🔄 Refresh:/agy_refresh"
 - id: omnidesk_peripherals_state_sync
   alias: 'Smart Desk: OmniDesk Peripherie-Status bei PC-Offline zurücksetzen'
   description: Setzt beibehaltene MQTT-Zustände (RGB, Ambilight, Standby-Mode, Case Light, Logitech) sauber auf OFF zurück, sobald der Gaming-PC offline ist.
