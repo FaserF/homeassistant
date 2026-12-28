@@ -9478,8 +9478,12 @@
           pixel_url: /config/integrations/integration/tado_aa
           dedup_key: tado_mfa_pending
           cooldown_minutes: 1440
-          title: 🔐 Tado Auto-Assist MFA erforderlich
-          message: Tado Auto-Assist steht auf <code>PENDING_MFA</code>. Bitte kurz in Home Assistant → Integrationen → Tado Auto-Assist neu anmelden.
+          title: "🔐 Tado Auto-Assist: MFA nötig"
+          message: "Status PENDING_MFA — bitte in Home Assistant → Integrationen kurz neu anmelden."
+          pixel_actions:
+          - action: URI
+            title: 🔗 Öffnen
+            uri: /config/integrations/integration/tado_aa
     - conditions:
       - condition: trigger
         id: window_closed
@@ -9939,7 +9943,7 @@
           dedup_key: agy_switch_{{ sw_node | slugify }}_{{ trigger.event.data.get('to_email', trigger.event.data.get('email', 'acct')) }}
           cooldown_minutes: 0
           title: "🔄 AGY Account-Wechsel: {{ sw_node }}"
-          body: "{% set frm = trigger.event.data.get('from_email', '') or 'unknown' %}{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set rem = trigger.event.data.get('gemini_rem') %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}<code>{{ frm | e }}</code> → <code>{{ to_em | e }}</code>{% if rem is not none and rem != '' %} (<b>{{ rem | round(0) | int }}%</b>){% endif %}\n🏷️ Grund: <b>{{ sw_reason_badge }}</b> · ▶️ Chats: <b>{{ resumed }}</b>{% if sw_is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
+          body: "{% set frm = trigger.event.data.get('from_email', '') or 'unknown' %}{% set to_em = trigger.event.data.get('to_email', trigger.event.data.get('email', 'unknown')) %}{% set rem = trigger.event.data.get('gemini_rem') %}{% set resumed = trigger.event.data.get('resumed_chats_count', 0) | int(0) %}{% set nxt_ts = trigger.event.data.get('next_account_ready', '') %}{% set nxt_em = trigger.event.data.get('next_available_account', '') %}<b>{{ sw_reason_badge }}</b>{% if rem is not none and rem != '' %} · Quota <b>{{ rem | round(0) | int }}%</b>{% endif %} · Chats: <b>{{ resumed }}</b>\n<code>{{ frm | e }}</code> → <code>{{ to_em | e }}</code>{% if sw_is_last %}\n\n⚠️ <b>Letzter Account mit Quota!</b>{% if nxt_ts %}\n⏳ Nächster ready: <b>{{ as_timestamp(nxt_ts) | timestamp_custom('%d.%m. %H:%M Uhr', true) if as_timestamp(nxt_ts, none) else (nxt_ts | e) }}</b>{% if nxt_em %} (<code>{{ nxt_em | e }}</code>){% endif %}{% elif nxt_em %}\n⏳ Nächster ready: <code>{{ nxt_em | e }}</code>{% endif %}{% endif %}"
 - id: omnidesk_peripherals_state_sync
   alias: 'Smart Desk: OmniDesk Peripherie-Status bei PC-Offline zurücksetzen'
   description: Setzt beibehaltene MQTT-Zustände (RGB, Ambilight, Standby-Mode, Case Light, Logitech) sauber auf OFF zurück, sobald der Gaming-PC offline ist.

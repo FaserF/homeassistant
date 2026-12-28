@@ -949,11 +949,11 @@ notify_hermes_smart:
         - variables:
             pixel_clean_title: "{{ (title | default('Smart Home', true)) | string | trim }}"
             pixel_clean_msg: >-
-              {% set raw = eff_message | striptags | regex_replace('\\s+', ' ') | trim %}
+              {% set raw = eff_message | striptags | regex_replace('[ \\t]+', ' ') | regex_replace('\\n[ \\t]+', '\\n') | regex_replace('\\n{3,}', '\\n\\n') | trim %}
               {% if pixel_clean_title and raw.startswith(pixel_clean_title) %}
-                {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\-—·]+\s*', '') | truncate(280) }}
+                {{ raw[pixel_clean_title|length:] | trim | regex_replace('^[:\-—·]+\\s*', '') | truncate(600) }}
               {% else %}
-                {{ raw | truncate(280) }}
+                {{ raw | truncate(600) }}
               {% endif %}
         - action: notify.mobile_app_pixel_10_pro
           continue_on_error: true
