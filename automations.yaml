@@ -719,7 +719,7 @@
         data:
           topic: smarthome
           tag: cinema_mode
-          chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+          chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
           message: '🎬 Cinema-Modus: {{ ''Aktiv'' if is_state(''input_boolean.cinema_mode_active'', ''on'') else ''Aus'' }}'
     - conditions:
       - condition: trigger
@@ -763,7 +763,7 @@
         data:
           topic: smarthome
           tag: cinema_mode
-          chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+          chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
           message: ⚽ Matchday-Modus aktiviert (TV & Stadion-Beleuchtung an).
     - conditions:
       - condition: trigger
@@ -2707,7 +2707,7 @@
         then:
         - variables:
             wh_amz: '{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0) }}'
-            wh_hrm: '{{ states(''sensor.hermes_fabiseitz_abholbereit'') | int(0) }}'
+            wh_hrm: '{{ states(''sensor.hermes_parcels_abholbereit'') | int(0) }}'
             wh_parcels: '{{ (wh_amz | int(0)) + (wh_hrm | int(0)) }}'
             wh_open_win: '{{ states(''sensor.tado_auto_assist_offene_fenster'') | int(0) }}'
             wh_wash: '{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') }}'
@@ -2729,7 +2729,7 @@
         - condition: template
           value_template: '{{ trigger.from_state is not none and (now().timestamp() - as_timestamp(trigger.from_state.last_changed, now().timestamp())) >= 7200 }}'
         - condition: template
-          value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') | int(0)) %}{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') or parcels > 0 or (now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and (state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) | length) > 0) }}'
+          value_template: '{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_parcels_abholbereit'') | int(0)) %}{{ is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') or parcels > 0 or (now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and (state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) | length) > 0) }}'
         then:
         - action: script.notify_hermes_smart
           data:
@@ -2739,7 +2739,7 @@
             parse_mode: HTML
             dedup_key: welcome_home_card
             cooldown_minutes: 180
-            message: '{% set parts = [] %}{% if is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') %}{% set parts = parts + [''🧺 Waschmaschine ausleeren''] %}{% endif %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_fabiseitz_abholbereit'') | int(0)) %}{% if parcels > 0 %}{% set parts = parts + [''📦 '' ~ parcels ~ '' Paket(e) abholbereit''] %}{% endif %}{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set w = state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) %}{% if now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and w %}{% set parts = parts + [''🗑️ Morgen Müll: '' ~ w] %}{% endif %}{{ parts | join(''
+            message: '{% set parts = [] %}{% if is_state(''input_boolean.washing_machine_needs_emptying'', ''on'') %}{% set parts = parts + [''🧺 Waschmaschine ausleeren''] %}{% endif %}{% set parcels = (states(''sensor.amazon_amazon_de_fabian_abholbereit'') | int(0)) + (states(''sensor.hermes_parcels_abholbereit'') | int(0)) %}{% if parcels > 0 %}{% set parts = parts + [''📦 '' ~ parcels ~ '' Paket(e) abholbereit''] %}{% endif %}{% set tomorrow = (now() + timedelta(days=1)).strftime(''%Y-%m-%d'') %}{% set w = state_attr(''sensor.nachste_abholungen'', tomorrow) | default('''', true) %}{% if now().hour >= 17 and is_state(''input_boolean.waste_put_out_confirmed'', ''off'') and w %}{% set parts = parts + [''🗑️ Morgen Müll: '' ~ w] %}{% endif %}{{ parts | join(''
 
               '') }}'
     - conditions:
@@ -3088,7 +3088,6 @@
     target:
       entity_id:
       - calendar.votgaming_kalender
-      - calendar.pari_it_support
       - calendar.familie
       - calendar.volleyballtraining
       - calendar.foodsharing_pickups
@@ -3114,7 +3113,7 @@
       max_chars: 1000
       instructions: 'Erstelle Fabians Morgen-Briefing (max. 6–7 kurze Bullet Points mit je 1 Emoji, keine Überschrift, kein Intro/Outro, keine Floskeln): Wetter inkl. knappem Kleidungs-/Regenschirm-Hinweis, heutige Termine, Arbeitsmodus & S6-Lage, Pakete/Müll/Waschmaschine, Rezept nur wenn passend, offene Loops/Infra-Warnungen.'
       context: 'Wetter: {{ states(''weather.ebersberg_ebersberg'') }}, {{ states(''sensor.ebersberg_temperature_2'') }} °C, Tages-Max: {{ states(''sensor.weather_ebersberg_daily'') }} °C, Regen: {{ states(''sensor.ebersberg_precipitation_probability_2'') }} %, DWD Warnstufe: {{ states(''sensor.gemeinde_zorneding_current_warning_level'') }} | Termine heute: {{ cal_summary or ''Keine'' }} | Arbeitsmodus: {{ states(''input_select.work_mode'') }}, Pendeltag Starnberg: {{ states(''binary_sensor.commute_day_starnberg'') }}, S6 Abfahrt: {{ states(''sensor.zorneding_departures_via_starnberg_nord'') }}, Pünktlichkeit: {{ states(''sensor.db_infoscreen_zorneding_via_starnberg_nord_station_punctuality'') }} %, Verspätung: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_delay'') }}, Ausfall: {{ states(''binary_sensor.db_infoscreen_zorneding_zorneding_cancellation'') }} | Pakete: Amazon {{ states(''sensor.amazon_amazon_de_fabian_eingehende_pakete'') }}/{{ states(''sensor.amazon_amazon_de_fabian_abholbereit'')
-        }}, Hermes {{ states(''sensor.hermes_fabiseitz_eingehende_pakete'') }}/{{ states(''sensor.hermes_fabiseitz_abholbereit'') }} | Müll: {{ states(''sensor.nachste_abholungen'') }} (bestätigt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Waschmaschine: {{ states(''sensor.keller_waschmaschine_status'') }} | Chefkoch Tipp: {{ states(''sensor.chefkoch_daily_recipe'') }} | Open Loops: {{ h_loops }} | Infra: {{ h_infra }} | Warnungen: {{ infra_alerts or ''Keine'' }} | Digest über Nacht ({{ q_count }}): {{ q_items }}'
+        }}, Hermes {{ states(''sensor.hermes_parcels_eingehende_pakete'') }}/{{ states(''sensor.hermes_parcels_abholbereit'') }} | Müll: {{ states(''sensor.nachste_abholungen'') }} (bestätigt: {{ states(''input_boolean.waste_put_out_confirmed'') }}) | Waschmaschine: {{ states(''sensor.keller_waschmaschine_status'') }} | Chefkoch Tipp: {{ states(''sensor.chefkoch_daily_recipe'') }} | Open Loops: {{ h_loops }} | Infra: {{ h_infra }} | Warnungen: {{ infra_alerts or ''Keine'' }} | Digest über Nacht ({{ q_count }}): {{ q_items }}'
       fallback_text: '• 🌡️ <b>{{ (''%.1f'' | format(states(''sensor.ebersberg_temperature_2'') | float(0))) | replace(''.'', '','') }} °C</b> (Max {{ states(''sensor.weather_ebersberg_daily'') | float(0) | round(0) }} °C) | ☔ {{ states(''sensor.ebersberg_precipitation_probability_2'') }} %
 
         {% if cal_summary %}• 📅 <b>Termine:</b> {{ cal_summary | e }}
@@ -3666,7 +3665,7 @@
       h_loops: '{{ hermes_ctx.get(''open_loops'', []) if (hermes_ctx is defined and hermes_ctx is mapping) else [] }}'
       h_infra: '{{ hermes_ctx.get(''infra'', {}) if (hermes_ctx is defined and hermes_ctx is mapping) else {} }}'
       h_oracle_digest: '{{ hermes_ctx.get(''oracle_digest_items'', []) if (hermes_ctx is defined and hermes_ctx is mapping) else [] }}'
-      fin_snap: ING Giro {{ states('sensor.ing_diba_fabiseitz_total_bank_balance') | float(0) | round(0) }} €, Depot {{ states('sensor.ing_diba_fabiseitz_total_depot_value') | float(0) | round(0) }} €, MoneyManager Monat {{ states('sensor.moneymanager_moneymanager_monthly_balance') | float(0) | round(0) }} €, Revolut {{ states('sensor.psd2_bank_revolut_total_bank_balance_2') | float(0) | round(0) }} €, T212 PnL {{ states('sensor.trading_212_live_unrealized_pnl') | float(0) | round(2) }} €
+      fin_snap: ING Giro {{ states('sensor.ing_bank_total_bank_balance') | float(0) | round(0) }} €, Depot {{ states('sensor.ing_bank_total_depot_value') | float(0) | round(0) }} €, MoneyManager Monat {{ states('sensor.moneymanager_moneymanager_monthly_balance') | float(0) | round(0) }} €, Revolut {{ states('sensor.psd2_bank_revolut_total_bank_balance_2') | float(0) | round(0) }} €, T212 PnL {{ states('sensor.trading_212_live_unrealized_pnl') | float(0) | round(2) }} €
   - action: script.omniroute_smart_text
     continue_on_error: true
     data:
@@ -4079,7 +4078,7 @@
         after: '15:30:00'
         before: '19:30:00'
       - condition: state
-        entity_id: person.owner
+        entity_id: person.fabian
         state: Arbeit Fabi
       sequence:
       - action: script.notify_hermes_smart
@@ -4334,8 +4333,8 @@
     entity_id:
     - sensor.amazon_amazon_de_fabian_abholbereit
     - sensor.amazon_amazon_de_fabian_zugestellte_pakete
-    - sensor.hermes_fabiseitz_abholbereit
-    - sensor.hermes_fabiseitz_zugestellte_pakete
+    - sensor.hermes_parcels_abholbereit
+    - sensor.hermes_parcels_zugestellte_pakete
     not_from:
     - unavailable
     - unknown
@@ -5643,7 +5642,7 @@
   mode: single
   triggers:
   - trigger: state
-    entity_id: person.owner
+    entity_id: person.fabian
     not_from:
     - unavailable
     - unknown
@@ -5676,14 +5675,14 @@
       pixel_url: /todo
       title: 🛒 Einkaufs-Assistent (Zorneding)
       ai_instructions: 'Fasse Fabians Einkaufs-Briefing knapp in kurzen Bullet Points zusammen (kein Intro, kein Hype): aktivierte Coupons, aktive Angebote, offene Einkaufsliste und optional 1 Rezept-Tipp.'
-      ai_context: 'Coupons aktiviert: Lidl Plus {{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}, NORMA {{ states(''sensor.norma_konto_aktivierte_coupons'') }} | Edeka Angebote: {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl Angebote: {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA Angebote: {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }} | Foodsharing Zorneding Körbe: {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} | Chefkoch Idee: {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') }}'
+      ai_context: 'Coupons aktiviert: Lidl Plus {{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}, NORMA {{ states(''sensor.norma_konto_aktivierte_coupons'') }} | Edeka Angebote: {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl Angebote: {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA Angebote: {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }} | Foodsharing Zorneding Körbe: {{ states(''sensor.foodsharing_home_korbe'') }} | Chefkoch Idee: {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') }}'
       message: '{% set items = (shop_items[''todo.shopping_list''].items | default([], true)) if (shop_items is defined and ''todo.shopping_list'' in shop_items) else [] %}🎟️ <b>Coupons aktiviert:</b> Lidl Plus ({{ states(''sensor.lidl_plus_account_de_activated_coupons'') }}) & NORMA ({{ states(''sensor.norma_konto_aktivierte_coupons'') }})
 
         🏷️ <b>Angebote:</b> Edeka {{ states(''sensor.edeka_edeka_birkenstrasse_3_offers'') }} | Lidl {{ states(''sensor.lidl_kirchseeon_offers'') }} | NORMA {{ states(''sensor.norma_filiale_zorneding_wochenangebote'') }}
 
         🍳 <b>Chefkoch-Idee:</b> {{ states(''sensor.kuche_recipes_chefkoch_schnelles_abendessen'') | e }}
 
-        🧺 <b>Foodsharing Zorneding:</b> {{ states(''sensor.foodsharing_location_48_082236_11_854379_korbe'') }} Körbe
+        🧺 <b>Foodsharing Zorneding:</b> {{ states(''sensor.foodsharing_home_korbe'') }} Körbe
 
         📝 <b>Einkaufsliste ({{ items | length }}):</b>
 
@@ -5890,7 +5889,7 @@
       - action: notify.mobile_app_pixel_10_pro
         data:
           title: 📱 Gerät suchen
-          message: This phone is marked as lost! [REDACTED_PHONE]
+          message: This phone is marked as lost! Bitte prüfen.
           data:
             tag: find_my_device_phone
             group: Sicherheit & Alarm
@@ -5914,7 +5913,7 @@
         - action: script.notify_hermes_smart
           data:
             topic: devices
-            chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+            chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
             message: 📱 Alarm-Signal an Pixel 10 Pro gesendet (alarm_stream).
     - conditions:
       - condition: or
@@ -5936,7 +5935,7 @@
         continue_on_error: true
         data:
           title: 📱 iPad suchen
-          message: This iPad is marked as lost! [REDACTED_PHONE]
+          message: This iPad is marked as lost! Bitte prüfen.
           data:
             tag: find_my_device_ipad
             group: Sicherheit & Alarm
@@ -5954,7 +5953,7 @@
         - action: script.notify_hermes_smart
           data:
             topic: devices
-            chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+            chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
             message: 📱 Such-Signal an Fabians iPad Pro gesendet.
     default:
     - condition: template
@@ -6000,7 +5999,7 @@
   - action: script.notify_hermes_smart
     data:
       topic: comms
-      chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+      chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
       message: 📢 Dringende Durchsage von {{ sender_name }} wird an die Lautsprecher gesendet.
       urgent: true
   - action: script.announce_google_home_smart
@@ -6043,7 +6042,7 @@
       - 158
       - 11
       notice_id: active_doorbell_hud
-      chat_id: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+      chat_id: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
       pause_media: true
       auto_resume_s: 45
       ring_pixel: true
@@ -6079,7 +6078,7 @@
       - 11
       notice_id: active_doorbell_hud
       chat_id:
-      - placeholder_redacted
+      - fabian
       pause_media: true
       auto_resume_s: 45
       ring_pixel: true
@@ -6141,8 +6140,7 @@
   max: 5
   triggers:
   - trigger: webhook
-    webhook_id:
-    - placeholder_redacted
+    webhook_id: jarvis_sip_call
     allowed_methods:
     - POST
     - PUT
@@ -6485,7 +6483,7 @@
   max: 10
   triggers:
   - trigger: state
-    entity_id: sensor.foodsharing_location_48_082236_11_854379_korbe
+    entity_id: sensor.foodsharing_home_korbe
     not_from:
     - unavailable
     - unknown
@@ -6494,7 +6492,7 @@
     - unknown
     id: basket_zorneding
   - trigger: state
-    entity_id: sensor.foodsharing_location_48_117971_11_683341_korbe
+    entity_id: sensor.foodsharing_munich_east_korbe
     not_from:
     - unavailable
     - unknown
@@ -6555,7 +6553,7 @@
           - condition: trigger
             id: basket_zorneding
           - condition: state
-            entity_id: person.owner
+            entity_id: person.fabian
             state: home
           - condition: template
             value_template: '{{ ''zorneding'' in desc_low }}'
@@ -6915,17 +6913,13 @@
         🔗 https://www.wurstserver.de'
 - id: volleyball_new_training_inquiry_mail
   alias: 'Volleyball Training: Neue E-Mail-Anfrage an WhatsApp weiterleiten'
-  description: Leitet neue Trainingsanfragen aus placeholder_redacted an die Orga-WhatsApp-Gruppe weiter.
+  description: Leitet neue Trainingsanfragen per E-Mail an die Orga-WhatsApp-Gruppe weiter.
   mode: queued
   max: 10
   triggers:
   - trigger: event
     event_type: imap_content
   conditions:
-  - condition: template
-    value_template: '{{ (trigger.event.data.get(''username'', '''') | string | lower | trim) == ''placeholder_redacted'' }}'
-  - condition: template
-    value_template: '{% set s = trigger.event.data.get(''sender'', '''') | string | lower %}{{ ''[REDACTED_EMAIL]'' not in s and not s.endswith(''@google.com'') }}'
   actions:
   - action: script.notify_whatsapp_alias
     continue_on_error: true
@@ -6950,7 +6944,7 @@
   triggers:
   - trigger: state
     entity_id:
-    - person.owner
+    - person.fabian
     - person.kai
     - person.adri
     not_from:
@@ -6961,11 +6955,11 @@
   actions:
   - variables:
       chat_map:
-        person.owner:
-        - placeholder_redacted
+        person.fabian:
+        - fabian
         person.kai: user:kai
         person.adri: user:adrian
-      target_chat: '{{ chat_map.get(trigger.entity_id, ''placeholder_redacted'') }}'
+      target_chat: '{{ chat_map.get(trigger.entity_id, ''fabian'') }}'
   - action: script.notify_hermes_smart
     data:
       topic: commute
@@ -7178,7 +7172,7 @@
     value_template: '{{ tg_sender.is_owner | default(false) }}'
   - variables:
       cmd: '{{ trigger.event.data.command | default(trigger.event.data.data, true) | default('''', true) }}'
-      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
   - choose:
     - conditions:
       - condition: template
@@ -7304,15 +7298,15 @@
     path: finance_hub/transaction_notify.yaml
     input:
       transaction_sensors:
-      - sensor.ing_diba_fabiseitz_account_de51_07_81_last_transaction_ing_girokonto
-      - sensor.ing_diba_fabiseitz_account_de62_84_09_last_transaction_ing_extra_konto_etfs
-      - sensor.ing_diba_fabiseitz_account_de89_23_76_last_transaction_ing_extra_konto_aktien
-      - sensor.psd2_bank_revolut_account_de82_98_55_last_transaction
-      - sensor.psd2_bank_trade_republic_account_de72_20_01_last_transaction
-      - sensor.psd2_bank_paypal_account_fabi_com_last_transaction
+      - sensor.ing_giro_last_transaction_ing_girokonto
+      - sensor.ing_extra_etf_last_transaction_ing_extra_konto_etfs
+      - sensor.ing_extra_aktien_last_transaction_ing_extra_konto_aktien
+      - sensor.psd2_bank_revolut_last_transaction
+      - sensor.psd2_bank_trade_republic_last_transaction
+      - sensor.psd2_bank_paypal_last_transaction
       min_amount: 0.01
       telegram_chat_id:
-      - placeholder_redacted
+      - fabian
 - id: finance_hub_reauth_telegram_fabian
   alias: 'Finance Hub: Pending 2FA / Re-Auth -> Telegram (Fabian)'
   description: Meldet ausstehende Bank-2FA/Re-Auth-Anforderungen queued über das Finance-Hub Blueprint an Telegram.
@@ -7322,12 +7316,12 @@
     path: finance_hub/reauth_2fa_notify.yaml
     input:
       connectivity_entities:
-      - binary_sensor.ing_diba_fabiseitz_bank_connection
+      - binary_sensor.ing_bank_bank_connection
       - binary_sensor.psd2_bank_revolut_bank_connection_2
       - binary_sensor.psd2_bank_trade_republic_bank_connection_2
       - binary_sensor.psd2_bank_paypal_bank_connection
       telegram_chat_id:
-      - placeholder_redacted
+      - fabian
 - id: finance_hub_budget_telegram_fabian
   alias: 'Finance Hub: Budget Alert -> Telegram (Fabian)'
   description: Benachrichtigt per Telegram, wenn der 30-Tage-Netto-Cashflow negativ wird.
@@ -7338,7 +7332,7 @@
       budget_remaining_entity: sensor.wealth_portfolio_hub_net_cashflow_30d_2
       threshold_eur: 0
       telegram_chat_id:
-      - placeholder_redacted
+      - fabian
 - id: komodo_scheduled_procedures
   alias: 'Komodo: Geplante Wartungs-Prozeduren (Gestaffelt)'
   description: Führt Komodo Core DB Backup (01:00), Host Maintenance (03:45), Global Auto Update (04:45) und Key-Rotation (06:00) fehlerresistent aus.
@@ -7577,7 +7571,7 @@
         weekday:
         - sun
       - condition: template
-        value_template: '{{ has_value(''sensor.https_docs_fabiseitz_de_dokumente_im_posteingang'') and (states(''sensor.https_docs_fabiseitz_de_dokumente_im_posteingang'') | int(0)) > 5 }}'
+        value_template: '{{ has_value(''sensor.paperless_ngx_dokumente_im_posteingang'') and (states(''sensor.paperless_ngx_dokumente_im_posteingang'') | int(0)) > 5 }}'
       sequence:
       - action: script.notify_hermes_smart
         data:
@@ -7586,7 +7580,7 @@
           replace_tag: true
           triage_tier: digest
           title: 📄 Paperless Posteingang
-          message: '{{ states(''sensor.https_docs_fabiseitz_de_dokumente_im_posteingang'') }} Dokumente warten im Posteingang.'
+          message: '{{ states(''sensor.paperless_ngx_dokumente_im_posteingang'') }} Dokumente warten im Posteingang.'
           priority: digest
           dedup_key: personal_admin
           cooldown_minutes: 720
@@ -7651,8 +7645,8 @@
   triggers:
   - trigger: state
     entity_id:
-    - switch.shielddns_dns_fabiseitz_de_globaler_filter
-    - switch.shielddns_shieldha_tailnet_fabiseitz_de_globaler_filter
+    - switch.shielddns_primary_globaler_filter
+    - switch.shielddns_ha_globaler_filter
     not_from:
     - unavailable
     - unknown
@@ -7662,8 +7656,8 @@
       minutes: 30
   - trigger: state
     entity_id:
-    - binary_sensor.shielddns_dns_fabiseitz_de_dns_server_status
-    - binary_sensor.shielddns_shieldha_tailnet_fabiseitz_de_dns_server_status
+    - binary_sensor.shielddns_primary_dns_server_status
+    - binary_sensor.shielddns_ha_dns_server_status
     not_from:
     - unavailable
     - unknown
@@ -7673,8 +7667,8 @@
       minutes: 3
   - trigger: state
     entity_id:
-    - binary_sensor.shielddns_dns_fabiseitz_de_missbrauch_erkannt
-    - binary_sensor.shielddns_shieldha_tailnet_fabiseitz_de_missbrauch_erkannt
+    - binary_sensor.shielddns_primary_missbrauch_erkannt
+    - binary_sensor.shielddns_ha_missbrauch_erkannt
     not_from:
     - unavailable
     - unknown
@@ -8538,7 +8532,7 @@
   actions:
   - *id001
   - variables:
-      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''placeholder_redacted'') }}'
+      reply_chat: '{{ trigger.event.data.get(''chat_id'', ''fabian'') }}'
       is_owner: '{{ (tg_sender.is_owner | default(false)) }}'
   - choose:
     - conditions:
@@ -10196,10 +10190,6 @@
   mode: parallel
   max: 3
   triggers:
-  - trigger: calendar
-    entity_id: calendar.pari_it_support
-    event: start
-    offset: -00:05:00
   - trigger: calendar
     entity_id: calendar.votgaming_kalender
     event: start

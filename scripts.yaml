@@ -150,7 +150,7 @@ notify_whatsapp_alias:
             - volleyball_zorro_group
             - volleyball_orga
             - wurstlrunde
-            - placeholder_redacted
+            - fabian
             - anton
     message:
       name: Message (Deterministic Fallback)
@@ -269,7 +269,7 @@ notify_whatsapp_alias:
                 message: "{{ final_msg }}"
         - conditions:
             - condition: template
-              value_template: "{{ target_alias == 'placeholder_redacted' }}"
+              value_template: "{{ target_alias == 'fabian' }}"
           sequence:
             - action: whatsapp.send_message
               data:
@@ -372,7 +372,7 @@ notify_hermes_smart:
     chat_id:
       name: Target Chat Alias or ID
       required: false
-      default: placeholder_redacted
+      default: fabian
       selector:
         text: {}
     priority:
@@ -1268,7 +1268,7 @@ notify_hermes_poll:
   sequence:
     - variables:
         target_chat: "{{ chat_id | string | trim }}"
-        is_fabian_dm: "{{ target_chat in ['placeholder_redacted', '000000000', ''] }}"
+        is_fabian_dm: "{{ target_chat in ['fabian', '000000000', ''] }}"
         silent_mode: >-
           {% if disable_notification is defined and disable_notification is not none %}
             {{ disable_notification | bool(false) }}
@@ -1745,7 +1745,7 @@ apply_smart_lighting_context:
   alias: 'Smart Lighting: Unified Personalized Context Engine'
   description: >
     Central lighting engine with calm evening curves, hybrid Govee H6199 DreamView
-    (cinema/gaming) vs warm bias light (tv_idle/screensaver/pause/home/[REDACTED_PATH]
+    (cinema/gaming) vs warm bias light (tv_idle/screensaver/pause/home/music),
     cover/DWD-lux awareness, 60-min manual override respect, and Adaptive Lighting lock.
   mode: queued
   max: 10
@@ -2543,7 +2543,7 @@ smart_urgent_alert:
     chat_id:
       name: Telegram Chat ID
       required: false
-      default: placeholder_redacted
+      default: fabian
       selector: { text: {} }
     pause_media:
       name: Pause Active Media
@@ -2632,7 +2632,7 @@ smart_urgent_alert:
           continue_on_error: true
           data:
             topic: comms
-            chat_id: "{{ chat_id | default('placeholder_redacted', true) }}"
+            chat_id: "{{ chat_id | default('fabian', true) }}"
             urgent: true
             pixel_push: false
             title: "{{ title }}"

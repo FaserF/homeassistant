@@ -118,8 +118,6 @@
         {{ is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
            or is_state('switch.wohnzimmer_tv_nur_audio', 'on')
            or (has_value('media_player.wohnzimmer_tv')
-               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
-           or (has_value('media_player.wohnzimmer_tv')
                and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
 
     - name: "Meeting Or Call Active"
@@ -128,9 +126,7 @@
       icon: mdi:phone-in-talk
       state: >
         {{ (has_value('sensor.pixel_10_pro_phone_state')
-            and (states('sensor.pixel_10_pro_phone_state') | string | lower) in ['offhook', 'ringing'])
-           or (is_state('binary_sensor.home_office_active', 'on')
-               and is_state('calendar.pari_it_support', 'on')) }}
+            and (states('sensor.pixel_10_pro_phone_state') | string | lower) in ['offhook', 'ringing']) }}
 
     - name: "Schlafzimmer PC Active"
       unique_id: schlafzimmer_pc_active
