@@ -129,6 +129,37 @@
         target:
           entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
+      - condition: template
+        value_template: '{{ trigger.entity_id == ''binary_sensor.wohnzimmer_tv_active'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' }}'
+      - condition: state
+        entity_id: binary_sensor.nintendo_switch_game_running
+        state: 'off'
+      - condition: state
+        entity_id: sun.sun
+        state: above_horizon
+      - condition: state
+        entity_id: binary_sensor.wohnzimmer_covers_open
+        state: 'on'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.cinema_mode_active
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''switch.fernseher_leds_music_mode'') }}'
+        then:
+        - action: switch.turn_off
+          continue_on_error: true
+          target:
+            entity_id: switch.fernseher_leds_music_mode
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+    - conditions:
       - condition: state
         entity_id: binary_sensor.nintendo_switch_game_running
         state: 'on'
