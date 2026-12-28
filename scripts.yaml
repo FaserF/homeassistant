@@ -1817,7 +1817,7 @@ apply_smart_lighting_context:
         'cinema': (28 if late_dim == 1 else (34 if late_dim == 2 else 44)),
         'call_orient': (38 if late_dim == 1 else (44 if late_dim == 2 else 52)),
         'pause': (42 if late_dim == 1 else (50 if late_dim == 2 else 62)),
-        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'screensaver': (46 if late_dim == 1 else (56 if late_dim == 2 else 66)),
         'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
         'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
         'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
@@ -1834,7 +1834,7 @@ apply_smart_lighting_context:
         'cinema': (26 if late_dim == 1 else (34 if late_dim == 2 else 44)),
         'call_orient': (36 if late_dim == 1 else (42 if late_dim == 2 else 50)),
         'pause': (42 if late_dim == 1 else (52 if late_dim == 2 else 64)),
-        'screensaver': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
+        'screensaver': (46 if late_dim == 1 else (56 if late_dim == 2 else 66)),
         'tv_idle': (36 if late_dim == 1 else (44 if late_dim == 2 else 56)),
         'music': (38 if late_dim == 1 else (46 if late_dim == 2 else 58)),
         'gaming': (30 if late_dim == 1 else (38 if late_dim == 2 else 48)),
@@ -1851,7 +1851,7 @@ apply_smart_lighting_context:
         'cinema': (48 if late_dim == 1 else (58 if late_dim == 2 else 68)),
         'call_orient': (52 if late_dim == 1 else (60 if late_dim == 2 else 68)),
         'pause': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
-        'screensaver': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
+        'screensaver': (58 if late_dim == 1 else (68 if late_dim == 2 else 76)),
         'tv_idle': (50 if late_dim == 1 else (60 if late_dim == 2 else 70)),
         'music': (52 if late_dim == 1 else (62 if late_dim == 2 else 72)),
         'gaming': (55 if late_dim == 1 else (65 if late_dim == 2 else 75)),
@@ -1898,9 +1898,16 @@ apply_smart_lighting_context:
       {% elif m in ['pause', 'evening_cover'] %}[29, 38]
       {% else %}[29, 34]{% endif %}
     ambilight_active: "{{ is_state('input_boolean.launcher_ambilight_active', 'on') }}"
+    locked_lights: "{{ (states('input_text.wz_manual_off_lights') | default('', true)).split(',') | map('trim') | reject('eq', '') | list }}"
+    is_bootstrapped: "{{ is_state('input_boolean.wz_tv_lights_bootstrapped', 'on') }}"
+    esstisch_before_late: "{{ not (sleep | bool) and (now().hour < 22 or (now().hour == 22 and now().minute < 30)) and now().hour >= 6 }}"
+    esstisch_cooldown_ok: "{{ force or ((now().timestamp() - as_timestamp(states.light.stehlampe_esstisch.last_changed, 0)) >= 600) }}"
   sequence:
     - condition: template
-      value_template: "{{ override_ok and not is_bright_skip and (force or not (ambilight_active | bool)) }}"
+      value_template: >-
+        {% set amb_ok = force or (not (ambilight_active | bool))
+           or (r == 'wohnzimmer' and ((m in ['tv_idle', 'cinema', 'gaming'] and not (is_bootstrapped | bool)) or m == 'screensaver')) %}
+        {{ override_ok and not is_bright_skip and amb_ok }}
     - choose:
         - conditions:
             - condition: template
@@ -1974,7 +1981,7 @@ apply_smart_lighting_context:
                     entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
             - if:
                 - condition: template
-                  value_template: "{{ has_value('light.stehlampe') }}"
+                  value_template: "{{ has_value('light.stehlampe') and (force or 'light.stehlampe' not in locked_lights) }}"
               then:
                 - action: light.turn_on
                   continue_on_error: true
@@ -1984,29 +1991,38 @@ apply_smart_lighting_context:
                     brightness_pct: "{{ steh_bri | int }}"
                     hs_color: "{{ accent_hs }}"
                     transition: "{{ tr | float(4) }}"
-            - action: light.turn_on
-              continue_on_error: true
-              target:
-                entity_id: light.led_stehlampe
-              data:
-                brightness_pct: "{{ led_bri | int }}"
-                hs_color: "{{ accent_hs }}"
-                transition: "{{ tr | float(4) }}"
             - if:
                 - condition: template
-                  value_template: "{{ has_value('light.stehlampe_esstisch') }}"
+                  value_template: "{{ has_value('light.led_stehlampe') and (force or 'light.led_stehlampe' not in locked_lights) }}"
               then:
                 - action: light.turn_on
                   continue_on_error: true
                   target:
-                    entity_id: light.stehlampe_esstisch
+                    entity_id: light.led_stehlampe
                   data:
                     brightness_pct: "{{ led_bri | int }}"
                     hs_color: "{{ accent_hs }}"
                     transition: "{{ tr | float(4) }}"
+            - choose:
+                - conditions:
+                    - condition: template
+                      value_template: "{{ has_value('light.stehlampe_esstisch') and is_state('light.stehlampe_esstisch', 'on') and (esstisch_cooldown_ok | bool) and (m == 'cinema' or not (esstisch_before_late | bool)) }}"
+                  sequence:
+                    - action: light.turn_off
+                      continue_on_error: true
+                      target:
+                        entity_id: light.stehlampe_esstisch
+                - conditions:
+                    - condition: template
+                      value_template: "{{ has_value('light.stehlampe_esstisch') and is_state('light.stehlampe_esstisch', 'off') and (esstisch_before_late | bool) and (esstisch_cooldown_ok | bool) and (force or 'light.stehlampe_esstisch' not in locked_lights) and m in ['tv_idle', 'screensaver', 'music', 'home', 'guest', 'evening_cover'] }}"
+                  sequence:
+                    - action: light.turn_on
+                      continue_on_error: true
+                      target:
+                        entity_id: light.stehlampe_esstisch
             - if:
                 - condition: template
-                  value_template: "{{ has_value('light.fernseher_leds') }}"
+                  value_template: "{{ has_value('light.fernseher_leds') and (force or 'light.fernseher_leds' not in locked_lights) }}"
               then:
                 - action: light.turn_on
                   continue_on_error: true
@@ -2015,6 +2031,13 @@ apply_smart_lighting_context:
                   data:
                     brightness_pct: "{{ tv_bri | int }}"
                     hs_color: "{{ accent_hs }}"
+            - if:
+                - condition: template
+                  value_template: "{{ m in ['tv_idle', 'cinema', 'gaming', 'screensaver'] and is_state('binary_sensor.wohnzimmer_tv_active', 'on') }}"
+              then:
+                - action: input_boolean.turn_on
+                  target:
+                    entity_id: input_boolean.wz_tv_lights_bootstrapped
             - if:
                 - condition: template
                   value_template: "{{ has_value('light.wohnzimmer_uhr') }}"
@@ -2059,7 +2082,7 @@ apply_smart_lighting_context:
               continue_on_error: true
               data:
                 entity_id: switch.adaptive_lighting_wohnzimmer
-                lights: "{{ ['light.stehlampe', 'light.stehlampe_oben', 'light.stehlampe_unten', 'light.stehlampe_esstisch', 'light.led_stehlampe', 'light.fernseher_leds'] | select('has_value') | list }}"
+                lights: "{{ ['light.stehlampe', 'light.led_stehlampe', 'light.fernseher_leds'] | select('has_value') | list }}"
                 manual_control: true
 
 resolve_telegram_sender:

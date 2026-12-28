@@ -1,6 +1,6 @@
 - id: manual_override_tracker
-  alias: 'Smart Lighting: Manuelle Übersteuerung erkennen (60 Min.)'
-  description: Erkennt manuelle Lichtschaltungen (Ein/Aus, Helligkeit, Farbe) über HA UI und physische Wandschalter und pausiert die Lichtautomatik für den konfigurierten Zeitraum (Standard 60 Min.).
+  alias: 'Smart Lighting: Manuelle Übersteuerung erkennen (60 Min. + Per-Lamp OFF-Lock)'
+  description: Erkennt manuelle Lichtschaltungen (Ein/Aus, Helligkeit, Farbe) über HA UI und physische Wandschalter. Im Wohnzimmer sperrt manuelles Ausschalten nur die jeweilige Lampe in input_text.wz_manual_off_lights bis TV aus (2 Min.), 05:00 oder manuelles Wiedereinschalten; Helligkeits-/Farbanpassungen pausieren die Raumautomatik für den konfigurierten Zeitraum (Standard 60 Min.).
   mode: parallel
   max: 10
   triggers:
@@ -34,13 +34,85 @@
     entity_id: binary_sensor.ha_boot_settled
     state: 'on'
   - condition: template
-    value_template: '{% if is_state(''input_boolean.launcher_ambilight_active'', ''on'') %}false{% else %}{% set fs = trigger.from_state %}{% set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id is not none %}false{% elif trigger.entity_id == ''light.bett_gluhbirne'' and not has_value(''light.bett_gluhbirne'') %}false{% elif ts.state != fs.state %}true{% elif ts.state == ''on'' and fs.state == ''on'' and (  ts.attributes.get(''brightness'') != fs.attributes.get(''brightness'') or  ts.attributes.get(''rgb_color'') != fs.attributes.get(''rgb_color'') or  ts.attributes.get(''hs_color'') != fs.attributes.get(''hs_color'') or  ts.attributes.get(''color_temp_kelvin'') != fs.attributes.get(''color_temp_kelvin'')) %}true{% else %}false{% endif %}{% endif %}'
+    value_template: '{% set fs = trigger.from_state %}{% set ts = trigger.to_state %}{% if fs is none or ts is none or ts.context.parent_id is not none %}false{% elif trigger.entity_id == ''light.bett_gluhbirne'' and not has_value(''light.bett_gluhbirne'') %}false{% elif ts.state != fs.state %}true{% elif is_state(''input_boolean.launcher_ambilight_active'', ''on'') %}false{% elif ts.state == ''on'' and fs.state == ''on'' and (  ts.attributes.get(''brightness'') != fs.attributes.get(''brightness'') or  ts.attributes.get(''rgb_color'') != fs.attributes.get(''rgb_color'') or  ts.attributes.get(''hs_color'') != fs.attributes.get(''hs_color'') or  ts.attributes.get(''color_temp_kelvin'') != fs.attributes.get(''color_temp_kelvin'')) %}true{% else %}false{% endif %}'
   actions:
-  - action: input_datetime.set_datetime
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ trigger.id == ''wohnzimmer'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' }}'
+      sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.wz_manual_off_lights
+        data:
+          value: '{% set cur = (states(''input_text.wz_manual_off_lights'') | default('''', true)).split('','') | map(''trim'') | reject(''eq'', '''') | list %}{{ ((cur + [trigger.entity_id]) | unique | join('',''))[:255] }}'
+    - conditions:
+      - condition: template
+        value_template: '{{ trigger.id == ''wohnzimmer'' and trigger.from_state.state == ''off'' and trigger.to_state.state == ''on'' }}'
+      sequence:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.wz_manual_off_lights
+        data:
+          value: '{% set cur = (states(''input_text.wz_manual_off_lights'') | default('''', true)).split('','') | map(''trim'') | reject(''eq'', '''') | reject(''eq'', trigger.entity_id) | list %}{{ cur | join('','') }}'
+    default:
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: '{{ ''input_datetime.manual_override_wohnzimmer'' if trigger.id == ''wohnzimmer'' else ''input_datetime.manual_override_schlafzimmer'' }}'
+      data:
+        timestamp: '{{ now().timestamp() }}'
+- id: wz_lighting_session_reset_and_watchdog
+  alias: 'Smart Lighting: Wohnzimmer Session-Reset & Ambilight Watchdog'
+  description: Löscht manuelle Lampensperren, setzt den einmaligen TV-Bootstrap zurück, räumt hängende Ambilight-/Screensaver-Flags auf und gibt Adaptive Lighting frei (bei TV aus >= 2 Min. oder täglich um 05:00).
+  mode: single
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    from: 'on'
+    to: 'off'
+    for: 00:02:00
+    id: tv_off
+  - trigger: state
+    entity_id: media_player.wohnzimmer_tv
+    to:
+    - 'off'
+    - unavailable
+    for: 00:02:00
+    id: tv_off
+  - trigger: time
+    at: 05:00:00
+    id: daily_reset
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: template
+    value_template: '{{ trigger.id == ''daily_reset'' or is_state(''binary_sensor.wohnzimmer_tv_active'', ''off'') }}'
+  actions:
+  - action: input_text.set_value
     target:
-      entity_id: '{{ ''input_datetime.manual_override_wohnzimmer'' if trigger.id == ''wohnzimmer'' else ''input_datetime.manual_override_schlafzimmer'' }}'
+      entity_id: input_text.wz_manual_off_lights
     data:
-      timestamp: '{{ now().timestamp() }}'
+      value: ''
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.wz_tv_lights_bootstrapped
+  - if:
+    - condition: state
+      entity_id: binary_sensor.wohnzimmer_tv_active
+      state: 'off'
+    then:
+    - action: input_boolean.turn_off
+      target:
+        entity_id:
+        - input_boolean.launcher_ambilight_active
+        - input_boolean.tv_screensaver_active
+    - action: adaptive_lighting.set_manual_control
+      continue_on_error: true
+      data:
+        entity_id: switch.adaptive_lighting_wohnzimmer
+        lights: '{{ [''light.stehlampe'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
+        manual_control: false
 - id: smart_lighting_wohnzimmer
   alias: 'Smart Lighting: Wohnzimmer (TV, Switch, Rollläden, Adaptive Lighting & Lux)'
   description: Steuert Wohnzimmer-Beleuchtung anhand von TV, Nintendo Switch, Rollläden, DWD-Lux und Adaptive Lighting; strikt tageslichtgeschützt.
@@ -100,9 +172,8 @@
     state: 'on'
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
-  - condition: state
-    entity_id: input_boolean.launcher_ambilight_active
-    state: 'off'
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.launcher_ambilight_active'', ''off'') or (is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') and is_state(''input_boolean.wz_tv_lights_bootstrapped'', ''off'')) }}'
   actions:
   - choose:
     - conditions:
@@ -127,7 +198,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
       - condition: template
         value_template: '{{ trigger.entity_id == ''binary_sensor.wohnzimmer_tv_active'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' }}'
@@ -158,7 +229,7 @@
       - action: light.turn_off
         continue_on_error: true
         target:
-          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+          entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
       - condition: state
         entity_id: binary_sensor.nintendo_switch_game_running
@@ -247,9 +318,8 @@
     state: 'on'
   - condition: template
     value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_schlafzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
-  - condition: state
-    entity_id: input_boolean.launcher_ambilight_active
-    state: 'off'
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.launcher_ambilight_active'', ''off'') or (is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') and is_state(''input_boolean.wz_tv_lights_bootstrapped'', ''off'')) }}'
   actions:
   - choose:
     - conditions:
@@ -769,6 +839,14 @@
       - condition: trigger
         id: sleep_on
       sequence:
+      - if:
+        - condition: template
+          value_template: '{{ has_value(''light.stehlampe_esstisch'') and is_state(''light.stehlampe_esstisch'', ''on'') and (now().timestamp() - as_timestamp(states.light.stehlampe_esstisch.last_changed, 0)) >= 600 }}'
+        then:
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: light.stehlampe_esstisch
       - if:
         - condition: state
           entity_id: binary_sensor.wohnzimmer_tv_active
@@ -8926,6 +9004,8 @@
       raw_segs: '{{ data.get(''segments'', []) }}'
       img_url: '{{ data.get(''image_url'', '''') | string }}'
       wp_id: '{{ data.get(''wallpaper_id'', '''') | string }}'
+      bri_factor: '{{ data.get(''brightness_factor'', 1.0) | float(1.0) }}'
+      locked_lights: '{{ (states(''input_text.wz_manual_off_lights'') | default('''', true)).split('','') | map(''trim'') | reject(''eq'', '''') | list }}'
       wl_pos: '{{ state_attr(''cover.wohnzimmer_links'', ''current_position'') | float(0) }}'
       wr_pos: '{{ state_attr(''cover.wohnzimmer_rechts'', ''current_position'') | float(0) }}'
       avg_cov: '{{ (wl_pos + wr_pos) / 2 }}'
@@ -8941,7 +9021,7 @@
       amb_boost: '{{ 12 if (lux >= 2500 and avg_cov > 20) else (8 if (lux >= 500 and avg_cov > 25) else (5 if (elev > 0 and avg_cov > 40) else (3 if avg_cov > 40 else 0))) }}'
       wx_boost: '{{ 5 if (is_gloomy and late_dim == 3) else 0 }}'
       guest_boost: '{{ 12 if guest else 0 }}'
-      target_bri: '{% set base = 34 if late_dim == 1 else (44 if late_dim == 2 else 56) %} {% set raw = base + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %} {% set floor_v = 46 if late_dim == 3 else 32 %} {{ ([floor_v, ([78, raw] | min)] | max) | int }}'
+      target_bri: '{% set base = 44 if late_dim == 1 else (54 if late_dim == 2 else 66) %} {% set raw = base + (amb_boost | int) + (wx_boost | int) + (guest_boost | int) %} {% set scaled = (raw * (bri_factor | float(1.0))) | round(0) | int %} {% set floor_v = 15 %} {{ ([floor_v, ([85, scaled] | min)] | max) | int }}'
       last_sync_ts: '{{ state_attr(''input_datetime.tv_screensaver_last_sync'', ''timestamp'') | float(0) }}'
       rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 20 }}'
       override_ok: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
@@ -9002,14 +9082,14 @@
         entity_id: switch.adaptive_lighting_sleep_mode_wohnzimmer
     - if:
       - condition: template
-        value_template: '{{ has_value(''light.fernseher_leds'') }}'
+        value_template: '{{ has_value(''light.fernseher_leds'') and ''light.fernseher_leds'' not in locked_lights }}'
       then:
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.fernseher_leds
         data:
-          brightness_pct: '{{ ([48, target_bri | int] | max) | int }}'
+          brightness_pct: '{{ ([25, target_bri | int] | max) | int }}'
     - action: shell_command.sync_govee_wallpaper_segments
       continue_on_error: true
       response_variable: govee_sync
@@ -9026,7 +9106,7 @@
         value: '{{ ({''id'': wp_id, ''rgb'': avg_rgb, ''mode'': sync_res.get(''mode'', ''fallback'')} | to_json)[:255] }}'
     - if:
       - condition: template
-        value_template: '{{ has_value(''light.stehlampe'') }}'
+        value_template: '{{ has_value(''light.stehlampe'') and ''light.stehlampe'' not in locked_lights }}'
       then:
       - action: light.turn_on
         continue_on_error: true
@@ -9036,30 +9116,42 @@
           brightness_pct: '{{ target_bri | int }}'
           rgb_color: '{{ avg_rgb }}'
           transition: 5
-    - action: light.turn_on
-      continue_on_error: true
-      target:
-        entity_id: light.led_stehlampe
-      data:
-        brightness_pct: '{{ target_bri | int }}'
-        rgb_color: '{{ avg_rgb }}'
-        transition: 5
     - if:
       - condition: template
-        value_template: '{{ need_fallback and has_value(''light.fernseher_leds'') }}'
+        value_template: '{{ has_value(''light.led_stehlampe'') and ''light.led_stehlampe'' not in locked_lights }}'
+      then:
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: light.led_stehlampe
+        data:
+          brightness_pct: '{{ target_bri | int }}'
+          rgb_color: '{{ avg_rgb }}'
+          transition: 5
+    - if:
+      - condition: template
+        value_template: '{{ need_fallback and has_value(''light.fernseher_leds'') and ''light.fernseher_leds'' not in locked_lights }}'
       then:
       - action: light.turn_on
         continue_on_error: true
         target:
           entity_id: light.fernseher_leds
         data:
-          brightness_pct: '{{ ([48, target_bri | int] | max) | int }}'
+          brightness_pct: '{{ ([25, target_bri | int] | max) | int }}'
           rgb_color: '{{ avg_rgb }}'
+    - if:
+      - condition: template
+        value_template: '{{ (bri_factor | float(1.0)) < 0.90 and has_value(''light.stehlampe_esstisch'') and is_state(''light.stehlampe_esstisch'', ''on'') and (now().timestamp() - as_timestamp(states.light.stehlampe_esstisch.last_changed, 0)) >= 600 }}'
+      then:
+      - action: light.turn_off
+        continue_on_error: true
+        target:
+          entity_id: light.stehlampe_esstisch
     - action: adaptive_lighting.set_manual_control
       continue_on_error: true
       data:
         entity_id: switch.adaptive_lighting_wohnzimmer
-        lights: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
+        lights: '{{ [''light.stehlampe'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
         manual_control: true
 - id: smart_audio_handoff_clock_to_tv
   alias: 'Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher'
@@ -10914,7 +11006,7 @@
     - action: light.turn_off
       continue_on_error: true
       target:
-        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_oben'', ''light.stehlampe_unten'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
+        entity_id: '{{ [''light.stehlampe'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - variables:
         wz_open_targets: '{% set shaded = (states(''input_text.solar_shaded_covers'') | default('''', true)).split('','') | map(''trim'') | list %}{% set ns = namespace(t=[]) %}{% for c in [''cover.wohnzimmer_links'', ''cover.wohnzimmer_rechts''] %}{% if c not in shaded and (state_attr(c, ''current_position'') | int(0)) < 90 %}{% set ns.t = ns.t + [c] %}{% endif %}{% endfor %}{{ ns.t }}'
     - if:
