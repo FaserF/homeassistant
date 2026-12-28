@@ -6875,25 +6875,25 @@
   mode: single
   triggers:
   - trigger: template
-    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d is not none and now() >= d - timedelta(hours=11) and now() < d }}'
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{{ d is not none and now() >= d - timedelta(hours=11) and now() < d }}'
   - trigger: template
-    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d is none and now().weekday() == 3 and now().hour == 13 and now().minute == 0 }}'
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{{ d is none and now().weekday() == 3 and now().hour == 13 and now().minute == 0 }}'
   conditions:
   - condition: template
-    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% if d is not none %}{{ now() >= d - timedelta(hours=11) and now() < d }}{% else %}{{ now().weekday() == 3 }}{% endif %}'
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{% if d is not none %}{{ now() >= d - timedelta(hours=11) and now() < d }}{% else %}{{ now().weekday() == 3 }}{% endif %}'
   - condition: template
-    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% set key = d.strftime(''%Y-%m-%dT%H:%M'') if d is not none else (''fallback-'' ~ now().strftime(''%Y-W%W'')) %}{{ states(''input_text.wurstserver_last_reminded_deadline'') != key }}'
+    value_template: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{% set key = d.strftime(''%Y-%m-%dT%H:%M'') if d is not none else (''fallback-'' ~ now().strftime(''%Y-W%W'')) %}{{ states(''input_text.wurstserver_last_reminded_deadline'') != key }}'
   actions:
   - action: input_text.set_value
     target:
       entity_id: input_text.wurstserver_last_reminded_deadline
     data:
-      value: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{{ d.strftime(''%Y-%m-%dT%H:%M'') if d is not none else (''fallback-'' ~ now().strftime(''%Y-W%W'')) }}'
+      value: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{{ d.strftime(''%Y-%m-%dT%H:%M'') if d is not none else (''fallback-'' ~ now().strftime(''%Y-W%W'')) }}'
   - action: script.notify_whatsapp_alias
     continue_on_error: true
     data:
       target_alias: wurstlrunde
-      message: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime %}{% set entries = state_attr(''sensor.wurstserver_ubersicht'', ''entries'') | default([], true) %}🌭 Bitte denkt noch ans Feedback für die nächste Würschtlrunde vor {{ d.strftime(''%d.%m. %H:%M'') if d is not none else ''Donnerstag 24:00 Uhr'' }}
+      message: '{% set d = states(''sensor.wurstserver_deadline'') | as_datetime(none) %}{% set entries = state_attr(''sensor.wurstserver_ubersicht'', ''entries'') | default([], true) %}🌭 Bitte denkt noch ans Feedback für die nächste Würschtlrunde vor {{ d.strftime(''%d.%m. %H:%M'') if d is not none else ''Donnerstag 24:00 Uhr'' }}
 
 
         *✅ ZUSAGEN ({{ states(''sensor.wurstserver_zusagen'') if has_value(''sensor.wurstserver_zusagen'') else ''?'' }}):*
