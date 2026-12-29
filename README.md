@@ -39,7 +39,7 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 
 | Component | Count / Target | Details |
 | :--- | :---: | :--- |
-| **Automations** | `111` | [Full catalog](docs/automations.md) |
+| **Automations** | `112` | [Full catalog](docs/automations.md) |
 | **HA Scripts** | `28` | [Scripts catalog](docs/scripts.md) |
 | **Python Helpers** | `5` | `scripts/*.py` |
 | **Templates** | `2` files | `44` template entities |
@@ -51,7 +51,7 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 
 | Category | Count |
 | :--- | :---: |
-| **Smart Lighting** | `7` |
+| **Smart Lighting** | `8` |
 | **Haushalt** | `7` |
 | **Volleyball** | `7` |
 | **System** | `5` |

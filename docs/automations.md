@@ -3,11 +3,11 @@
 This page is automatically kept up to date by the zero-LLM **Sync HA Docs** workflow whenever `automations.yaml` changes.
 
 <!-- ha-docs:auto-start -->
-**Total automations:** `111` across `57` categories.
+**Total automations:** `112` across `57` categories.
 
 | Category | Count |
 | :--- | :---: |
-| **Smart Lighting** | `7` |
+| **Smart Lighting** | `8` |
 | **Haushalt** | `7` |
 | **Volleyball** | `7` |
 | **System** | `5` |
@@ -133,6 +133,7 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | Smart Lighting | Smart Lighting: TV Screensaver Wallpaper Sync (Govee H6199 Hybrid) | `single` |
 | Smart Lighting | Smart Lighting: TV/Media State Machine (Wohnzimmer & Schlafzimmer, Apps, Pause, Credits & AL) | `restart` |
 | Smart Lighting | Smart Lighting: Wohnzimmer (TV, Switch, Rollläden, Adaptive Lighting & Lux) | `restart` |
+| Smart Lighting | Smart Lighting: Wohnzimmer Lampen-Wiederverbindung bei TV-Betrieb | `parallel` |
 | Smart Lighting | Smart Lighting: Wohnzimmer Session-Reset & Ambilight Watchdog | `single` |
 | Smart Night | Smart Night: Vergessene Lichter & TV abschalten (Hybrid + 20m Opt-Out) | `restart` |
 | Smart Presence | Smart Presence: Gast-Modus automatisch verwalten | `restart` |
