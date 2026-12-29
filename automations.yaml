@@ -1107,7 +1107,7 @@
           - action: mqtt.publish
             continue_on_error: true
             data:
-              topic: faserf/synergy/handoff
+              topic: cevlon/synergy/handoff
               qos: 1
               retain: true
               payload: "{{ {\n  'source_device_id': 'wohnzimmer_tv',\n  'source_name': 'Wohnzimmer TV',\n  'title': wz_title,\n  'package': 'org.jellyfin.androidtv',\n  'position_ms': 0,\n  'auto_launch': false,\n  'expires_at_ms': ((now().timestamp() + 900) * 1000) | int\n} | tojson }}"
@@ -5852,7 +5852,7 @@
     event_type: hermes_call_ended
     id: call_ended
   - trigger: mqtt
-    topic: faserf/synergy/call
+    topic: cevlon/synergy/call
     id: mqtt_call
   - trigger: state
     entity_id: sensor.pixel_10_pro_phone_state
