@@ -116,6 +116,64 @@
         entity_id: switch.adaptive_lighting_wohnzimmer
         lights: '{{ [''light.stehlampe'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
         manual_control: false
+- id: wz_light_recovery_during_tv
+  alias: 'Smart Lighting: Wohnzimmer Lampen-Wiederverbindung bei TV-Betrieb'
+  description: Schaltet eine Wohnzimmer-Lampe (Stehlampe, LED Stehlampe, Fernseher LEDs) automatisch einmalig ein, wenn sie während einer laufenden TV-Session von unavailable/unknown auf off zurückkehrt und nicht manuell ausgeschaltet wurde. Stört keine anderen Lampen oder Ambilight.
+  mode: parallel
+  max: 5
+  triggers:
+  - trigger: state
+    entity_id:
+    - light.stehlampe
+    - light.led_stehlampe
+    - light.fernseher_leds
+    from:
+    - unavailable
+    - unknown
+    to: 'off'
+    for: 00:00:02
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.ha_boot_settled
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.someone_home
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    state: 'on'
+  - condition: template
+    value_template: '{% set locked = (states(''input_text.wz_manual_off_lights'') | default('''', true)).split('','') | map(''trim'') | reject(''eq'', '''') | list %}{{ trigger.entity_id not in locked }}'
+  - condition: template
+    value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+  - condition: template
+    value_template: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ trigger.entity_id == ''light.fernseher_leds'' }}'
+      sequence:
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: '{{ trigger.entity_id }}'
+        data:
+          brightness_pct: 55
+          hs_color:
+          - 28
+          - 40
+    default:
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id: '{{ trigger.entity_id }}'
+      data:
+        brightness_pct: 44
+        hs_color:
+        - 28
+        - 40
+        transition: 2
 - id: smart_lighting_wohnzimmer
   alias: 'Smart Lighting: Wohnzimmer (TV, Switch, Rollläden, Adaptive Lighting & Lux)'
   description: Steuert Wohnzimmer-Beleuchtung anhand von TV, Nintendo Switch, Rollläden, DWD-Lux und Adaptive Lighting; strikt tageslichtgeschützt.
@@ -129,7 +187,7 @@
     not_to:
     - unavailable
     - unknown
-    for: 00:00:10
+    for: 00:00:02
   - trigger: state
     entity_id: binary_sensor.nintendo_switch_game_running
     not_from:
