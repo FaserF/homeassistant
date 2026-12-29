@@ -110,12 +110,6 @@
         entity_id:
         - input_boolean.launcher_ambilight_active
         - input_boolean.tv_screensaver_active
-    - action: adaptive_lighting.set_manual_control
-      continue_on_error: true
-      data:
-        entity_id: switch.adaptive_lighting_wohnzimmer
-        lights: '{{ [''light.stehlampe'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
-        manual_control: false
     - if:
       - condition: template
         value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') }}'
@@ -152,6 +146,28 @@
             continue_on_error: true
             target:
               entity_id: light.stehlampe_esstisch
+    - action: adaptive_lighting.set_manual_control
+      continue_on_error: true
+      data:
+        entity_id: switch.adaptive_lighting_wohnzimmer
+        lights: '{{ [''light.stehlampe'', ''light.led_stehlampe'', ''light.fernseher_leds''] | select(''has_value'') | list }}'
+        manual_control: false
+    - if:
+      - condition: template
+        value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') }}'
+      then:
+      - delay: 00:00:12
+      - if:
+        - condition: state
+          entity_id: binary_sensor.wohnzimmer_tv_active
+          state: 'off'
+        - condition: template
+          value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') and ([''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''is_state'', ''on'') | list | length) > 0 }}'
+        then:
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''is_state'', ''on'') | list }}'
 - id: wz_light_recovery_during_tv
   alias: 'Smart Lighting: Wohnzimmer Lampen-Wiederverbindung bei TV-Betrieb'
   description: Schaltet eine Wohnzimmer-Lampe (Stehlampe, LED Stehlampe, Fernseher LEDs) automatisch einmalig ein, wenn sie während einer laufenden TV-Session von unavailable/unknown auf off zurückkehrt und nicht manuell ausgeschaltet wurde. Stört keine anderen Lampen oder Ambilight.
