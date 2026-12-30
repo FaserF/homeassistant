@@ -11842,3 +11842,29 @@
           urgent: false
           enrich: false
           message: '{% if now().timetuple().tm_isdst > 0 %}☀️ Heute hat die *Sommerzeit* begonnen (Uhr 1 Stunde vorgestellt).{% else %}❄️ Heute hat die *Winterzeit* begonnen (Uhr 1 Stunde zurückgestellt).{% endif %}'
+- id: network_random_mac_person_sync
+  alias: 'Netzwerk: Random-MAC Device-Tracker Auto-Sync'
+  description: Synchronisiert neu erkannte Random-MAC Device-Tracker anhand lokaler Hostname-Regeln mit Personen und bereinigt veraltete Tracker nach 24h.
+  mode: single
+  max_exceeded: silent
+  triggers:
+  - trigger: event
+    event_type: entity_registry_updated
+    event_data:
+      action: create
+  - trigger: homeassistant
+    event: start
+  - trigger: time_pattern
+    minutes: /15
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.platform != 'event' or (trigger.event.data.entity_id | default('') is match('^device_tracker\\.')) }}"
+  actions:
+  - if:
+    - condition: template
+      value_template: "{{ trigger.platform == 'event' }}"
+    then:
+    - delay:
+        seconds: 10
+  - action: shell_command.sync_random_mac_trackers
+    response_variable: sync_result

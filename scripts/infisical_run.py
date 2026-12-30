@@ -28,6 +28,7 @@ KEY_MAP: dict[str, str] = {
     "omniroute_model": "OMNIROUTE_MODEL",
     "govee_device": "GOVEE_DEVICE",
     "govee_sku": "GOVEE_SKU",
+    "ha_local_api_token": "HA_LOCAL_API_TOKEN",
 }
 
 
