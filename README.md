@@ -39,7 +39,7 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 
 | Component | Count / Target | Details |
 | :--- | :---: | :--- |
-| **Automations** | `112` | [Full catalog](docs/automations.md) |
+| **Automations** | `113` | [Full catalog](docs/automations.md) |
 | **HA Scripts** | `28` | [Scripts catalog](docs/scripts.md) |
 | **Python Helpers** | `5` | `scripts/*.py` |
 | **Templates** | `2` files | `44` template entities |
@@ -60,9 +60,9 @@ Personal Home Assistant configuration with HA Sentinel bidirectional sync, autom
 | **Sport** | `4` |
 | **Antigravity** | `4` |
 | **Finance Hub** | `4` |
+| **Netzwerk** | `4` |
 | **Wohnzimmer TV** | `4` |
 | **Küche** | `3` |
-| **Netzwerk** | `3` |
 
 See [docs/automations.md](docs/automations.md) for the complete generated catalog.
 

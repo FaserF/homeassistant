@@ -3,7 +3,7 @@
 This page is automatically kept up to date by the zero-LLM **Sync HA Docs** workflow whenever `automations.yaml` changes.
 
 <!-- ha-docs:auto-start -->
-**Total automations:** `112` across `57` categories.
+**Total automations:** `113` across `57` categories.
 
 | Category | Count |
 | :--- | :---: |
@@ -16,9 +16,9 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | **Sport** | `4` |
 | **Antigravity** | `4` |
 | **Finance Hub** | `4` |
+| **Netzwerk** | `4` |
 | **Wohnzimmer TV** | `4` |
 | **Küche** | `3` |
-| **Netzwerk** | `3` |
 | **Smart Covers** | `2` |
 | **Smart Presence** | `2` |
 | **Hermes AI** | `2` |
@@ -110,6 +110,7 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | Medien | Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher | `single` |
 | Netzwerk | Netzwerk: AX3600 Benachrichtigungs-LEDs Standard AUS | `single` |
 | Netzwerk | Netzwerk: OpenWrt WAN & Nachbar-Fritz!Box Überwachung | `queued` |
+| Netzwerk | Netzwerk: Random-MAC Device-Tracker Auto-Sync | `single` |
 | Netzwerk | Netzwerk: ShieldDNS Schutz- & Verfügbarkeitswächter | `queued` |
 | Pakete | Pakete: DHL, Amazon & Hermes Zustell- & Abholalarme | `queued` |
 | Pendeln | Pendeln: S-Bahn S6 Zorneding <-> Starnberg Nord (Wake- & Regen-bewusst) | `queued` |
