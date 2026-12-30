@@ -3067,6 +3067,25 @@
     id: wake_unplug
   - trigger: state
     entity_id:
+    - binary_sensor.wohnzimmer_tv_active
+    - binary_sensor.schlafzimmer_pc_active
+    not_from:
+    - unavailable
+    - unknown
+    to: 'on'
+    id: daytime_active_clear
+  - trigger: state
+    entity_id: media_player.smart_tv_pro
+    not_from:
+    - unavailable
+    - unknown
+    to: playing
+    id: daytime_active_clear
+  - trigger: time
+    at: '12:00:00'
+    id: daytime_active_clear
+  - trigger: state
+    entity_id:
     - event.schlafzimmer_schlafzimmer_audio_wecker_ereignisse
     - event.wohnzimmer_wohnzimmer_uhr_wecker_ereignisse
     not_from:
@@ -3241,6 +3260,37 @@
         - delay:
             minutes: 3
         - event: fabian_morning_wake_briefing
+    - conditions:
+      - condition: trigger
+        id:
+        - daytime_active_clear
+        - wake_unplug
+      - condition: time
+        after: '06:00:00'
+        before: '21:30:00'
+      - condition: state
+        entity_id: input_boolean.sleep_mode_active
+        state: 'on'
+      - condition: or
+        conditions:
+        - condition: trigger
+          id: wake_unplug
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: binary_sensor.pixel_10_pro_is_charging
+            state: 'off'
+          - condition: template
+            value_template: '{{ states(''sensor.pixel_10_pro_sleep_confidence'') | float(0) < 50 }}'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.sleep_mode_active
+      - action: switch.turn_off
+        target:
+          entity_id:
+          - switch.adaptive_lighting_sleep_mode_schlafzimmer
+          - switch.adaptive_lighting_sleep_mode_wohnzimmer
 - id: smart_morning_home_briefing
   alias: 'Hermes AI: Einheitliches Morgen-Briefing (Kalender, Wetter, Pendeln, Infra)'
   description: Vereintes HA + Hermes + Kalender Morgen-Briefing via OmniRoute AI (mit deterministischem HTML-Fallback), 1-Tap Buttons und Leeren der Digest-Warteschlange.
@@ -5973,6 +6023,9 @@
   - trigger: mqtt
     topic: cevlon/synergy/call
     id: mqtt_call
+  - trigger: mqtt
+    topic: faserf/synergy/call
+    id: mqtt_call
   - trigger: state
     entity_id: sensor.pixel_10_pro_phone_state
     not_from:
@@ -6022,7 +6075,7 @@
           notice_id: active_call_hud
           pause_media: true
           auto_resume_s: 0
-          ring_pixel: '{{ trigger.id != ''phone_ringing'' }}'
+          ring_pixel: false
           play_chime: true
           send_telegram: false
     - conditions:
