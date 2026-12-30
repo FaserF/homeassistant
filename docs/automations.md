@@ -106,7 +106,7 @@ This page is automatically kept up to date by the zero-LLM **Sync HA Docs** work
 | Küche | Küche: Heißluftfritteuse Assistent (Wenden, Fertig & Fehler) | `queued` |
 | Küche | Küche: Reiskocher fertig (+ Warmhalten aus) | `queued` |
 | Küche & Wohnen | Küche & Wohnen: Google Home Timer Cross-Room & HUD Alarm | `parallel` |
-| Medien | Medien: Cast-Werbung automatisch stummschalten | `single` |
+| Medien | Medien: Cast-Werbung automatisch stummschalten | `parallel` |
 | Medien | Medien: Musik-Übergabe Wohnzimmer Uhr -> Fernseher | `single` |
 | Netzwerk | Netzwerk: AX3600 Benachrichtigungs-LEDs Standard AUS | `single` |
 | Netzwerk | Netzwerk: OpenWrt WAN & Nachbar-Fritz!Box Überwachung | `queued` |
