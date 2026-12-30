@@ -11844,7 +11844,9 @@
           message: '{% if now().timetuple().tm_isdst > 0 %}☀️ Heute hat die *Sommerzeit* begonnen (Uhr 1 Stunde vorgestellt).{% else %}❄️ Heute hat die *Winterzeit* begonnen (Uhr 1 Stunde zurückgestellt).{% endif %}'
 - id: network_random_mac_person_sync
   alias: 'Netzwerk: Random-MAC Device-Tracker Auto-Sync'
-  description: Synchronisiert neu erkannte Random-MAC Device-Tracker anhand lokaler Hostname-Regeln mit Personen und bereinigt veraltete Tracker nach 24h.
+  description: >-
+    Mappt neue Random-MAC FRITZ!Box Device-Tracker anhand lokaler Regeln in
+    input_text.random_mac_sync_rules automatisch auf Personen (ohne Löschen).
   mode: single
   max_exceeded: silent
   triggers:
@@ -11858,13 +11860,113 @@
     minutes: /15
   conditions:
   - condition: template
-    value_template: "{{ trigger.platform != 'event' or (trigger.event.data.entity_id | default('') is match('^device_tracker\\.')) }}"
+    value_template: >-
+      {{ has_value('input_text.random_mac_sync_rules')
+         and (trigger.platform != 'event'
+              or (trigger.event.data.entity_id | default('') is match('^device_tracker\\.'))) }}
   actions:
+  - variables:
+      rules: >-
+        {%- set ns = namespace(items=[]) -%}
+        {%- for part in states('input_text.random_mac_sync_rules').split(';') -%}
+          {%- set p = part.strip() -%}
+          {%- if '=' in p -%}
+            {%- set kv = p.split('=', 1) -%}
+            {%- set person = kv[0].strip() -%}
+            {%- set pattern = kv[1].strip() -%}
+            {%- if person.startswith('person.') and pattern -%}
+              {%- set ns.items = ns.items + [{'person': person, 'pattern': pattern}] -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.items }}
   - if:
     - condition: template
-      value_template: "{{ trigger.platform == 'event' }}"
+      value_template: >-
+        {%- if trigger.platform != 'event' -%}
+          false
+        {%- else -%}
+          {%- set eid = trigger.event.data.entity_id | default('') -%}
+          {%- set dname = (device_attr(eid, 'name') | default('', true)) ~ ' ' ~ (device_attr(eid, 'name_by_user') | default('', true)) -%}
+          {%- set ns = namespace(hit=false) -%}
+          {%- for r in rules -%}
+            {%- set pat = '(?i)(' ~ r.pattern ~ ')' -%}
+            {%- if (eid is search(pat)) or (dname is search(pat)) -%}
+              {%- set ns.hit = true -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {{ ns.hit and states(eid) in ['unknown', 'unavailable'] }}
+        {%- endif -%}
     then:
     - delay:
         seconds: 10
-  - action: shell_command.sync_random_mac_trackers
-    response_variable: sync_result
+    - action: homeassistant.enable_entity
+      data:
+        entity_id: "{{ trigger.event.data.entity_id }}"
+    - delay:
+        seconds: 15
+  - variables:
+      fritz_trackers: >-
+        {{ integration_entities('fritz') | select('match', '^device_tracker\\.') | list }}
+  - repeat:
+      for_each: "{{ rules }}"
+      sequence:
+      - variables:
+          target_person: "{{ repeat.item.person }}"
+          pat: "{{ '(?i)(' ~ repeat.item.pattern ~ ')' }}"
+          current_list: "{{ state_attr(target_person, 'device_trackers') | default([], true) | list }}"
+          matched: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- for eid in fritz_trackers -%}
+              {%- set hay = [
+                eid,
+                state_attr(eid, 'host_name') | default('', true),
+                state_attr(eid, 'friendly_name') | default('', true),
+                device_attr(eid, 'name') | default('', true),
+                device_attr(eid, 'name_by_user') | default('', true)
+              ] | join(' ') -%}
+              {%- if hay is search(pat) -%}
+                {%- set ns.items = ns.items + [eid] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.items }}
+          home_matched: >-
+            {{ matched | select('is_state', 'home') | list }}
+          to_add: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- for eid in matched -%}
+              {%- if eid not in current_list and (is_state(eid, 'home') or (current_list | count == 0 and state_attr(eid, 'restored') != true)) -%}
+                {%- set ns.items = ns.items + [eid] -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.items }}
+          to_remove: >-
+            {%- set ns = namespace(items=[]) -%}
+            {%- set cutoff = now() - timedelta(hours=24) -%}
+            {%- for eid in matched -%}
+              {%- if eid in current_list and not is_state(eid, 'home') -%}
+                {%- set other_home = (home_matched | reject('eq', eid) | list | count) > 0 -%}
+                {%- set reach_raw = state_attr(eid, 'last_time_reachable') -%}
+                {%- set ts = as_datetime(reach_raw) if reach_raw else (states[eid].last_changed if states[eid] is defined else none) -%}
+                {%- if other_home and ts is not none and ts <= cutoff -%}
+                  {%- set ns.items = ns.items + [eid] -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {{ ns.items }}
+      - if:
+        - condition: template
+          value_template: "{{ to_add | count > 0 }}"
+        then:
+        - action: person.add_device_tracker
+          data:
+            entity_id: "{{ target_person }}"
+            device_tracker: "{{ to_add }}"
+      - if:
+        - condition: template
+          value_template: "{{ to_remove | count > 0 }}"
+        then:
+        - action: person.remove_device_tracker
+          data:
+            entity_id: "{{ target_person }}"
+            device_tracker: "{{ to_remove }}"
