@@ -1,6 +1,6 @@
 - id: manual_override_tracker
   alias: 'Smart Lighting: Manuelle Übersteuerung erkennen (60 Min. + Per-Lamp OFF-Lock)'
-  description: Erkennt manuelle Lichtschaltungen (Ein/Aus, Helligkeit, Farbe) über HA UI und physische Wandschalter. Im Wohnzimmer sperrt manuelles Ausschalten nur die jeweilige Lampe in input_text.wz_manual_off_lights bis TV aus (2 Min.), 05:00 oder manuelles Wiedereinschalten; Helligkeits-/Farbanpassungen pausieren die Raumautomatik für den konfigurierten Zeitraum (Standard 60 Min.).
+  description: Erkennt manuelle Lichtschaltungen (Ein/Aus, Helligkeit, Farbe) über HA UI und physische Wandschalter. Im Wohnzimmer sperrt manuelles Ausschalten während einer laufenden TV-/Switch-/Jellyfin-Session die jeweilige Lampe in input_text.wz_manual_off_lights bis TV/Switch aus (2 Min.), 05:00 oder manuelles Wiedereinschalten; außerhalb aktiver Sessions sowie bei Helligkeits-/Farbanpassungen pausiert die Raumautomatik für den konfigurierten Zeitraum (Standard 60 Min.).
   mode: parallel
   max: 10
   triggers:
@@ -39,7 +39,7 @@
   - choose:
     - conditions:
       - condition: template
-        value_template: '{{ trigger.id == ''wohnzimmer'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' }}'
+        value_template: '{{ trigger.id == ''wohnzimmer'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' and (is_state(''binary_sensor.wohnzimmer_tv_active'', ''on'') or is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') or (is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and (state_attr(''media_player.jellyha_jellyfin_user_fabian'', ''device_name'') | default('''', true)) == ''Wohnzimmer TV'')) }}'
       sequence:
       - action: input_text.set_value
         target:
@@ -80,6 +80,12 @@
     to:
     - 'off'
     - unavailable
+    for: 00:02:00
+    id: tv_off
+  - trigger: state
+    entity_id: switch.fernseher
+    from: 'on'
+    to: 'off'
     for: 00:02:00
     id: tv_off
   - trigger: time
@@ -693,7 +699,7 @@
       - condition: template
         value_template: '{% set app = ((state_attr(trigger.entity_id, ''app_name'') | default('''', true)) ~ '' '' ~ (state_attr(trigger.entity_id, ''app_id'') | default('''', true))) | lower %}{% set mtype = (state_attr(trigger.entity_id, ''media_content_type'') | default('''', true)) | lower %}{% set is_music = (''spotify'' in app or ''soundcloud'' in app or ''youtube music'' in app or ''deezer'' in app or ''tidal'' in app or ''revera'' in app or ''mediahub'' in app or mtype == ''music'') %}{% set is_cinema = (trigger.entity_id == ''media_player.jellyha_jellyfin_user_fabian'' or mtype in [''movie'', ''episode'', ''tvshow''] or ''plezy'' in app or ''jellyfin'' in app or ''emby'' in app or ''netflix'' in app or ''amazonvideo'' in app or ''prime'' in app or ''disney'' in app or ''cloudstream'' in app or ''crunchyroll'' in app or ''kodi'' in app) %}{{ is_cinema and not is_music }}'
       - condition: template
-        value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+        value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       sequence:
       - action: input_boolean.turn_on
         target:
@@ -9270,7 +9276,7 @@
       last_sync_ts: '{{ state_attr(''input_datetime.tv_screensaver_last_sync'', ''timestamp'') | float(0) }}'
       rate_ok: '{{ (now().timestamp() - last_sync_ts) >= 20 }}'
       override_ok: '{{ (now().timestamp() - (state_attr(''input_datetime.manual_override_wohnzimmer'', ''timestamp'') | float(0))) > ((states(''input_number.smart_manual_override_minutes'') | float(60)) * 60) }}'
-      dark_or_covered: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+      dark_or_covered: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
       no_media_playing: '{{ not is_state(''media_player.jellyha_jellyfin_user_fabian'', ''playing'') and not is_state(''media_player.media_hub_127_0_0_1_player'', ''playing'') }}'
   - choose:
     - conditions:
@@ -9527,7 +9533,7 @@
         entity_id: media_player.wohnzimmer_tv
   - if:
     - condition: template
-      value_template: '{{ is_state(''binary_sensor.dark_outside'', ''on'') or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
+      value_template: '{{ (is_state(''binary_sensor.dark_outside'', ''on'') and not is_state(''binary_sensor.weekend_sunup_auto_light_suppress'', ''on'')) or is_state(''binary_sensor.wohnzimmer_covers_open'', ''off'') }}'
     then:
     - action: script.apply_smart_lighting_context
       data:
