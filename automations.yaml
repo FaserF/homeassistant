@@ -162,18 +162,33 @@
       - condition: template
         value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') }}'
       then:
-      - delay: 00:00:12
-      - if:
-        - condition: state
-          entity_id: binary_sensor.wohnzimmer_tv_active
-          state: 'off'
-        - condition: template
-          value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') and ([''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''is_state'', ''on'') | list | length) > 0 }}'
-        then:
-        - action: light.turn_off
-          continue_on_error: true
-          target:
-            entity_id: '{{ [''light.fernseher_leds'', ''light.wohnzimmer_uhr''] | select(''is_state'', ''on'') | list }}'
+      - repeat:
+          for_each:
+          - 00:00:12
+          - 00:01:10
+          sequence:
+          - delay: '{{ repeat.item }}'
+          - variables:
+              ghost_lights: >-
+                {% set ns = namespace(lights=[]) %}
+                {% for eid in ['light.fernseher_leds', 'light.wohnzimmer_uhr'] %}
+                  {% set s = states[eid] %}
+                  {% if s is not none and s.state == 'on' and s.context.user_id is none %}
+                    {% set ns.lights = ns.lights + [eid] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.lights }}
+          - if:
+            - condition: state
+              entity_id: binary_sensor.wohnzimmer_tv_active
+              state: 'off'
+            - condition: template
+              value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') and (ghost_lights | length) > 0 }}'
+            then:
+            - action: light.turn_off
+              continue_on_error: true
+              target:
+                entity_id: '{{ ghost_lights }}'
 - id: wz_light_recovery_during_tv
   alias: 'Smart Lighting: Wohnzimmer Lampen-Wiederverbindung bei TV-Betrieb'
   description: Schaltet eine Wohnzimmer-Lampe (Stehlampe, LED Stehlampe, Fernseher LEDs) automatisch einmalig ein, wenn sie während einer laufenden TV-Session von unavailable/unknown auf off zurückkehrt und nicht manuell ausgeschaltet wurde. Stört keine anderen Lampen oder Ambilight.
@@ -242,10 +257,15 @@
     not_from:
     - unavailable
     - unknown
-    not_to:
-    - unavailable
-    - unknown
+    to: 'on'
     for: 00:00:02
+    id: tv_on
+  - trigger: state
+    entity_id: binary_sensor.wohnzimmer_tv_active
+    from: 'on'
+    to: 'off'
+    for: 00:02:00
+    id: tv_off
   - trigger: state
     entity_id: binary_sensor.nintendo_switch_game_running
     not_from:
@@ -319,8 +339,8 @@
         target:
           entity_id: '{{ [''light.fernseher_leds'', ''light.stehlampe_esstisch'', ''light.led_stehlampe'', ''light.stehlampe'', ''light.wohnzimmer_uhr''] | select(''has_value'') | list }}'
     - conditions:
-      - condition: template
-        value_template: '{{ trigger.entity_id == ''binary_sensor.wohnzimmer_tv_active'' and trigger.from_state.state == ''on'' and trigger.to_state.state == ''off'' }}'
+      - condition: trigger
+        id: tv_off
       - condition: template
         value_template: '{{ not is_state(''binary_sensor.nintendo_switch_game_running'', ''on'') }}'
       sequence:
