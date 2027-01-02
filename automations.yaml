@@ -83,6 +83,17 @@
     for: 00:02:00
     id: tv_off
   - trigger: state
+    entity_id: media_player.smart_tv_pro
+    not_from:
+    - unavailable
+    - unknown
+    to:
+    - 'off'
+    - standby
+    - unavailable
+    for: 00:02:00
+    id: tv_off
+  - trigger: state
     entity_id: switch.fernseher
     from: 'on'
     to: 'off'
