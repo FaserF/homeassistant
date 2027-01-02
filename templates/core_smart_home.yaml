@@ -13,8 +13,8 @@
       state_class: measurement
       icon: mdi:solar-power
       state: >
-        {% if has_value('sensor.shellypro3em_007007427c18_leistung') %}
-          {{ [0, -(states('sensor.shellypro3em_007007427c18_leistung') | float(0))] | max | round(0) }}
+        {% if has_value('sensor.[REDACTED_SECRET]_leistung') %}
+          {{ [0, -(states('sensor.[REDACTED_SECRET]_leistung') | float(0))] | max | round(0) }}
         {% else %}
           0
         {% endif %}
@@ -38,7 +38,7 @@
       state_class: measurement
       icon: mdi:home-group
       state: >
-        {% set total = states('sensor.shellypro3em_007007427c18_leistung') | float(0) %}
+        {% set total = states('sensor.[REDACTED_SECRET]_leistung') | float(0) %}
         {% set fabian = states('sensor.fabian_wohnung_leistung') | float(0) %}
         {{ [0, total - fabian] | max | round(1) }}
 
@@ -79,7 +79,7 @@
       device_class: presence
       state: >
         {{ is_state('person.fabian', 'home')
-           or is_state('device_tracker.fabian_pixel10p', 'home')
+           or is_state('device_tracker.[REDACTED_SECRET]', 'home')
            or is_state('device_tracker.pixel_10_pro', 'home')
            or (has_value('sensor.pixel_10_pro_wi_fi_connection')
                and (states('sensor.pixel_10_pro_wi_fi_connection') | string).startswith('SmartLife')) }}
@@ -118,10 +118,7 @@
         {{ is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
            or is_state('switch.wohnzimmer_tv_nur_audio', 'on')
            or (has_value('media_player.wohnzimmer_tv')
-               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
-           or (not is_state('switch.fernseher', 'off')
-               and is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
-               and (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV') }}
+               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
 
     - name: "Meeting Or Call Active"
       unique_id: meeting_or_call_active
@@ -183,7 +180,7 @@
         {% set is_gloomy = wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] %}
         {{ is_state('sun.sun', 'above_horizon')
            and (
-             (has_lux and elev > 6 and lux >= (1200 if is_gloomy else 1600))
+             (has_lux and elev > 6 and lux >= (2000 if is_gloomy else 2200))
              or (not has_lux and elev > 10)
            ) }}
 
@@ -205,7 +202,7 @@
         {{ is_state('sun.sun', 'below_horizon')
            or (state_attr('sun.sun', 'elevation') | float(0) <= 3)
            or (has_value('sensor.dwd_illuminance')
-               and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1000)))) }}
+               and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1800)))) }}
 
     - name: "Weekend Sunup Auto Light Suppress"
       unique_id: weekend_sunup_auto_light_suppress
