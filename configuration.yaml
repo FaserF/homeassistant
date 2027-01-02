@@ -1,6 +1,14 @@
 ---
 homeassistant:
-  auth_providers: []
+  auth_providers:
+    - type: homeassistant
+    - type: trusted_networks
+      trusted_networks:
+        - 127.0.0.1
+        - ::1
+        - 172.30.33.0/24  # HAOS built-in Supervisor subnet (noqa: privacy)
+      allow_bypass_login: false
+
 default_config:
 
 config:
@@ -9,7 +17,7 @@ api:
 mobile_app:
 
 recorder:
-  db_url: mysql:/[REDACTED_SECRET]_dev:2V8gFu-7-8icJgtvQ3LzNGBGLMhp3X-v@[REDACTED_SECRET]:3306[REDACTED_SECRET]_dev?charset=utf8mb4
+  db_url: !secret recorder_db_url
   commit_interval: 30
   purge_keep_days: 7
   exclude:
@@ -322,8 +330,6 @@ intent_script:
 
 frontend:
   themes: !include_dir_merge_named themes
-  extra_module_url:
-    - /local/ha-dev-branding.js?v=3ca9d61f8867
 group: !include groups.yaml
 automation: !include automations.yaml
 script: !include scripts.yaml
@@ -490,14 +496,3 @@ timer:
     duration: "00:45:00"
     restore: true
     icon: mdi:washing-machine-alert
-
-# --- BEGIN HA-DEV EXTRA CONFIG ---
-auth_oidc:
-  client_id: "_rYLcSk3wc5g9-3sSkQw9fCNBmjW4F8cTbv9DaIMors"
-  client_secret: "[REDACTED_SECRET]"
-  discovery_url: "https://ha.[REDACTED_SECRET].de/oidc/.well-known/openid-configuration"
-  display_name: "Smart Life SSO (Prod HA)"
-  features:
-    automatic_user_linking: true
-    automatic_person_creation: false
-# --- END HA-DEV EXTRA CONFIG ---

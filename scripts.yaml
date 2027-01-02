@@ -2043,11 +2043,11 @@ apply_smart_lighting_context:
     guest: "{{ is_state('input_boolean.gast_modus', 'on') or m == 'guest' }}"
     is_gloomy: "{{ wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] }}"
     is_bright_skip: >
-      {% set daylight_ok = is_state('binary_sensor.ambient_daylight_sufficient', 'on') or (lux | float(0) >= 2000 and elev | float(-10) > 6) %}
+      {% set daylight_ok = is_state('binary_sensor.ambient_daylight_sufficient', 'on') or (lux | float(0) >= (1200 if (is_gloomy | bool) else 1600) and elev | float(-10) > 6) %}
+      {% set wknd_suppress = is_state('binary_sensor.weekend_sunup_auto_light_suppress', 'on') and m not in ['evening_cover', 'guest', 'pc_focus'] %}
       {{ (not force)
          and m not in ['evening_cover', 'guest']
-         and is_state('binary_sensor.dark_outside', 'off')
-         and daylight_ok
+         and ((is_state('binary_sensor.dark_outside', 'off') and daylight_ok) or wknd_suppress)
          and ((not (cov_known | bool)) or (cov_pos | float(100)) >= 50) }}
     override_ok: >
       {% set ov_ent = 'input_datetime.manual_override_schlafzimmer' if r == 'schlafzimmer' else 'input_datetime.manual_override_wohnzimmer' %}

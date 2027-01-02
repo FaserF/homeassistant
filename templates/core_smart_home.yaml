@@ -118,7 +118,10 @@
         {{ is_state('binary_sensor.wohnzimmer_tv_bildschirm_aktiv', 'on')
            or is_state('switch.wohnzimmer_tv_nur_audio', 'on')
            or (has_value('media_player.wohnzimmer_tv')
-               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on']) }}
+               and states('media_player.wohnzimmer_tv') in ['playing', 'paused', 'idle', 'on'])
+           or (not is_state('switch.fernseher', 'off')
+               and is_state('media_player.jellyha_jellyfin_user_fabian', 'playing')
+               and (state_attr('media_player.jellyha_jellyfin_user_fabian', 'device_name') | default('', true)) == 'Wohnzimmer TV') }}
 
     - name: "Meeting Or Call Active"
       unique_id: meeting_or_call_active
@@ -180,7 +183,7 @@
         {% set is_gloomy = wx in ['cloudy', 'rainy', 'pouring', 'snowy', 'snowy-rainy', 'fog', 'hail', 'lightning', 'lightning-rainy'] %}
         {{ is_state('sun.sun', 'above_horizon')
            and (
-             (has_lux and elev > 6 and lux >= (2000 if is_gloomy else 2200))
+             (has_lux and elev > 6 and lux >= (1200 if is_gloomy else 1600))
              or (not has_lux and elev > 10)
            ) }}
 
@@ -202,7 +205,7 @@
         {{ is_state('sun.sun', 'below_horizon')
            or (state_attr('sun.sun', 'elevation') | float(0) <= 3)
            or (has_value('sensor.dwd_illuminance')
-               and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1800)))) }}
+               and (states('sensor.dwd_illuminance') | float(10000) < (states('input_number.smart_dark_lux_threshold') | float(1000)))) }}
 
     - name: "Weekend Sunup Auto Light Suppress"
       unique_id: weekend_sunup_auto_light_suppress
